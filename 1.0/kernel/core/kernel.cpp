@@ -138,6 +138,11 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
 
     if (zenith_abi_self_test() != 0) panic("ABI_SELF_TEST_FAILED");
     debugcon_write("ZENITH_ABI_PASS\n");
+
+    zenith_interrupts_initialize();
+    debugcon_write("ZENITH_IDT_PIC_PIT_READY\n");
+    if (zenith_interrupt_self_test() != 0) panic("INTERRUPT_SELF_TEST_FAILED");
+    debugcon_write("ZENITH_INTERRUPT_TEST_PASS\n");
     debugcon_write("ZENITH_KERNEL_ENTRY_READY\n");
     halt();
 }
