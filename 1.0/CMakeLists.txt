@@ -31,7 +31,7 @@ add_custom_target(abi-tests ALL DEPENDS "${ABI_TEST}")
 add_custom_command(OUTPUT "${KERNEL_ELF}"
  COMMAND "${LLD}" -m elf_x86_64 -nostdlib -static -z max-page-size=0x1000 -T "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" -Map=${OUT_DIR}/zenith.map "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" -o "${KERNEL_ELF}"
  DEPENDS "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" VERBATIM)
-set(ZBL_FLAGS --target=x86_64-pc-windows-msvc -std=c++20 -O2 -ffreestanding -fno-exceptions -fno-rtti -fno-stack-protector -fno-threadsafe-statics -fno-use-cxa-atexit -mno-red-zone -Wall -Wextra -Werror -I${CMAKE_CURRENT_SOURCE_DIR}/include -I${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/include)
+set(ZBL_FLAGS --target=x86_64-pc-windows-msvc -std=c++20 -O2 -ffreestanding -fno-builtin -fno-exceptions -fno-rtti -fno-stack-protector -fno-threadsafe-statics -fno-use-cxa-atexit -mno-red-zone -Wall -Wextra -Werror -I${CMAKE_CURRENT_SOURCE_DIR}/include -I${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/include)
 add_custom_command(OUTPUT "${ZBL_CPP}"
  COMMAND "${CLANGXX}" ${ZBL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/source/main.cpp" -o "${ZBL_CPP}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/source/main.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/include/uefi.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/include/elf_loader.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/abi/boot_info.hpp" VERBATIM)
@@ -47,7 +47,7 @@ add_custom_target(artifacts ALL DEPENDS "${KERNEL_ELF}" "${BOOT_EFI}")
 add_custom_command(OUTPUT "${OUT_DIR}/elf-loader-tests.bin"
  COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror "${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/tests/elf_loader_test.cpp" -o "${OUT_DIR}/elf-loader-tests.bin"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/tests/elf_loader_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/include/elf_loader.hpp" VERBATIM)
-add_custom_target(elf-loader-tests ALL DEPENDS "${OUT_DIR}/elf-loader-tests")
+add_custom_target(elf-loader-tests ALL DEPENDS "${OUT_DIR}/elf-loader-tests.bin")
 enable_testing()
 add_test(NAME abi-contract-and-call-test COMMAND "${ABI_TEST}")
 add_test(NAME elf-loader-parser-test COMMAND "${OUT_DIR}/elf-loader-tests.bin")
