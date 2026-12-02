@@ -88,7 +88,7 @@ Limites desta versão: o identity map supervisor continua ativo; tabelas de pág
 
 ## 8. Boot e reclaim
 
-O ZBL fornece page tables finais, identity map de 0–4 GiB por páginas grandes e mapeamentos higher-half do kernel. O VMM preserva a entrada PML4[0] supervisor-only para manter a stack de bootstrap e os ponteiros de BootInfo acessíveis durante a transição. A remoção desse identity map exige primeiro migrar stack e dados de boot para endereços virtuais permanentes; isso permanece fora do escopo da Fase 8. O direct map ainda não é criado.
+O ZBL fornece page tables finais, identity map de 0–4 GiB por páginas grandes e mapeamentos higher-half do kernel. O VMM preserva a entrada PML4[0] supervisor-only para manter a stack de bootstrap e os ponteiros de BootInfo acessíveis durante a transição, mas divide o primeiro bloco de 2 MiB em páginas de 4 KiB e deixa os primeiros 64 KiB não mapeados como null guard. A remoção desse identity map exige primeiro migrar stack e dados de boot para endereços virtuais permanentes; isso permanece fora do escopo da Fase 8. O direct map ainda não é criado.
 
 ## 9. Concorrência e TLB
 
