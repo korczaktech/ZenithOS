@@ -299,9 +299,27 @@ bool protect_page(const AddressSpace& space, u64 virtual_address,
     if (!ready || !valid_user_virtual(virtual_address) ||
         (virtual_address & kPageMask) || !valid_permissions(permissions)) return false;
 
-    u64* leaf = nullptr;
-    if (!find_leaf(space, virtual_address, &leaf) || !(*leaf & kPresent)) return false;
+    const u64 i4 = (virtual_address >> 39) & 0x1FF;
+    const u64 i3 = (virtual_address >> 30) & 0x1FF;
+    const u64 i2 = (virtual_address >> 21) & 0x1FF;
+    const u64 i1 = (virtual_address >> 12) & 0x1FF;
+    auto* pml4 = table(space.root_physical);
+    if (!pml4 || !(pml4[i4] & kPresent)) return false;
+    auto* pdpt = table(pml4[i4] & kTableAddressMask);
+    if (!pdpt || !(pdpt[i3] & kPresent)) return false;
+    auto* pd = table(pdpt[i3] & kTableAddressMask);
+    if (!pd || !(pd[i2] & kPresent)) return false;
+    auto* pt = table(pd[i2] & kTableAddressMask);
+    if (!pt || !(pt[i1] & kPresent)) return false;
 
+    // User access requires the U/S bit at every paging level.
+    if (permissions.user) {
+        pml4[i4] |= kUser;
+        pdpt[i3] |= kUser;
+        pd[i2] |= kUser;
+    }
+
+    u64* leaf = &pt[i1];
     u64 entry = *leaf & kTableAddressMask;
     entry |= kPresent;
     if (permissions.writable) entry |= kWritable;
