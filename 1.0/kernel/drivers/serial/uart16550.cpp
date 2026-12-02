@@ -10,6 +10,7 @@ const Driver uart{"uart16550",{BusType::Platform,kAnyId,kAnyId,kAnyClass,kAnyCla
 bool initialize(u16 base){if(!base||base>0xFFF8)return false;base_port=base;out8(base+1,0);out8(base+3,0x80);out8(base,1);out8(base+1,0);out8(base+3,3);out8(base+2,0xC7);out8(base+4,0x0B);initialized=true;return true;}
 bool ready(){return initialized;}
 bool transmit_ready(){return initialized&&(in8(base_port+5)&0x20U);}
+bool receive_ready(){return initialized&&(in8(base_port+5)&0x01U);}
 void write(char c){if(!initialized)return;u32 timeout=1000000;while(!transmit_ready()&&--timeout)asm volatile("pause");if(timeout)out8(base_port,static_cast<u8>(c));}
 void write(const char*s){if(s)while(*s)write(*s++);}
 bool read(char*v){if(!initialized||!v||!(in8(base_port+5)&1U))return false;*v=static_cast<char>(in8(base_port));return true;}
