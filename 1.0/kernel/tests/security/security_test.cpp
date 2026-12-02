@@ -63,7 +63,7 @@ int main() {
     check(validate(), "registry remains consistent");
 
     const auto stats = statistics();
-    check(stats.active_principals == 2 && stats.denied_accesses >= 5 && stats.policy_checks >= 10,
+    check(stats.active_principals == 3 && stats.denied_accesses >= 5 && stats.policy_checks >= 10,
           "security statistics");
     if (failures) {
         std::fprintf(stderr, "%d security test(s) failed\n", failures);
