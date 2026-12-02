@@ -1,29 +1,116 @@
 #include <zenith/arch/x86_64/registers.hpp>
 #include <zenith/abi/boot_info.hpp>
 #include <zenith/types.hpp>
+
 namespace {
-inline void debugcon_write(char c){constexpr zenith::u16 port=0x00E9;asm volatile("outb %0,%1"::"a"(c),"Nd"(port));}
-void debugcon_write(const char* s){while(*s!='\0')debugcon_write(*s++);}
-[[noreturn]] void boot_failure(){debugcon_write("ZENITH_BOOTINFO_FAIL\n");zenith::arch::x86_64::halt_forever();}
-bool validate_boot_info(const zenith::abi::BootInfo* info){
- if(!info||info->magic!=zenith::abi::kBootInfoMagic||info->version_major!=zenith::abi::kBootInfoMajor||
-    info->header_size!=sizeof(zenith::abi::BootInfo)||info->total_size<sizeof(zenith::abi::BootInfo))return false;
- if(!info->memory_map_address||!info->memory_map_count||info->memory_map_count>4096||
-    info->memory_map_entry_size!=sizeof(zenith::abi::MemoryMapEntry))return false;
- if(!info->kernel_segments_address||!info->kernel_segment_count||info->kernel_segment_count>32)return false;
- auto* segments=reinterpret_cast<const zenith::abi::KernelSegment*>(info->kernel_segments_address);
- for(zenith::u32 i=0;i<info->kernel_segment_count;i++){
-  if(!segments[i].virtual_address||!segments[i].physical_address||!segments[i].mapped_size)return false;
- }
- return true;
+using zenith::u64;
+using zenith::u32;
+using zenith::u16;
+
+volatile u64 bss_probe;
+
+inline void debugcon_write(char c) {
+    constexpr u16 port = 0x00E9;
+    asm volatile("outb %0,%1" :: "a"(c), "Nd"(port));
+}
+
+void debugcon_write(const char* text) {
+    while (*text != '\0') debugcon_write(*text++);
+}
+
+[[noreturn]] void halt() {
+    zenith::arch::x86_64::halt_forever();
+}
+
+[[noreturn]] void panic(const char* reason) {
+    debugcon_write("ZENITH_PANIC: ");
+    debugcon_write(reason);
+    debugcon_write("\n");
+    halt();
+}
+
+bool add_overflow(u64 a, u64 b, u64& result) {
+    result = a + b;
+    return result < a;
+}
+
+bool canonical(u64 address) {
+    const u64 upper = address >> 48;
+    const bool sign = ((address >> 47) & 1) != 0;
+    return sign ? upper == 0xFFFF : upper == 0;
+}
+
+bool validate_boot_info(const zenith::abi::BootInfo* info) {
+    if (!info || reinterpret_cast<u64>(info) > 0xFFFFFFFFULL) return false;
+    if (info->magic != zenith::abi::kBootInfoMagic ||
+        info->version_major != zenith::abi::kBootInfoMajor ||
+        info->header_size != sizeof(zenith::abi::BootInfo) ||
+        info->total_size < sizeof(zenith::abi::BootInfo)) return false;
+
+    if (!info->memory_map_address || info->memory_map_address > 0xFFFFFFFFULL ||
+        info->memory_map_count == 0 || info->memory_map_count > 4096 ||
+        info->memory_map_entry_size != sizeof(zenith::abi::MemoryMapEntry)) return false;
+
+    if (!info->kernel_segments_address || info->kernel_segments_address > 0xFFFFFFFFULL ||
+        info->kernel_segment_count == 0 || info->kernel_segment_count > 32) return false;
+
+    auto* map = reinterpret_cast<const zenith::abi::MemoryMapEntry*>(info->memory_map_address);
+    for (u64 i = 0; i < info->memory_map_count; ++i) {
+        u64 end = 0;
+        if (map[i].length == 0 || add_overflow(map[i].base, map[i].length, end)) return false;
+        if (static_cast<u32>(map[i].type) > static_cast<u32>(zenith::abi::MemoryType::BadMemory)) return false;
+    }
+
+    auto* segments = reinterpret_cast<const zenith::abi::KernelSegment*>(info->kernel_segments_address);
+    for (u32 i = 0; i < info->kernel_segment_count; ++i) {
+        u64 end = 0;
+        if (!segments[i].virtual_address || !segments[i].physical_address ||
+            !segments[i].mapped_size || !canonical(segments[i].virtual_address) ||
+            add_overflow(segments[i].virtual_address, segments[i].mapped_size, end)) return false;
+        if ((segments[i].flags & 0x3U) == 0x3U) return false;
+    }
+    return true;
+}
+
+using InitFunction = void (*)();
+extern "C" InitFunction __preinit_array_start[];
+extern "C" InitFunction __preinit_array_end[];
+extern "C" InitFunction __init_array_start[];
+extern "C" InitFunction __init_array_end[];
+
+void run_array(InitFunction* begin, InitFunction* end) {
+    for (auto* current = begin; current < end; ++current) {
+        if (*current) (*current)();
+    }
+}
+
+void run_global_constructors() {
+    run_array(__preinit_array_start, __preinit_array_end);
+    run_array(__init_array_start, __init_array_end);
 }
 }
-extern "C" zenith::u64 zenith_abi_test_target(zenith::u64 a,zenith::u64 b,zenith::u64 c){return a+b+c;}
+
+extern "C" zenith::u64 zenith_abi_test_target(zenith::u64 a, zenith::u64 b, zenith::u64 c) {
+    return a + b + c;
+}
+
 extern "C" int zenith_abi_self_test();
-extern "C" [[noreturn]] void kernel_main(void* boot_info){
- if(!validate_boot_info(static_cast<const zenith::abi::BootInfo*>(boot_info)))boot_failure();
- debugcon_write("ZENITH_BOOTINFO_PASS\n");
- if(zenith_abi_self_test()==0)debugcon_write("ZENITH_ABI_PASS\n");else debugcon_write("ZENITH_ABI_FAIL\n");
- debugcon_write("ZENITH_KERNEL_ENTRY_READY\n");
- zenith::arch::x86_64::halt_forever();
+
+extern "C" [[noreturn]] void kernel_main(void* boot_info) {
+    if (!validate_boot_info(static_cast<const zenith::abi::BootInfo*>(boot_info))) {
+        panic("BOOTINFO_INVALID");
+    }
+    debugcon_write("ZENITH_BOOTINFO_PASS\n");
+
+    if (bss_probe != 0) panic("BSS_NOT_ZEROED");
+    bss_probe = 0x5A454E4954484253ULL;
+    debugcon_write("ZENITH_BSS_PASS\n");
+
+    run_global_constructors();
+    debugcon_write("ZENITH_CXX_RUNTIME_PASS\n");
+
+    if (zenith_abi_self_test() != 0) panic("ABI_SELF_TEST_FAILED");
+    debugcon_write("ZENITH_ABI_PASS\n");
+    debugcon_write("ZENITH_KERNEL_ENTRY_READY\n");
+    halt();
 }
