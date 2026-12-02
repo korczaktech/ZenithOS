@@ -38,6 +38,15 @@ bool load(const uint8_t*file,const zbl::Image&im,zenith::abi::KernelSegment*out)
  }return true;
 }
 uint32_t memtype(uint32_t t){switch(t){case 7:return 0;case 9:return 3;case 10:return 4;case 11:case 12:return 5;case 8:return 10;case 1:case 2:case 3:case 4:return 2;default:return 1;}}
+bool cpu_supported(){
+ uint32_t a=1,b=0,c=0,d=0;
+ __asm__ volatile("cpuid":"+a"(a),"=b"(b),"=c"(c),"=d"(d));
+ if(!(d&(1U<<26))||!(d&(1U<<9)))return false;
+ a=0x80000000U;__asm__ volatile("cpuid":"+a"(a),"=b"(b),"=c"(c),"=d"(d));
+ if(a<0x80000001U)return false;
+ a=0x80000001U;__asm__ volatile("cpuid":"+a"(a),"=b"(b),"=c"(c),"=d"(d));
+ return (d&(1U<<29))&&(d&(1U<<20));
+}
 void platform(zenith::abi::BootInfo*b,EFI_SYSTEM_TABLE*s){
  uint32_t a=0,c=0,x=0,d=0;__asm__ volatile("cpuid":"+a"(a),"=b"(x),"+c"(c),"=d"(d));*reinterpret_cast<uint32_t*>(b->cpu.vendor)=x;*reinterpret_cast<uint32_t*>(b->cpu.vendor+4)=d;*reinterpret_cast<uint32_t*>(b->cpu.vendor+8)=c;
  a=1;c=0;__asm__ volatile("cpuid":"+a"(a),"=b"(x),"+c"(c),"=d"(d));b->cpu.family=(a>>8)&15;b->cpu.model=(a>>4)&15;b->cpu.stepping=a&15;b->cpu.feature_bits=(uint64_t(d)<<32)|c;
