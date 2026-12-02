@@ -77,7 +77,7 @@ bool valid_header(const Block* block) {
     if (!inside_heap(address) || (address & 0xFULL) != 0 ||
         address > heap_end() - kHeaderSize) return false;
     const u64 size = block_size(block);
-    if (size < kMinimumBlockSize || (size & 0xFULL) != 0 ||
+    if (size < kHeaderSize + 16 || (size & 0xFULL) != 0 ||
         size > heap_end() - address) return false;
     return block->magic == header_magic(block, size);
 }
