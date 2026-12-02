@@ -18,7 +18,8 @@ Fornecer o gerenciador de espaços de endereço e as operações básicas de pag
 - PML4[511] mantém a imagem higher-half do kernel compartilhada entre espaços.
 - PML4[1..255] é a faixa de mapeamento de usuário, iniciando em 0x0000008000000000 (512 GiB) e terminando antes de 0x0000800000000000.
 - Espaços novos recebem cópia das entradas supervisoras PML4[0] e PML4[511], mais a entrada recursiva própria. As tabelas de usuário são independentes.
-- Tabelas de páginas novas são alocadas pelo PMM e zeradas antes do uso.\n- O VMM rastreia até 4096 frames de page tables próprios; o limite evita expor essas estruturas em mapeamentos de usuário.
+- Tabelas de páginas novas são alocadas pelo PMM e zeradas antes do uso.
+- O VMM rastreia até 4096 frames de page tables próprios; o limite evita expor essas estruturas em mapeamentos de usuário.
 - Nesta versão de bootstrap, as páginas de tabela precisam estar abaixo de 4 GiB, pois o kernel usa o identity map do ZBL para acessar a memória física das tabelas.
 - Endereços virtuais são verificados quanto à canonicality de 48 bits e alinhamento.
 - Permissões por página: present, writable, user e NX/executable.
@@ -74,7 +75,8 @@ Cobertura:
 - Criação de espaços independentes e herança das entradas kernel/identity.
 - Mapeamento, tradução com offset e isolamento entre espaços.
 - Permissões efetivas RW/US/NX e alteração para read-only.
-- Rejeição de endereço não canônico, desalinhado, mapeamento duplicado, frame livre, frame de page table e W+X.\n- Promoção de permissões U/S nos níveis intermediários ao conceder acesso de usuário.
+- Rejeição de endereço não canônico, desalinhado, mapeamento duplicado, frame livre, frame de page table e W+X.
+- Promoção de permissões U/S nos níveis intermediários ao conceder acesso de usuário.
 - Troca de espaço ativo e proteção contra destruição do espaço ativo.
 - Desmapeamento, destruição e liberação das tabelas privadas.
 - Registro de CR2/error code de page faults.
