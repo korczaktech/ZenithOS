@@ -19,6 +19,7 @@ set(KERNEL_PCI "${OUT_DIR}/kernel-pci.o")
 set(KERNEL_UART "${OUT_DIR}/kernel-uart16550.o")
 set(KERNEL_VFS "${OUT_DIR}/kernel-vfs.o")
 set(KERNEL_ZENITHFS "${OUT_DIR}/kernel-zenithfs.o")
+set(KERNEL_IO "${OUT_DIR}/kernel-io.o")
 set(PMM_TEST "${OUT_DIR}/physical-memory-tests.bin")
 set(VMM_TEST "${OUT_DIR}/virtual-memory-tests.bin")
 set(HEAP_TEST "${OUT_DIR}/kernel-heap-tests.bin")
@@ -27,6 +28,7 @@ set(ZDF_TEST "${OUT_DIR}/zdf-tests.bin")
 set(PCI_TEST "${OUT_DIR}/pci-tests.bin")
 set(BLOCK_TEST "${OUT_DIR}/block-device-tests.bin")
 set(FILESYSTEM_TEST "${OUT_DIR}/filesystem-tests.bin")
+set(IO_TEST "${OUT_DIR}/io-tests.bin")
 set(RUNTIME_TEST "${OUT_DIR}/runtime-tests.bin")
 set(KERNEL_ASM "${OUT_DIR}/entry.o")
 set(ABI_ASM "${OUT_DIR}/abi_probe.o")
@@ -73,6 +75,9 @@ add_custom_command(OUTPUT "${KERNEL_VFS}"
 add_custom_command(OUTPUT "${KERNEL_ZENITHFS}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/filesystem/zenithfs/zenithfs.cpp" -o "${KERNEL_ZENITHFS}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/filesystem/zenithfs/zenithfs.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/filesystem/zenithfs.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/storage/block.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/spinlock.hpp" VERBATIM)
+add_custom_command(OUTPUT "${KERNEL_IO}"
+ COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/io/io.cpp" -o "${KERNEL_IO}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/io/io.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/io/io.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/spinlock.hpp" VERBATIM)
 add_custom_command(OUTPUT "${KERNEL_INTERRUPTS_ASM}"
  COMMAND "${NASM}" -f elf64 "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.asm" -o "${KERNEL_INTERRUPTS_ASM}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.asm" VERBATIM)
@@ -87,8 +92,8 @@ add_custom_command(OUTPUT "${ABI_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/abi/abi_test.cpp" "${ABI_ASM}" VERBATIM)
 add_custom_target(abi-tests ALL DEPENDS "${ABI_TEST}")
 add_custom_command(OUTPUT "${KERNEL_ELF}"
- COMMAND "${LLD}" -m elf_x86_64 -nostdlib -static -z max-page-size=0x1000 -T "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" -Map=${OUT_DIR}/zenith.map "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_UART}" "${KERNEL_VFS}" "${KERNEL_ZENITHFS}" -o "${KERNEL_ELF}"
- DEPENDS "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_UART}" "${KERNEL_VFS}" "${KERNEL_ZENITHFS}" "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" VERBATIM)
+ COMMAND "${LLD}" -m elf_x86_64 -nostdlib -static -z max-page-size=0x1000 -T "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" -Map=${OUT_DIR}/zenith.map "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_UART}" "${KERNEL_VFS}" "${KERNEL_ZENITHFS}" "${KERNEL_IO}" -o "${KERNEL_ELF}"
+ DEPENDS "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_UART}" "${KERNEL_VFS}" "${KERNEL_ZENITHFS}" "${KERNEL_IO}" "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" VERBATIM)
 set(ZBL_FLAGS --target=x86_64-pc-windows-msvc -std=c++20 -O2 -ffreestanding -fno-builtin -fno-exceptions -fno-rtti -fno-stack-protector -fno-threadsafe-statics -fno-use-cxa-atexit -mno-red-zone -Wall -Wextra -Werror -I${CMAKE_CURRENT_SOURCE_DIR}/include -I${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/include)
 add_custom_command(OUTPUT "${ZBL_CPP}"
  COMMAND "${CLANGXX}" ${ZBL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/source/main.cpp" -o "${ZBL_CPP}"
@@ -143,6 +148,10 @@ add_custom_command(OUTPUT "${FILESYSTEM_TEST}"
  COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -DZENITH_SYNCHRONIZATION_HOST_TEST "-I${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/filesystem/filesystem_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/filesystem/vfs/vfs.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/filesystem/zenithfs/zenithfs.cpp" -o "${FILESYSTEM_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/filesystem/filesystem_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/filesystem/vfs/vfs.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/filesystem/zenithfs/zenithfs.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/filesystem/vfs.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/filesystem/zenithfs.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/storage/block.hpp" VERBATIM)
 add_custom_target(filesystem-tests ALL DEPENDS "${FILESYSTEM_TEST}")
+add_custom_command(OUTPUT "${IO_TEST}"
+ COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -DZENITH_SYNCHRONIZATION_HOST_TEST "-I${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/io/io_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/io/io.cpp" -o "${IO_TEST}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/io/io_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/io/io.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/io/io.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/spinlock.hpp" VERBATIM)
+add_custom_target(io-tests ALL DEPENDS "${IO_TEST}")
 
 enable_testing()
 add_test(NAME abi-contract-and-call-test COMMAND "${ABI_TEST}")
@@ -156,5 +165,6 @@ add_test(NAME zenith-driver-framework-test COMMAND "${ZDF_TEST}")
 add_test(NAME pci-enumeration-test COMMAND "${PCI_TEST}")
 add_test(NAME block-device-contract-test COMMAND "${BLOCK_TEST}")
 add_test(NAME vfs-zenithfs-integration-test COMMAND "${FILESYSTEM_TEST}")
+add_test(NAME generic-io-subsystem-test COMMAND "${IO_TEST}")
 add_test(NAME artifact-format-validation COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/validate-artifacts.py" "${KERNEL_ELF}" "${BOOT_EFI}")
 add_custom_target(toolchain-info COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/toolchain-info.sh" USES_TERMINAL)
