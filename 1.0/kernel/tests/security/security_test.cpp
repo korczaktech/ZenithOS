@@ -8,7 +8,7 @@ int main(){
  check(validate(),"kernel principal and registry invariants");
  check(has_capability(kKernelPrincipal,SystemAdministration),"kernel has administrative capability");
  check(create_principal(kKernelPrincipal,100,7,PrivilegeLevel::User,0)==Status::Success,"creates unprivileged user");
- check(create_principal(100,101,7,PrivilegeLevel::User,0)==Status::PermissionDenied,"user cannot create principals");
+ check(create_principal(100,101,7,PrivilegeLevel::User,0)==Status::PermissionDenied,"user cannot create principals");\n check(create_principal(kKernelPrincipal,102,7,PrivilegeLevel::Kernel,0)==Status::Success,"kernel can create a kernel principal");\n check(create_principal(100,103,7,PrivilegeLevel::Kernel,0)==Status::PermissionDenied,"user cannot create a Ring 0 principal");\n check(grant_capability(100,101,SystemAdministration)==Status::PermissionDenied,"user cannot grant system administration");\n check(destroy_principal(kKernelPrincipal,102)==Status::Success,"removes temporary kernel principal");
  check(create_principal(kKernelPrincipal,100,7,PrivilegeLevel::User,0)==Status::AlreadyExists,"rejects duplicate principal");
  SecurityDescriptor file{100,7,Read|Write,Read,0,0};
  check(validate_descriptor(file),"accepts valid descriptor");
