@@ -13,15 +13,13 @@ SECTIONS
     __kernel_start = .;
     .text ALIGN(0x1000) : { KEEP(*(.text.boot)) *(.text .text.*) } :text
     .rodata ALIGN(0x1000) : { *(.rodata .rodata.*) } :rodata
-    .data ALIGN(0x1000) : { *(.data .data.*) } :data
-    .preinit_array ALIGN(8) :
+    .data ALIGN(0x1000) :
     {
+        *(.data .data.*)
+        . = ALIGN(8);
         __preinit_array_start = .;
         KEEP(*(.preinit_array))
         __preinit_array_end = .;
-    } :data
-    .init_array ALIGN(8) :
-    {
         __init_array_start = .;
         KEEP(*(SORT_BY_INIT_PRIORITY(.init_array.*)))
         KEEP(*(.init_array))
