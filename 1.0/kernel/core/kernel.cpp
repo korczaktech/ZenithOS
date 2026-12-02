@@ -9,6 +9,7 @@
 #include <zenith/drivers/device.hpp>
 #include <zenith/drivers/serial.hpp>
 #include <zenith/io/io.hpp>
+#include <zenith/security/security.hpp>
 #include <zenith/arch/x86_64/pci.hpp>
 #include <zenith/storage/block.hpp>
 #include <zenith/filesystem/vfs.hpp>
@@ -341,6 +342,19 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
         panic("HEAP_ACCOUNTING_FAILED");
     debugcon_write("ZENITH_HEAP_READY\n");
     debugcon_write("ZENITH_HEAP_SELF_TEST_PASS\n");
+
+    if (!zenith::security::initialize() || !zenith::security::validate())
+        panic("SECURITY_INITIALIZATION_FAILED");
+    const zenith::security::SecurityDescriptor boot_policy{
+        zenith::security::kKernelPrincipal, 0,
+        zenith::security::Read | zenith::security::Write | zenith::security::Control,
+        0, 0, 0
+    };
+    if (!zenith::security::check_access(zenith::security::kKernelPrincipal,
+            boot_policy, zenith::security::Read | zenith::security::Write))
+        panic("SECURITY_POLICY_SELF_TEST_FAILED");
+    debugcon_write("ZENITH_SECURITY_READY\\n");
+    debugcon_write("ZENITH_SECURITY_SELF_TEST_PASS\\n");
 
     zenith::arch::x86_64::zenith_interrupts_initialize();
     debugcon_write("ZENITH_IDT_PIC_PIT_READY\n");
