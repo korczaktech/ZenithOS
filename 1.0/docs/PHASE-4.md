@@ -21,7 +21,7 @@ Substituir a aplicação EFI de smoke test por um carregador real que localiza o
 - Mapeamento higher-half dos segmentos do kernel com permissões ELF e W^X.
 - Validação de long mode, NX, SSE2 e APIC por CPUID.
 - Coleta inicial de CPU, ACPI RSDP e GOP framebuffer.
-- Construção de ZenithBootInfo v1, mapa de memória e lista de segmentos.
+- Construção de ZenithBootInfo v1, mapa de memória e lista de segmentos; o kernel valida magic, versão, tamanho, mapa e descritores de segmentos na entrada.
 - Captura do mapa UEFI final e chamada de ExitBootServices com até três tentativas de mapa/chave.
 - GDT própria com descritores já marcados como accessed, recarga de CS/DS/ES/SS, CR3, CR0.WP, EFER.NXE, IF=0, DF=0, stack alinhada e BootInfo em RDI.
 - Handoff NASM para o entry point ELF do kernel.
@@ -31,7 +31,7 @@ Substituir a aplicação EFI de smoke test por um carregador real que localiza o
 - Teste host-side do parser ELF com imagens válidas e inválidas.
 - Teste de contratos ABI e chamada C++/Assembly.
 - Validação dos formatos ELF64 e PE32+.
-- Smoke test QEMU/OVMF exige os marcadores `ZENITH_ZBL_HANDOFF`, `ZENITH_ABI_PASS` e `ZENITH_KERNEL_ENTRY_READY`.
+- Smoke test QEMU/OVMF exige os marcadores `ZENITH_ZBL_HANDOFF`, `ZENITH_BOOTINFO_PASS`, `ZENITH_ABI_PASS` e `ZENITH_KERNEL_ENTRY_READY`.
 - GitHub Actions executa build, 3 testes CTest, boot completo em OVMF/QEMU, teste GDB e upload dos artefatos.
 
 ## Limites conhecidos
@@ -49,7 +49,7 @@ Substituir a aplicação EFI de smoke test por um carregador real que localiza o
 - [x] Parser ELF64 com validação de limites e segurança.
 - [x] Carregamento de PT_LOAD, zero-fill e permissões.
 - [x] Tabelas de páginas e mapeamento higher-half.
-- [x] ZenithBootInfo v1 e mapa de memória.
+- [x] ZenithBootInfo v1 e mapa de memória entregues e validados no entry do kernel.
 - [x] ExitBootServices sem chamadas posteriores a Boot Services.
 - [x] GDT, estado de CPU, stack e handoff ABI.
 - [x] Testes ELF, ABI e formatos integrados ao CTest.
