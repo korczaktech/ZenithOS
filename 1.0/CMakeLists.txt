@@ -34,7 +34,7 @@ add_custom_command(OUTPUT "${BOOT_OBJ}"
  COMMAND "${CLANGXX}" --target=x86_64-pc-windows-msvc -std=c++20 -O2 -ffreestanding -fno-exceptions -fno-rtti -fno-stack-protector -fno-threadsafe-statics -fno-use-cxa-atexit -mno-red-zone -Wall -Wextra -Werror -c "${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/source/uefi_smoke.cpp" -o "${BOOT_OBJ}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/source/uefi_smoke.cpp" VERBATIM)
 add_custom_command(OUTPUT "${BOOT_EFI}"
- COMMAND "${LLD_LINK}" /nologo /subsystem:efi_application /entry:efi_main /nodefaultlib /machine:x64 /out:"${BOOT_EFI}" "${BOOT_OBJ}"
+ COMMAND "${LLD_LINK}" /nologo /subsystem:efi_application /entry:efi_main /nodefaultlib /machine:x64 /out:${BOOT_EFI} "${BOOT_OBJ}"
  DEPENDS "${BOOT_OBJ}" VERBATIM)
 add_custom_target(kernel ALL DEPENDS "${KERNEL_ELF}")
 add_custom_target(bootloader ALL DEPENDS "${BOOT_EFI}")
