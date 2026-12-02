@@ -9,6 +9,21 @@ zbl_handoff:
  mov r10,rdx
  mov r11,r8
  mov cr3,rcx
+ lea rax,[rel gdt]
+ mov [rel gdt_ptr+2],rax
+ lgdt [rel gdt_ptr]
+ push qword 0x08
+ lea rax,[rel .reload_cs]
+ push rax
+ retfq
+.reload_cs:
+ mov ax,0x10
+ mov ds,ax
+ mov es,ax
+ mov ss,ax
+ xor eax,eax
+ mov fs,ax
+ mov gs,ax
  mov rax,cr4
  btr rax,12
  bts rax,5
@@ -25,3 +40,9 @@ zbl_handoff:
  xor rbp,rbp
  mov rdi,r11
  jmp r10
+SECTION .rodata
+align 8
+gdt: dq 0,0x00af9a000000ffff,0x00cf92000000ffff
+gdt_end:
+gdt_ptr: dw gdt_end-gdt-1
+dq 0
