@@ -1,4 +1,5 @@
 #include <zenith/arch/x86_64/registers.hpp>
+#include <zenith/arch/x86_64/interrupts.hpp>
 #include <zenith/abi/boot_info.hpp>
 #include <zenith/types.hpp>
 
@@ -114,8 +115,6 @@ extern "C" zenith::u64 zenith_abi_test_target(zenith::u64 a, zenith::u64 b, zeni
 }
 
 extern "C" int zenith_abi_self_test();
-extern "C" void zenith_interrupts_initialize();
-extern "C" int zenith_interrupt_self_test();
 
 extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     if (!validate_boot_info(static_cast<const zenith::abi::BootInfo*>(boot_info))) {
@@ -139,9 +138,9 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     if (zenith_abi_self_test() != 0) panic("ABI_SELF_TEST_FAILED");
     debugcon_write("ZENITH_ABI_PASS\n");
 
-    zenith_interrupts_initialize();
+    zenith::arch::x86_64::zenith_interrupts_initialize();
     debugcon_write("ZENITH_IDT_PIC_PIT_READY\n");
-    if (zenith_interrupt_self_test() != 0) panic("INTERRUPT_SELF_TEST_FAILED");
+    if (zenith::arch::x86_64::zenith_interrupt_self_test() != 0) panic("INTERRUPT_SELF_TEST_FAILED");
     debugcon_write("ZENITH_INTERRUPT_TEST_PASS\n");
     debugcon_write("ZENITH_KERNEL_ENTRY_READY\n");
     halt();
