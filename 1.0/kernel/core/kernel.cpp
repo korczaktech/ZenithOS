@@ -16,6 +16,7 @@ using zenith::u32;
 using zenith::u16;
 
 volatile u64 bss_probe;
+volatile u64 data_probe = 0x5A454E4954484441ULL;
 
 inline void debugcon_write(char c) {
     constexpr u16 port = 0x00E9;
@@ -126,6 +127,9 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     if (bss_probe != 0) panic("BSS_NOT_ZEROED");
     bss_probe = 0x5A454E4954484253ULL;
     debugcon_write("ZENITH_BSS_PASS\n");
+
+    if (data_probe != 0x5A454E4954484441ULL) panic("DATA_NOT_INITIALIZED");
+    debugcon_write("ZENITH_DATA_PASS\n");
 
     run_global_constructors();
     debugcon_write("ZENITH_CXX_RUNTIME_PASS\n");
