@@ -8,7 +8,11 @@
 
 Instalar uma infraestrutura inicial de interrupções capaz de receber exceções da CPU, interrupções de hardware e um tick periódico, sem antecipar PMM, VMM, heap, scheduler ou drivers genéricos.
 
-## API pública\n\nO contrato de integração fica em `include/zenith/arch/x86_64/interrupts.hpp`: inicialização, autoteste e leitura do contador PIT.\n\n## Componentes
+## API pública
+
+O contrato de integração fica em `include/zenith/arch/x86_64/interrupts.hpp`: inicialização, autoteste e leitura do contador PIT.
+
+## Componentes
 
 - IDT x86_64 com 256 entradas, gates interrupt 64-bit, selector de kernel 0x08 e atributos 0x8E.
 - Stubs NASM para vetores de exceção 0–31 e IRQs PIC 32–47.
