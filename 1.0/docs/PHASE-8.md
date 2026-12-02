@@ -73,7 +73,9 @@ Teste host-side: kernel/tests/mm/virtual_test.cpp, integrado ao CTest com adapta
 Cobertura:
 - Inicialização única do VMM e validação de canonicality.
 - Criação de espaços independentes e herança das entradas kernel/identity.
-- Mapeamento, tradução com offset e isolamento entre espaços.\n- Tradução de páginas huge de 2 MiB e 1 GiB herdadas, preservando offset e permissões.\n- Rejeição de operações de proteção/desmapeamento de huge pages pela API de folhas de 4 KiB.
+- Mapeamento, tradução com offset e isolamento entre espaços.
+- Tradução de páginas huge de 2 MiB e 1 GiB herdadas, preservando offset e permissões.
+- Rejeição de operações de proteção/desmapeamento de huge pages pela API de folhas de 4 KiB.
 - Permissões efetivas RW/US/NX e alteração para read-only.
 - Rejeição de endereço não canônico, desalinhado, mapeamento duplicado, frame livre, frame de page table e W+X.
 - Promoção de permissões U/S nos níveis intermediários ao conceder acesso de usuário.
@@ -91,7 +93,8 @@ Cobertura:
 - [x] Reconhecimento de traduções huge-page preexistentes de 2 MiB/1 GiB.
 - [x] Permissões user/supervisor, RW, NX e regra W^X.
 - [x] Invalidação local de TLB e troca de CR3.
-- [x] Diagnóstico inicial de page faults.\n- [x] Validação da raiz PML4 e ownership das tabelas privadas.
+- [x] Diagnóstico inicial de page faults.
+- [x] Validação da raiz PML4 e ownership das tabelas privadas.
 - [x] Testes host-side integrados ao CTest.
 - [x] Autoteste de VMM durante o boot.
 - [ ] Build e todos os testes CTest aprovados na CI.
