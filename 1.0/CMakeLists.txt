@@ -101,7 +101,7 @@ add_custom_command(OUTPUT "${USER_ABI_OBJECT}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/process/user_abi_compile.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/user/syscall.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/types.hpp" VERBATIM)
 add_custom_target(user-abi-library-tests ALL DEPENDS "${USER_ABI_OBJECT}")
 add_custom_command(OUTPUT "${PROCESS_ELF_TEST}"
- COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -I"${CMAKE_CURRENT_SOURCE_DIR}/include" -I"${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/process" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/process/elf_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/process/elf.cpp" -o "${PROCESS_ELF_TEST}"
+ COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -I${CMAKE_CURRENT_SOURCE_DIR}/include -I${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/process "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/process/elf_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/process/elf.cpp" -o "${PROCESS_ELF_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/process/elf_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/process/user_smoke_elf.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/process/elf.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/process/elf.hpp" VERBATIM)
 add_custom_target(process-elf-tests ALL DEPENDS "${PROCESS_ELF_TEST}")
 add_custom_command(OUTPUT "${KERNEL_SYSCALL}"
