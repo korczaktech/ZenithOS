@@ -93,12 +93,6 @@ bool parse_path(const char* path,char* name) {
     for(u64 i=1;i<n;++i)if(path[i]=='/')return false;
     copy(name,path+1,n);name[n-1]='\0';return valid_name(name);
 }
-vfs::Status block_status(storage::BlockStatus s) {
-    if(s==storage::BlockStatus::Success)return vfs::Status::Success;
-    if(s==storage::BlockStatus::OutOfRange)return vfs::Status::Corrupt;
-    if(s==storage::BlockStatus::InvalidArgument)return vfs::Status::InvalidArgument;
-    return vfs::Status::IoError;
-}
 bool read_sector(u64 lba,u8* out) {
     return storage::read_blocks(volume.device,lba,1,out)==storage::BlockStatus::Success;
 }
