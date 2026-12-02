@@ -1,47 +1,73 @@
 # Fase 14 — Segurança e permissões
 
-**Estado:** implementação integrada; validação automatizada pendente da execução da CI.
+**Estado:** concluída e validada pela CI no workflow #347 (build, 14 testes CTest, QEMU/OVMF e GDB).
 
 ## Objetivo
-Estabelecer identidade de principals, privilégios, capacidades e controle de acesso no kernel, preparando o isolamento de processos e a execução em Ring 3 das fases 15 e 16.
+
+Estabelecer identidades internas, privilégios, capacidades e controle de acesso no kernel. A fase entrega a política de segurança e sua aplicação efetiva à camada genérica de I/O, usando os espaços de endereço e as proteções de página introduzidos na Fase 8.
 
 ## Entregáveis
-- [x] Registro estático de principals com limite explícito e IDs únicos.
-- [x] Principals Kernel e System predefinidos; identidade de usuário sem capacidades por padrão.
-- [x] Níveis de privilégio x86_64 representados como Kernel (Ring 0) e User (Ring 3).
+
+- [x] Registro estático de principals com limite de 32 entradas e IDs únicos.
+- [x] Principals Kernel e System predefinidos; usuários começam sem capacidades.
+- [x] Níveis de privilégio Kernel (Ring 0) e User (Ring 3) representados na identidade.
 - [x] Controle de acesso discricionário por proprietário, grupo e demais usuários.
-- [x] Verificação de direitos Read, Write, Execute e Control com negação por padrão.
-- [x] Capacidades explícitas para administração, processos, memória, dispositivos e filesystem.
-- [x] Concessão/revogação de capacidades restrita a actor autorizado.
-- [x] Proteção contra remoção do principal Kernel e contra duplicação de IDs.
-- [x] Validação de descritores, invariantes do registro e estatísticas de negações.
-- [x] Inicialização e autoteste do subsistema durante o boot.
-- [x] Testes host-side para ACL, grupos, capacidades, elevação não autorizada, remoção e invariantes.
-- [ ] Execução em Ring 3, TSS/IST, troca de privilégio e syscalls: pertencem às fases 15 e 16; ainda não declarados suportados.
+- [x] Direitos Read, Write, Execute e Control com negação por padrão.
+- [x] Capacidades para administração, processos, memória, dispositivos e filesystem.
+- [x] Concessão/revogação de capacidades com autoridade restrita.
+- [x] Somente o principal Kernel pode criar identidades Ring 0 ou conceder ManageSecurity/SystemAdministration.
+- [x] Proteção dos principals Kernel/System contra remoção e proteção do Kernel contra revogação de capacidades.
+- [x] Validação de descritores, invariantes e estatísticas de negações.
+- [x] ACLs aplicadas aos dispositivos de I/O por `open_as`.
+- [x] Handles vinculados ao principal que os abriu; direitos revalidados em read, write e control.
+- [x] Poll impede observar eventos Readable/Writable sem o direito correspondente.
+- [x] Inicialização e autoteste durante o boot.
+- [x] Testes host-side para ACL, grupos, capacidades, tentativas de elevação, ciclo de vida e integração com I/O.
+- [x] Build freestanding, 14/14 testes CTest, boot QEMU/OVMF e GDB aprovados (workflow #347).
 
 ## API
-Header: `include/zenith/security/security.hpp`.
 
-O registro mantém principals com ID, grupo, nível de privilégio e conjunto de capacidades. `SecurityDescriptor` contém proprietário, grupo, direitos por classe e capacidades obrigatórias. `check_access` aplica a política e nega acesso quando o principal não existe, o descritor é inválido ou os direitos não são concedidos.
+Header principal: `include/zenith/security/security.hpp`.
+
+- `initialize`: inicializa o registro de principals Kernel e System.
+- `create_principal` / `destroy_principal`: ciclo de vida de identidades.
+- `grant_capability` / `revoke_capability`: administração de capacidades.
+- `SecurityDescriptor`: proprietário, grupo, direitos owner/group/other e capacidades obrigatórias.
+- `check_access`: aplica a política DAC e os requisitos de capacidades.
+- `validate` / `statistics`: valida invariantes e expõe contadores.
+
+A camada I/O usa `Device::access` e `open_as(principal_id, ...)`. A identidade é guardada no handle e a autorização é revalidada durante as operações, portanto revogar uma capacidade ou remover um principal invalida o acesso em handles já abertos.
+
+## Proteção de memória
+
+O VMM da Fase 8 fornece page tables independentes por espaço de endereço, bit U/S, NX e regra W^X. O subsistema de segurança utiliza essa base, mas não substitui as verificações de hardware: o privilégio efetivo de uma instrução depende do CPL e das page tables ativas.
 
 ## Limites conhecidos
-- O kernel atual ainda executa apenas código Ring 0. A fase entrega o modelo de autorização e a base de política, não um ambiente de usuário já executável.
-- Principals são metadados internos; não há ainda associação automática entre threads e principals. Isso será conectado ao modelo de processos nas fases 15–16.
-- ACLs são estruturas em memória; persistência no ZenithFS e permissões por arquivo serão integradas posteriormente.
-- Não há ainda TSS, IST, troca de stack privilegiada ou entrada/saída de Ring 3.
-- A proteção de páginas continua baseada no VMM: páginas de usuário usam U/S, NX e regra W^X; o acesso efetivo depende de page tables e CPL, não apenas desta política.
-- O subsistema é single-core e usa o spinlock atual. SMP exige revisão de sincronização.
-- Não é uma fronteira de segurança para drivers Ring 0: drivers permanecem código privilegiado confiável.
+
+- O kernel ainda executa apenas em Ring 0. A enumeração `PrivilegeLevel::User` é metadado de identidade, não uma prova de que o modo usuário já pode executar programas.
+- Ainda não há TSS, IST, troca de stack privilegiada, entrada/saída Ring 3 nem syscalls. A execução de aplicações e a transição controlada ficam para as fases 15 e 16.
+- Principals ainda não estão associados automaticamente às kernel threads do scheduler; a associação será feita com o modelo de processos.
+- ACLs são mantidas em memória. Persistência e permissões de arquivos no VFS/ZenithFS serão integradas em etapa posterior.
+- A proteção de drivers Ring 0 não é isolada: drivers continuam código privilegiado confiável.
+- O modelo de sincronização permanece single-core; SMP exige revisão dos locks e do ciclo de vida dos principals.
 
 ## Critérios de aceitação
+
 1. Build freestanding sem warnings.
 2. Registro rejeita IDs inválidos e duplicados.
-3. Usuários não podem criar principals, conceder/revogar capacidades ou remover o principal Kernel.
-4. Direitos são avaliados por owner/group/other e negação por padrão.
-5. Capacidades obrigatórias precisam estar presentes.
+3. Usuários e serviços não autorizados não conseguem criar identidades privilegiadas ou capacidades administrativas.
+4. Direitos owner/group/other e capacidades são aplicados com negação por padrão.
+5. Handles I/O respeitam ACLs e revalidam permissões durante operações.
 6. Estatísticas e invariantes permanecem consistentes.
-7. Autoteste de boot confirma inicialização e autorização Kernel.
-8. CI executa CTest, QEMU/OVMF e GDB.
+7. Autoteste de boot confirma inicialização e autorização.
+8. CI executa build, CTest, QEMU/OVMF e GDB.
 
-## Resultado
-A conclusão formal depende de CI verde com build freestanding, 14 testes CTest, smoke test QEMU/OVMF e GDB. A implementação não declara Ring 3 funcional; isso depende das fases seguintes.
+## Resultado da validação
+
+- Workflow: [ZenithOS Build #347](https://github.com/korczaktech/ZenithOS/actions/runs/46982777805).
+- Build freestanding e formatos ELF/PE aprovados.
+- CTest: 14/14 testes aprovados, incluindo Zenith security policy e generic I/O.
+- QEMU/OVMF: ZBL, kernel, autoteste de segurança, VFS, I/O e scheduler alcançaram os marcadores de sucesso do smoke test.
+- GDB remoto: conexão e resolução dos símbolos aprovadas.
+
+A fase entrega a política de autorização e sua integração com dispositivos I/O. Não declara execução Ring 3, TSS/IST, syscalls ou permissões persistentes de arquivos como suportados.
