@@ -10,6 +10,8 @@ set(KERNEL_CPP "${OUT_DIR}/kernel.o")
 set(KERNEL_RUNTIME "${OUT_DIR}/runtime-memory.o")
 set(KERNEL_INTERRUPTS "${OUT_DIR}/interrupts.o")
 set(KERNEL_INTERRUPTS_ASM "${OUT_DIR}/interrupts-stubs.o")
+set(KERNEL_PMM "${OUT_DIR}/physical-memory.o")
+set(PMM_TEST "${OUT_DIR}/physical-memory-tests.bin")
 set(RUNTIME_TEST "${OUT_DIR}/runtime-tests.bin")
 set(KERNEL_ASM "${OUT_DIR}/entry.o")
 set(ABI_ASM "${OUT_DIR}/abi_probe.o")
@@ -28,6 +30,9 @@ add_custom_command(OUTPUT "${KERNEL_RUNTIME}"
 add_custom_command(OUTPUT "${KERNEL_INTERRUPTS}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.cpp" -o "${KERNEL_INTERRUPTS}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.cpp" VERBATIM)
+add_custom_command(OUTPUT "${KERNEL_PMM}"
+ COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/physical.cpp" -o "${KERNEL_PMM}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/physical.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/physical.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/abi/boot_info.hpp" VERBATIM)
 add_custom_command(OUTPUT "${KERNEL_INTERRUPTS_ASM}"
  COMMAND "${NASM}" -f elf64 "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.asm" -o "${KERNEL_INTERRUPTS_ASM}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.asm" VERBATIM)
@@ -42,8 +47,8 @@ add_custom_command(OUTPUT "${ABI_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/abi/abi_test.cpp" "${ABI_ASM}" VERBATIM)
 add_custom_target(abi-tests ALL DEPENDS "${ABI_TEST}")
 add_custom_command(OUTPUT "${KERNEL_ELF}"
- COMMAND "${LLD}" -m elf_x86_64 -nostdlib -static -z max-page-size=0x1000 -T "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" -Map=${OUT_DIR}/zenith.map "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" -o "${KERNEL_ELF}"
- DEPENDS "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" VERBATIM)
+ COMMAND "${LLD}" -m elf_x86_64 -nostdlib -static -z max-page-size=0x1000 -T "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" -Map=${OUT_DIR}/zenith.map "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" -o "${KERNEL_ELF}"
+ DEPENDS "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" VERBATIM)
 set(ZBL_FLAGS --target=x86_64-pc-windows-msvc -std=c++20 -O2 -ffreestanding -fno-builtin -fno-exceptions -fno-rtti -fno-stack-protector -fno-threadsafe-statics -fno-use-cxa-atexit -mno-red-zone -Wall -Wextra -Werror -I${CMAKE_CURRENT_SOURCE_DIR}/include -I${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/include)
 add_custom_command(OUTPUT "${ZBL_CPP}"
  COMMAND "${CLANGXX}" ${ZBL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/source/main.cpp" -o "${ZBL_CPP}"
@@ -65,9 +70,14 @@ add_custom_command(OUTPUT "${RUNTIME_TEST}"
  COMMAND "${CLANGXX}" -std=c++20 -O2 -fno-builtin -Wall -Wextra -Werror "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/core/runtime_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/runtime/memory.cpp" -o "${RUNTIME_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/core/runtime_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/runtime/memory.cpp" VERBATIM)
 add_custom_target(runtime-tests ALL DEPENDS "${RUNTIME_TEST}")
+add_custom_command(OUTPUT "${PMM_TEST}"
+ COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -I"${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/mm/physical_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/physical.cpp" -o "${PMM_TEST}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/mm/physical_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/physical.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/physical.hpp" VERBATIM)
+add_custom_target(physical-memory-tests ALL DEPENDS "${PMM_TEST}")
 enable_testing()
 add_test(NAME abi-contract-and-call-test COMMAND "${ABI_TEST}")
 add_test(NAME elf-loader-parser-test COMMAND "${OUT_DIR}/elf-loader-tests.bin")
 add_test(NAME freestanding-runtime-memory-test COMMAND "${RUNTIME_TEST}")
+add_test(NAME physical-memory-manager-test COMMAND "${PMM_TEST}")
 add_test(NAME artifact-format-validation COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/validate-artifacts.py" "${KERNEL_ELF}" "${BOOT_EFI}")
 add_custom_target(toolchain-info COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/toolchain-info.sh" USES_TERMINAL)
