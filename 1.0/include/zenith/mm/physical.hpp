@@ -32,5 +32,6 @@ bool free_frame(u64 physical_address);
 
 Statistics statistics();
 bool is_managed(u64 physical_address);
+bool is_allocated(u64 physical_address);
 
 }
