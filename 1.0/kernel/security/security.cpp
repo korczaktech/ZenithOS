@@ -17,7 +17,7 @@ bool valid_capability(u64 value) {
     constexpr u64 all = ManageSecurity|ManageProcesses|ManageMemory|ManageDevices|ManageFilesystem|SystemAdministration;
     return value && !(value & ~all) && ((value & (value-1)) == 0);
 }
-bool actor_can_manage(u64 actor) {
+bool actor_is_kernel(u64 actor) {\n    const i32 index=find(actor);\n    return index>=0 && principals[index].privilege==PrivilegeLevel::Kernel;\n}\nbool valid_capabilities(u64 value) {\n    constexpr u64 all=ManageSecurity|ManageProcesses|ManageMemory|ManageDevices|ManageFilesystem|SystemAdministration;\n    return (value & ~all)==0;\n}\nbool actor_can_manage(u64 actor) {
     const i32 index=find(actor);
     return index>=0 && (principals[index].privilege==PrivilegeLevel::Kernel ||
         (principals[index].capabilities & ManageSecurity));
@@ -38,7 +38,7 @@ bool is_initialized(){return ready;}
 Status create_principal(u64 actor,u64 id,u64 group_id,PrivilegeLevel privilege,u64 capabilities) {
     kernel::synchronization::LockGuard guard(lock);
     if(!ready)return Status::NotInitialized;
-    if(!id || id==kKernelPrincipal || (privilege!=PrivilegeLevel::Kernel && privilege!=PrivilegeLevel::User))
+    if(!id || id==kKernelPrincipal || !valid_capabilities(capabilities) || (privilege!=PrivilegeLevel::Kernel && privilege!=PrivilegeLevel::User))
         return Status::InvalidArgument;
     if(!actor_can_manage(actor))return Status::PermissionDenied;
     if(find(id)>=0)return Status::AlreadyExists;
