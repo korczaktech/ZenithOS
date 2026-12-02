@@ -214,7 +214,7 @@ bool validate() {
     for(const auto& f:files)if(f.active){
         ++open_count;if(f.id==0||f.mount_index>=kMaximumMounts||!mounts[f.mount_index].active||
             f.path[0]!='/')return false;
-        for(const auto& other:files)if(other.active&&other.id==f.id&&&other!=&f)return false;
+        for(const auto& other:files)if(other.active&&other.id==f.id && (&other != &f))return false;
     }
     return mount_count==counters.mounts&&open_count==counters.open_files;
 }
