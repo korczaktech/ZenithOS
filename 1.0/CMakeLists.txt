@@ -71,7 +71,7 @@ add_custom_command(OUTPUT "${RUNTIME_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/core/runtime_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/runtime/memory.cpp" VERBATIM)
 add_custom_target(runtime-tests ALL DEPENDS "${RUNTIME_TEST}")
 add_custom_command(OUTPUT "${PMM_TEST}"
- COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -I"${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/mm/physical_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/physical.cpp" -o "${PMM_TEST}"
+ COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror "-I${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/mm/physical_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/physical.cpp" -o "${PMM_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/mm/physical_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/physical.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/physical.hpp" VERBATIM)
 add_custom_target(physical-memory-tests ALL DEPENDS "${PMM_TEST}")
 enable_testing()
