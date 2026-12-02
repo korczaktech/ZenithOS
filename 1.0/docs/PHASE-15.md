@@ -1,6 +1,6 @@
 # Fase 15 — Sistema de chamadas (Syscalls)
 
-**Estado:** implementação integrada; aguardando validação da CI.
+**Estado:** concluída e validada pela CI (workflow #351).
 
 ## ABI x86_64 v1.0
 - Entrada: `int 0x80`.
@@ -28,7 +28,17 @@ Erros em RAX: -1 InvalidNumber, -2 NotInitialized, -3 PermissionDenied, -4 Inval
 - [x] Estatísticas de chamadas, negações e números inválidos.
 - [x] Testes host-side dos caminhos válidos e inválidos.
 - [x] Autoteste de boot via instrução int 0x80.
-- [ ] CI build, CTest, QEMU/OVMF e GDB aprovados.
+- [x] Build freestanding aprovado.\n- [x] 15/15 testes CTest aprovados.\n- [x] Boot QEMU/OVMF e autoteste int 0x80 aprovados.\n- [x] GDB remoto aprovado.
 
 ## Limites
 Ring 3 não pode invocar syscalls nesta fase. TSS/IST e stack de kernel por thread ainda não existem. A ABI atual não aceita ponteiros e não oferece acesso a arquivos/I/O em user space. A Fase 16 implementará o contexto de usuário e a transição de privilégio segura.
+
+## Evidência de validação
+
+- [Workflow #351 — CI completa](https://github.com/korczaktech/ZenithOS/actions/runs/46984685760).
+- Build freestanding e validação dos formatos ELF/PE aprovados.
+- CTest: 15/15 testes aprovados, incluindo syscall-abi-and-dispatch-test.
+- QEMU/OVMF: smoke test confirmou ZBL, kernel, inicialização do subsistema e execução das syscalls pelo vetor 0x80.
+- GDB remoto: conexão e resolução de símbolos aprovadas.
+
+A ABI v1.0 está validada como interface interna do kernel. A entrada CPL3 e serviços com ponteiros de usuário permanecem deliberadamente desabilitados até a Fase 16.
