@@ -22,7 +22,7 @@
 | Validação ELF/PE | Implementada | scripts/validate-artifacts.py |
 | QEMU/OVMF | Script implementado, pendente de execução | scripts/uefi-smoke.sh |
 | GDB remoto | Script implementado, pendente de execução | scripts/gdb-smoke.sh |
-| Workflow de CI | Arquivo aninhado não reconhecido automaticamente | 1.0/.github/workflows/build.yml |
+| Workflow de CI | Ativo; primeira execução pendente de confirmação | .github/workflows/build.yml |
 | ZBL ELF loader / ZBP | Planejado | Fase 4 |
 | Inicialização real do kernel | Planejada | Fase 5 |
 | HAL / ZDF, PMM / VMM, drivers | Planejados | fases posteriores |

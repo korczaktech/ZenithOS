@@ -62,9 +62,9 @@ As flags de kernel e UEFI são separadas porque os ambientes usam ABIs distintas
 
 O teste GDB verifica conexão e símbolos; não afirma que o kernel está em execução. A execução real do kernel depende do ZBL e será habilitada após o handoff. A sequência completa local é scripts/run-local-validation.sh.
 
-## Limitação da CI
+## Integração contínua
 
-O GitHub Actions só descobre workflows em .github/workflows/ na raiz do repositório. Como a regra atual mantém todos os arquivos dentro de 1.0/, o arquivo 1.0/.github/workflows/build.yml é apenas uma definição versionada e não será disparado automaticamente. A organização foi preservada; nenhum arquivo foi criado fora de 1.0. Para ativar Actions será necessária autorização explícita para a exceção do diretório .github na raiz. Até lá, execute localmente scripts/run-local-validation.sh. Não declare os testes aprovados sem executar todas as etapas.
+O workflow ativo está em ../.github/workflows/build.yml, no caminho padrão reconhecido pelo GitHub Actions. Ele executa em Ubuntu 24.04, instala a toolchain, compila os artefatos, valida ELF/PE, inicia a aplicação UEFI em QEMU/OVMF e verifica a conexão GDB. O workflow é acionado em pushes para main, pull requests e manualmente. A execução deve ser conferida na aba Actions; a existência do workflow não equivale a testes aprovados.
 
 ## Critérios de aceitação
 
@@ -77,7 +77,8 @@ O GitHub Actions só descobre workflows em .github/workflows/ na raiz do reposit
 - [x] Smoke test GDB remoto implementado.
 - [x] Sequência de validação local automatizada.
 - [ ] Build e smoke tests executados com sucesso em uma máquina de referência.
-- [ ] CI ativa e verde (bloqueada pela regra de manter tudo em 1.0).
+- [x] Workflow instalado no caminho padrão do GitHub Actions.
+- [ ] Build e smoke tests aprovados em execução do GitHub Actions.
 
 A conclusão efetiva depende de todos os passos passarem em uma execução local ou em CI ativa. Não considerar os testes aprovados apenas porque os scripts existem.
 
