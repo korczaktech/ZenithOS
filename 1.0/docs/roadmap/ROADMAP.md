@@ -30,10 +30,10 @@ O roadmap define a sequência de construção. Uma fase só é concluída quando
 ## Estado de execução
 
 - Fases 0 a 5: concluídas conforme seus critérios documentados.
-- Fase 6: implementação integrada; validação automatizada pendente.
-- Fase 7: PMM buddy integrado; validação automatizada pendente.
-- Fase 8: VMM x86_64 de quatro níveis integrado; validação automatizada pendente.
-- Próxima fase após aprovação: 9 — Memória do kernel.
+- Fase 6: interrupções e exceções implementadas e validadas.
+- Fase 7: PMM buddy implementado e validado.
+- Fase 8: VMM x86_64 de quatro níveis implementado e validado.
+- Próxima fase: 9 — Memória do kernel.
 
 ## Regras de avanço
 
