@@ -162,6 +162,35 @@ bool free_table_tree(u64 physical_address, u8 level) {
     return release_table_frame(physical_address);
 }
 
+bool install_null_guard(u64* pml4) {
+    if (!(pml4[0] & kPresent)) return true;
+    auto* pdpt = table(pml4[0] & kTableAddressMask);
+    if (!pdpt || !(pdpt[0] & kPresent)) return false;
+    auto* pd = table(pdpt[0] & kTableAddressMask);
+    if (!pd || !(pd[0] & kPresent)) return false;
+
+    u64* pt = nullptr;
+    if (pd[0] & kPageSizeBit) {
+        const u64 pt_physical = allocate_table();
+        if (!pt_physical) return false;
+        pt = table(pt_physical);
+        if (!pt) {
+            release_table_frame(pt_physical);
+            return false;
+        }
+        for (u64 i = 0; i < 512; ++i) {
+            pt[i] = i < 16 ? 0 :
+                (i * kPageSize) | kPresent | kWritable | kNoExecute;
+        }
+        pd[0] = pt_physical | kPresent | kWritable;
+    } else {
+        pt = table(pd[0] & kTableAddressMask);
+        if (!pt) return false;
+        for (u64 i = 0; i < 16; ++i) pt[i] = 0;
+    }
+    return true;
+}
+
 }
 
 bool is_canonical(u64 address) {
@@ -192,7 +221,15 @@ bool initialize(u64 boot_root_physical, PhysicalAddressResolver resolver) {
     }
 
     kernel_root = boot_root_physical;
+    if (!install_null_guard(root)) {
+        kernel_root = 0;
+        address_resolver = nullptr;
+        return false;
+    }
     root[kRecursivePml4Index] = kernel_root | kPresent | kWritable;
+#ifndef ZENITH_VMM_HOST_TEST
+    arch::x86_64::write_cr3(kernel_root);
+#endif
     ready = true;
     return true;
 }
