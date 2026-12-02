@@ -204,7 +204,7 @@ zenith::io::Status serial_io_poll(void*, u32 requested, u32* ready) {
     *ready = 0;
     if ((requested & zenith::io::Readable) && zenith::drivers::serial::receive_ready())
         *ready |= zenith::io::Readable;
-    if ((requested & zenith::io::Writable) && zenith::drivers::serial::transmit_ready())
+    if ((requested & zenith::io::Writable) && zenith::drivers::serial::ready())
         *ready |= zenith::io::Writable;
     return zenith::io::Status::Success;
 }
