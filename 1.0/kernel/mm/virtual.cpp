@@ -35,6 +35,12 @@ u64* table(u64 physical_address) {
     return static_cast<u64*>(resolve(physical_address));
 }
 
+bool valid_space_root(u64 root_physical) {
+    auto* root = table(root_physical);
+    return root && (root[kRecursivePml4Index] & kPresent) &&
+           (root[kRecursivePml4Index] & kTableAddressMask) == root_physical;
+}
+
 bool is_page_table_frame(u64 physical_address) {
     for (u64 i = 0; i < page_table_frame_count; ++i) {
         if (page_table_frames[i] == physical_address) return true;
@@ -45,9 +51,10 @@ bool is_page_table_frame(u64 physical_address) {
 bool release_table_frame(u64 physical_address) {
     for (u64 i = 0; i < page_table_frame_count; ++i) {
         if (page_table_frames[i] == physical_address) {
+            if (!physical::free_frame(physical_address)) return false;
             page_table_frames[i] = page_table_frames[page_table_frame_count - 1];
             --page_table_frame_count;
-            return physical::free_frame(physical_address);
+            return true;
         }
     }
     return false;
@@ -221,6 +228,7 @@ bool create_address_space(AddressSpace* out_space) {
 
 bool destroy_address_space(AddressSpace* space) {
     if (!ready || !space || !space->root_physical ||
+        !valid_space_root(space->root_physical) ||
         space->root_physical == kernel_root ||
         space->root_physical == active_root_physical()) return false;
 
@@ -235,14 +243,13 @@ bool destroy_address_space(AddressSpace* space) {
     }
 
     const u64 root_physical = space->root_physical;
+    if (!release_table_frame(root_physical)) return false;
     space->root_physical = 0;
-    return release_table_frame(root_physical);
+    return true;
 }
 
 bool activate_address_space(const AddressSpace& space) {
-    if (!ready || !space.root_physical ||
-        (space.root_physical & kPageMask) ||
-        !table(space.root_physical)) return false;
+    if (!ready || !valid_space_root(space.root_physical)) return false;
 #ifdef ZENITH_VMM_HOST_TEST
     extern u64 zenith_vmm_test_active_root;
     zenith_vmm_test_active_root = space.root_physical;
@@ -263,7 +270,7 @@ u64 active_root_physical() {
 
 bool map_page(const AddressSpace& space, u64 virtual_address,
               u64 physical_address, PagePermissions permissions) {
-    if (!ready || !space.root_physical ||
+    if (!ready || !valid_space_root(space.root_physical) ||
         (virtual_address & kPageMask) ||
         (physical_address & kPageMask) ||
         (physical_address & ~kPhysicalAddressMask) ||
@@ -304,7 +311,8 @@ bool map_page(const AddressSpace& space, u64 virtual_address,
 
 bool unmap_page(const AddressSpace& space, u64 virtual_address,
                 u64* old_physical_address) {
-    if (!ready || !is_canonical(virtual_address) ||
+    if (!ready || !valid_space_root(space.root_physical) ||
+        !is_canonical(virtual_address) ||
         (virtual_address & kPageMask) ||
         !valid_user_virtual(virtual_address)) return false;
 
@@ -319,7 +327,8 @@ bool unmap_page(const AddressSpace& space, u64 virtual_address,
 
 bool protect_page(const AddressSpace& space, u64 virtual_address,
                   PagePermissions permissions) {
-    if (!ready || !valid_user_virtual(virtual_address) ||
+    if (!ready || !valid_space_root(space.root_physical) ||
+        !valid_user_virtual(virtual_address) ||
         (virtual_address & kPageMask) || !valid_permissions(permissions)) return false;
 
     const u64 i4 = (virtual_address >> 39) & 0x1FF;
@@ -355,7 +364,8 @@ bool protect_page(const AddressSpace& space, u64 virtual_address,
 
 bool translate(const AddressSpace& space, u64 virtual_address,
                u64* physical_address, PagePermissions* permissions) {
-    if (!ready || !physical_address || !is_canonical(virtual_address)) return false;
+    if (!ready || !valid_space_root(space.root_physical) ||
+        !physical_address || !is_canonical(virtual_address)) return false;
     const u64 i4 = (virtual_address >> 39) & 0x1FF;
     const u64 i3 = (virtual_address >> 30) & 0x1FF;
     const u64 i2 = (virtual_address >> 21) & 0x1FF;
