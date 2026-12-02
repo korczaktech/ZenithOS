@@ -74,7 +74,7 @@ void platform(zenith::abi::BootInfo*b,EFI_SYSTEM_TABLE*s){
  void*p=nullptr;EFI_GUID g=gop_guid;if(bs->locate(&g,nullptr,&p)==0&&p){auto*m=static_cast<EFI_GOP*>(p)->mode;if(m&&m->info){b->framebuffer.physical_address=m->fb_base;b->framebuffer.size=m->fb_size;b->framebuffer.width=m->info->width;b->framebuffer.height=m->info->height;b->framebuffer.pixels_per_scanline=m->info->stride;b->framebuffer.pixel_format=m->info->format;}}
 }
 bool finish_map(zenith::abi::BootInfo*b,EFI_MEMORY_DESCRIPTOR*m,uint64_t bytes,uint64_t&key,uint64_t&desc){
- for(int attempt=0;attempt<3;attempt++){EFI_UINTN n=bytes;uint32_t ver=0;auto st=bs->get_map(&n,m,&key,&desc,&ver);if(st)return false;uint64_t count=n/desc;if(count>4096)return false;
+ for(int attempt=0;attempt<3;attempt++){EFI_UINTN n=bytes;uint32_t ver=0;auto st=bs->get_map(&n,m,&key,&desc,&ver);if(st||!desc||n%desc)return false;uint64_t count=n/desc;if(count>4096)return false;
  auto*out=reinterpret_cast<zenith::abi::MemoryMapEntry*>(b->memory_map_address);
  for(uint64_t i=0;i<count;i++){auto*d=reinterpret_cast<EFI_MEMORY_DESCRIPTOR*>(reinterpret_cast<uint8_t*>(m)+i*desc);out[i]={d->physical,d->pages*4096,static_cast<zenith::abi::MemoryType>(memtype(d->type)),static_cast<uint32_t>(d->attributes),0};}
  b->memory_map_count=count;st=bs->exit_boot(handle,key);if(!st)return true;
