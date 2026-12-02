@@ -15,6 +15,7 @@ Receber o controle do ZBL, transformar o ambiente de handoff em um ambiente de e
 - Verificação básica da stack fornecida pelo ZBL e alinhamento de RSP em 16 bytes antes da chamada C++.
 - Limpeza explícita de DF e manutenção de IF desabilitado.
 - Limpeza da região BSS usando os limites __bss_start e __bss_end exportados pelo linker.
+- Verificação de dados inicializados (.data) por meio de um valor sentinela preservado no ELF.
 - Configuração determinística de CR0: MP e NE habilitados; EM e TS desabilitados.
 - Configuração de CR4.OSFXSR e CR4.OSXMMEXCPT; OSXSAVE permanece desabilitado nesta fase.
 - Inicialização x87 com FNINIT e MXCSR no valor padrão 0x1F80.
@@ -40,7 +41,7 @@ Receber o controle do ZBL, transformar o ambiente de handoff em um ambiente de e
 
 - Teste host-side de memset, memcpy, memmove (sobreposição nos dois sentidos) e memcmp.
 - CTest integra os testes de runtime com os testes ABI, ELF e formatos.
-- Boot QEMU/OVMF exige ZENITH_BOOTINFO_PASS, ZENITH_CPU_STATE_PASS, ZENITH_BSS_PASS, ZENITH_CXX_RUNTIME_PASS, ZENITH_ABI_PASS e ZENITH_KERNEL_ENTRY_READY.
+- Boot QEMU/OVMF exige ZENITH_BOOTINFO_PASS, ZENITH_CPU_STATE_PASS, ZENITH_BSS_PASS, ZENITH_DATA_PASS, ZENITH_CXX_RUNTIME_PASS, ZENITH_ABI_PASS e ZENITH_KERNEL_ENTRY_READY.
 - O teste de CPU verifica CR0, CR4, IF, DF, x87 control word e MXCSR.
 - O boot smoke valida o fluxo real ZBL → ExitBootServices → _start → kernel_main.
 
@@ -58,6 +59,7 @@ Receber o controle do ZBL, transformar o ambiente de handoff em um ambiente de e
 - [x] Entry point Assembly integrado ao ELF do kernel.
 - [x] Preservação do BootInfo e alinhamento da stack System V.
 - [x] BSS zerada antes da entrada C++.
+- [x] Dados inicializados preservados no segmento ELF.
 - [x] Estado inicial de CPU e FPU/SSE determinístico.
 - [x] Inicializadores globais C++ executados.
 - [x] Runtime mínimo de memória freestanding.
