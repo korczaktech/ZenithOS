@@ -25,19 +25,19 @@ set(BOOT_EFI "${OUT_DIR}/BOOTX64.EFI")
 set(KERNEL_FLAGS --target=x86_64-unknown-elf -std=c++20 -O2 -ffreestanding -fno-builtin -fno-pic -fno-pie -fno-exceptions -fno-rtti -fno-stack-protector -fno-threadsafe-statics -fno-use-cxa-atexit -fno-unwind-tables -fno-asynchronous-unwind-tables -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mcmodel=kernel -Wall -Wextra -Werror -I${CMAKE_CURRENT_SOURCE_DIR}/include)
 add_custom_command(OUTPUT "${KERNEL_CPP}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/core/kernel.cpp" -o "${KERNEL_CPP}"
- DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/core/kernel.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/physical.hpp" VERBATIM)
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/core/kernel.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/physical.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/virtual.hpp" VERBATIM)
 add_custom_command(OUTPUT "${KERNEL_RUNTIME}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/runtime/memory.cpp" -o "${KERNEL_RUNTIME}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/runtime/memory.cpp" VERBATIM)
 add_custom_command(OUTPUT "${KERNEL_INTERRUPTS}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.cpp" -o "${KERNEL_INTERRUPTS}"
- DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.cpp" VERBATIM)
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/virtual.hpp" VERBATIM)
 add_custom_command(OUTPUT "${KERNEL_PMM}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/physical.cpp" -o "${KERNEL_PMM}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/physical.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/physical.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/abi/boot_info.hpp" VERBATIM)
 add_custom_command(OUTPUT "${KERNEL_VMM}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/virtual.cpp" -o "${KERNEL_VMM}"
- DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/virtual.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/virtual.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/physical.hpp" VERBATIM)
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/virtual.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/virtual.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/physical.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/arch/x86_64/registers.hpp" VERBATIM)
 add_custom_command(OUTPUT "${KERNEL_INTERRUPTS_ASM}"
  COMMAND "${NASM}" -f elf64 "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.asm" -o "${KERNEL_INTERRUPTS_ASM}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.asm" VERBATIM)
