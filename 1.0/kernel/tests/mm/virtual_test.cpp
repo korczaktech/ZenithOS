@@ -7,6 +7,7 @@
 using namespace zenith;
 using namespace zenith::abi;
 using namespace zenith::mm;
+using namespace zenith::mm::virtual_memory;
 
 namespace {
 constexpr u64 kPhysicalBase = 0x00100000;
