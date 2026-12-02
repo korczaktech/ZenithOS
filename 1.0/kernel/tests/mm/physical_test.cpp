@@ -8,7 +8,6 @@ using namespace zenith::mm::physical;
 
 namespace {
 int failures = 0;
-
 void check(bool condition, const char* message) {
     if (!condition) {
         std::fprintf(stderr, "FAIL: %s\n", message);
@@ -54,6 +53,7 @@ int main() {
     const u64 first = allocate_frame();
     check(first == 0x00100000, "allocates the first available physical frame");
     check(statistics().free_frames == 2301, "decrements the free-frame count");
+    check(!release(first, 1), "rejects a release with the wrong buddy order");
     check(free_frame(first), "releases an allocated frame");
     check(!free_frame(first), "rejects a double free");
     check(!free_frame(0x00300000), "rejects release of reserved memory");
@@ -61,9 +61,20 @@ int main() {
     check(!free_frame(0), "rejects physical address zero");
     check(statistics().free_frames == 2302, "restores the free-frame count");
 
-    const u64 second = allocate_frame();
-    check(second == first, "reuses a released frame");
-    check(free_frame(second), "releases a reused frame");
+    const u64 block = allocate(2);
+    check(block == 0x00100000, "allocates a 16 KiB aligned contiguous block");
+    check((block & (4 * kPageSize - 1)) == 0,
+          "aligns a multi-frame allocation to its block size");
+    check(statistics().free_frames == 2298, "accounts for all frames in a block");
+    check(!release(block, 1), "rejects an incorrect block order");
+    check(release(block, 2), "releases a multi-frame block");
+    check(!release(block, 2), "rejects a double release of a block");
+    check(statistics().free_frames == 2302, "restores all frames after coalescing");
+
+    const u64 large = allocate(4);
+    check(large != 0 && (large & (16 * kPageSize - 1)) == 0,
+          "allocates a naturally aligned 64 KiB block");
+    check(release(large, 4), "releases the 64 KiB block");
 
     BootInfo invalid = info;
     invalid.memory_map_entry_size = 1;
@@ -71,6 +82,6 @@ int main() {
     check(statistics().free_frames == 0, "leaves allocator disabled after invalid input");
 
     if (failures != 0) return 1;
-    std::puts("PASS: physical memory manager tests");
+    std::puts("PASS: physical buddy allocator tests");
     return 0;
 }
