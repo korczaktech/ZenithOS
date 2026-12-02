@@ -24,6 +24,12 @@ int main() {
           "creates unprivileged group member");
     check(create_principal(100, 102, 7, PrivilegeLevel::User, 0) == Status::PermissionDenied,
           "user cannot create principals");
+    check(create_principal(kKernelPrincipal, 105, 7, PrivilegeLevel::User, ManageSecurity) == Status::Success,
+          "kernel can delegate security administration");
+    check(create_principal(105, 106, 7, PrivilegeLevel::User, SystemAdministration) == Status::PermissionDenied,
+          "delegated administrator cannot create a system administrator");
+    check(destroy_principal(kKernelPrincipal, 105) == Status::Success,
+          "kernel revokes delegated administrator identity");
     check(create_principal(kKernelPrincipal, 103, 7, PrivilegeLevel::Kernel, 0) == Status::Success,
           "kernel can create a kernel principal");
     check(create_principal(100, 104, 7, PrivilegeLevel::Kernel, 0) == Status::PermissionDenied,
