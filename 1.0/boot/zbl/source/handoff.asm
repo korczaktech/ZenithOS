@@ -45,6 +45,7 @@ zbl_handoff:
  rdmsr
  bts eax,11
  wrmsr
+ mov dx,0xe9
  mov al,'4'
  out dx,al
  mov rsp,r9
