@@ -17,5 +17,6 @@ QEMU_STATUS=$?
 set -e
 grep -q ZENITH_ZBL_HANDOFF "$DEBUG" || { echo "ZBL não alcançou handoff:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_KERNEL_ENTRY_READY "$DEBUG" || { echo "Kernel não alcançou kernel_main:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q ZENITH_BOOTINFO_PASS "$DEBUG" || { echo "Kernel não validou o ZenithBootInfo:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_ABI_PASS "$DEBUG" || { echo "Kernel não passou no teste ABI:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 echo "PASS: ZBL -> ExitBootServices -> kernel_main (QEMU exit=$QEMU_STATUS)"
