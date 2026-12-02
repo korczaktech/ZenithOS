@@ -28,7 +28,7 @@ Table* table(){uint64_t p=pages(1);if(!p)return nullptr;auto*t=reinterpret_cast<
 uint64_t* next(uint64_t*parent,uint32_t i){if(parent[i]&1)return reinterpret_cast<uint64_t*>(parent[i]&0x000ffffffffff000ULL);auto*t=table();if(!t)return nullptr;parent[i]=reinterpret_cast<uint64_t>(t)|3;return t->e;}
 bool map(uint64_t va,uint64_t pa,uint64_t flags){auto*r=reinterpret_cast<Table*>(cr3);auto*a=next(r->e,(va>>39)&511);if(!a)return false;auto*b=next(a,(va>>30)&511);if(!b)return false;auto*c=next(b,(va>>21)&511);if(!c)return false;uint32_t i=(va>>12)&511;if(c[i]&1)return false;c[i]=(pa&0x000ffffffffff000ULL)|flags|1;return true;}
 bool paging(uint64_t&stack){auto*r=table();if(!r)return false;cr3=reinterpret_cast<uint64_t>(r);auto*a=next(r->e,0);if(!a)return false;
- for(uint32_t n=0;n<4;n++){auto*b=next(a,n);if(!b)return false;for(uint32_t i=0;i<512;i++)b[i]=((uint64_t(n)*512+i)*0x200000ULL)|0x83ULL;}
+ for(uint32_t n=0;n<4;n++){auto*b=next(a,n);if(!b)return false;for(uint32_t i=0;i<512;i++)b[i]=((uint64_t(n)*512+i)*0x200000ULL)|0x8000000000000083ULL;}
  uint64_t s=pages(16);if(!s)return false;stack=s+65536;return true;}
 bool protect_loader_image(){
  EFI_GUID guid{0x5b1b31a1,0x9562,0x11d2,{0x8e,0x3f,0,0xa0,0xc9,0x69,0x72,0x3b}};
