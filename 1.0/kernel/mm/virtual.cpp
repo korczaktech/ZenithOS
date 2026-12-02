@@ -280,10 +280,9 @@ bool map_page(const AddressSpace& space, u64 virtual_address,
         (permissions.user && is_page_table_frame(physical_address))) return false;
 
     const u64 pml4_index = (virtual_address >> 39) & 0x1FF;
-    if (pml4_index == 0 || pml4_index == kRecursivePml4Index ||
-        (permissions.user && !valid_user_virtual(virtual_address)) ||
-        (!permissions.user && pml4_index != kKernelPml4Index &&
-         !valid_user_virtual(virtual_address))) return false;
+    // This API manages only private user-range slots. Supervisor-only leaves
+    // are allowed there for guards; shared kernel mappings remain immutable.
+    if (!valid_user_virtual(virtual_address)) return false;
 
     auto* pml4 = table(space.root_physical);
     if (!pml4) return false;
