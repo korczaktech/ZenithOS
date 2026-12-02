@@ -8,13 +8,20 @@ zbl_handoff:
  cld
  mov r10,rdx
  mov r11,r8
+ mov dx,0xe9
+ mov al,'1'
+ out dx,al
  mov cr3,rcx
+ mov al,'2'
+ out dx,al
  sub rsp,16
  mov word [rsp],gdt_end-gdt-1
  lea rax,[rel gdt]
  mov [rsp+2],rax
  lgdt [rsp]
  add rsp,16
+ mov al,'3'
+ out dx,al
  push qword 0x08
  lea rax,[rel .reload_cs]
  push rax
@@ -38,10 +45,14 @@ zbl_handoff:
  rdmsr
  bts eax,11
  wrmsr
+ mov al,'4'
+ out dx,al
  mov rsp,r9
  and rsp,-16
  xor rbp,rbp
  mov rdi,r11
+ mov al,'5'
+ out dx,al
  jmp r10
 SECTION .rodata
 align 8
