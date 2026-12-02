@@ -6,8 +6,7 @@ O ZenithOS está em fase de arquitetura e fundação. Este repositório contém 
 
 ## Estado atual
 
-- Fase concluída: 0 — Fundação e definição do projeto.
-- Fase atual: 1 — Arquitetura geral.
+- Fase: 0 — Fundação e definição do projeto.
 - Versão do projeto: 0.0.1 (identificador inicial do repositório, não uma versão operacional).
 - Arquitetura inicial: x86_64.
 - Firmware de inicialização: UEFI.
