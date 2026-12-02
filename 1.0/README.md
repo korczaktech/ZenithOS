@@ -2,7 +2,7 @@
 
 Sistema operacional independente desenvolvido pela Korczak Technologies.
 
-As Fases 0 e 1 definiram a fundação e os contratos arquiteturais. A Fase 2 estabeleceu a toolchain C++20/NASM e a geração dos artefatos. A Fase 3 implementou a base de baixo nível e os contratos ABI. A Fase 4 implementou o Zenith Boot Loader (ZBL), que carrega o kernel ELF64 e transfere o controle ao kernel. A Fase 5 prepara o entry point, a stack, o estado inicial da CPU, a BSS e o runtime mínimo C++. A Fase 6 adiciona IDT, handlers de exceção, PIC 8259 e temporizador PIT. A Fase 7 integra o PMM buddy, que gerencia frames físicos de 4 KiB e blocos contíguos por ordens. A Fase 8 adiciona o VMM x86_64, com espaços de endereço, tabelas de quatro níveis, mapeamentos, permissões e tradução de endereços.
+As Fases 0 e 1 definiram a fundação e os contratos arquiteturais. A Fase 2 estabeleceu a toolchain C++20/NASM e a geração dos artefatos. A Fase 3 implementou a base de baixo nível e os contratos ABI. A Fase 4 implementou o Zenith Boot Loader (ZBL), que carrega o kernel ELF64 e transfere o controle ao kernel. A Fase 5 prepara o entry point, a stack, o estado inicial da CPU, a BSS e o runtime mínimo C++. A Fase 6 adiciona IDT, handlers de exceção, PIC 8259 e temporizador PIT. A Fase 7 integra o PMM buddy, que gerencia frames físicos de 4 KiB e blocos contíguos por ordens. A Fase 8 adiciona o VMM x86_64, com espaços de endereço, tabelas de quatro níveis, mapeamentos, permissões e tradução de endereços. A Fase 9 introduz o heap do kernel com alocação alinhada, divisão/coalescência, realloc, canários e estatísticas.
 
 ## Estado atual
 
@@ -14,7 +14,7 @@ As Fases 0 e 1 definiram a fundação e os contratos arquiteturais. A Fase 2 est
 - Fase 6: interrupções e exceções implementadas e validadas em CI/QEMU.
 - Fase 7: PMM buddy implementado e validado em CI/QEMU.
 - Fase 8: VMM x86_64 implementado e validado com 6 testes CTest, QEMU/OVMF e GDB.
-- Próxima fase: 9 — memória do kernel.
+- Fase 9: heap de 2 MiB integrado; validação CI/QEMU pendente.\n- Próxima fase após validação: 10 — núcleo de execução.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
 - Kernel: ELF64 ET_EXEC estático, higher-half.
@@ -57,7 +57,7 @@ Consulte docs/PHASE-2.md, docs/PHASE-3.md, docs/PHASE-4.md, docs/PHASE-5.md e do
 - [Fase 6 — Interrupções e exceções](docs/PHASE-6.md)
 - [Fase 7 — Gerenciamento de memória física](docs/PHASE-7.md)
 - [Fase 8 — Gerenciamento de memória virtual](docs/PHASE-8.md)
-- [Arquitetura](docs/architecture/ARCHITECTURE.md)
+- [Fase 9 — Memória do kernel](docs/PHASE-9.md)\n- [Arquitetura](docs/architecture/ARCHITECTURE.md)
 - [Protocolo de boot](docs/architecture/BOOT-PROTOCOL.md)
 - [Memória](docs/architecture/MEMORY-ARCHITECTURE.md)
 - [CPU e ABI](docs/architecture/CPU-ABI.md)
