@@ -23,7 +23,7 @@ As Fases 0 e 1 definiram a fundação e os contratos arquiteturais. A Fase 2 est
 - Evidência da Fase 11: [workflow #276](https://github.com/korczaktech/ZenithOS/actions/runs/46976653329).
 - Evidência da Fase 12: [workflow #304](https://github.com/korczaktech/ZenithOS/actions/runs/46979173867).
 - Evidência da Fase 13: [workflow #323](https://github.com/korczaktech/ZenithOS/actions/runs/46980749852).\n- Evidência da Fase 14: [workflow #347](https://github.com/korczaktech/ZenithOS/actions/runs/46982777805).
-- Próxima fase: 15 — sistema de chamadas (syscalls).
+- Fase 15: ABI de syscalls v1.0 implementada; validação CI pendente.\n- Próxima fase: 16 — ambiente de usuário.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
 - Kernel: ELF64 ET_EXEC estático, higher-half.
@@ -70,7 +70,7 @@ Consulte docs/PHASE-2.md, docs/PHASE-3.md, docs/PHASE-4.md, docs/PHASE-5.md e do
 - [Fase 10 — Núcleo de execução](docs/PHASE-10.md)
 - [Fase 11 — Drivers e hardware](docs/PHASE-11.md)
 - [Fase 12 — Sistema de arquivos](docs/PHASE-12.md)
-- [Fase 13 — Entrada e saída](docs/PHASE-13.md)\n- [Fase 14 — Segurança e permissões](docs/PHASE-14.md)
+- [Fase 13 — Entrada e saída](docs/PHASE-13.md)\n- [Fase 14 — Segurança e permissões](docs/PHASE-14.md)\n- [Fase 15 — Sistema de chamadas](docs/PHASE-15.md)
 - [Arquitetura](docs/architecture/ARCHITECTURE.md)
 - [Protocolo de boot](docs/architecture/BOOT-PROTOCOL.md)
 - [Memória](docs/architecture/MEMORY-ARCHITECTURE.md)
@@ -79,7 +79,7 @@ Consulte docs/PHASE-2.md, docs/PHASE-3.md, docs/PHASE-4.md, docs/PHASE-5.md e do
 - [Barramento PCI](docs/architecture/PCI.md)
 - [VFS](docs/architecture/VFS.md)
 - [Formato ZenithFS v1](docs/architecture/ZENITHFS-FORMAT.md)
-- [Subsistema genérico de I/O](docs/architecture/IO-SUBSYSTEM.md)\n- [Segurança e permissões](docs/architecture/SECURITY.md)
+- [Subsistema genérico de I/O](docs/architecture/IO-SUBSYSTEM.md)\n- [Segurança e permissões](docs/architecture/SECURITY.md)\n- [ABI de syscalls](docs/architecture/SYSCALL-ABI.md)
 - [Toolchain](docs/development/TOOLCHAIN.md)
 - [Roadmap](docs/roadmap/ROADMAP.md)
 - [Estado do projeto](docs/PROJECT-STATUS.md)

@@ -21,6 +21,8 @@ set(KERNEL_VFS "${OUT_DIR}/kernel-vfs.o")
 set(KERNEL_ZENITHFS "${OUT_DIR}/kernel-zenithfs.o")
 set(KERNEL_IO "${OUT_DIR}/kernel-io.o")
 set(KERNEL_SECURITY "${OUT_DIR}/kernel-security.o")
+set(KERNEL_SYSCALL "${OUT_DIR}/kernel-syscall.o")
+set(SYSCALL_TEST "${OUT_DIR}/syscall-tests.bin")
 set(SECURITY_TEST "${OUT_DIR}/security-tests.bin")
 set(PMM_TEST "${OUT_DIR}/physical-memory-tests.bin")
 set(VMM_TEST "${OUT_DIR}/virtual-memory-tests.bin")
@@ -83,6 +85,9 @@ add_custom_command(OUTPUT "${KERNEL_IO}"
 add_custom_command(OUTPUT "${KERNEL_SECURITY}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/security/security.cpp" -o "${KERNEL_SECURITY}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/security/security.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/security/security.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/spinlock.hpp" VERBATIM)
+add_custom_command(OUTPUT "${KERNEL_SYSCALL}"
+ COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/syscall.cpp" -o "${KERNEL_SYSCALL}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/syscall.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/syscall/syscall.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/scheduler.hpp" VERBATIM)
 add_custom_command(OUTPUT "${KERNEL_INTERRUPTS_ASM}"
  COMMAND "${NASM}" -f elf64 "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.asm" -o "${KERNEL_INTERRUPTS_ASM}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.asm" VERBATIM)
@@ -97,8 +102,8 @@ add_custom_command(OUTPUT "${ABI_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/abi/abi_test.cpp" "${ABI_ASM}" VERBATIM)
 add_custom_target(abi-tests ALL DEPENDS "${ABI_TEST}")
 add_custom_command(OUTPUT "${KERNEL_ELF}"
- COMMAND "${LLD}" -m elf_x86_64 -nostdlib -static -z max-page-size=0x1000 -T "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" -Map=${OUT_DIR}/zenith.map "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_UART}" "${KERNEL_VFS}" "${KERNEL_ZENITHFS}" "${KERNEL_IO}" "${KERNEL_SECURITY}" -o "${KERNEL_ELF}"
- DEPENDS "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_UART}" "${KERNEL_VFS}" "${KERNEL_ZENITHFS}" "${KERNEL_IO}" "${KERNEL_SECURITY}" "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" VERBATIM)
+ COMMAND "${LLD}" -m elf_x86_64 -nostdlib -static -z max-page-size=0x1000 -T "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" -Map=${OUT_DIR}/zenith.map "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_UART}" "${KERNEL_VFS}" "${KERNEL_ZENITHFS}" "${KERNEL_IO}" "${KERNEL_SECURITY}" "${KERNEL_SYSCALL}" -o "${KERNEL_ELF}"
+ DEPENDS "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_UART}" "${KERNEL_VFS}" "${KERNEL_ZENITHFS}" "${KERNEL_IO}" "${KERNEL_SECURITY}" "${KERNEL_SYSCALL}" "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" VERBATIM)
 set(ZBL_FLAGS --target=x86_64-pc-windows-msvc -std=c++20 -O2 -ffreestanding -fno-builtin -fno-exceptions -fno-rtti -fno-stack-protector -fno-threadsafe-statics -fno-use-cxa-atexit -mno-red-zone -Wall -Wextra -Werror -I${CMAKE_CURRENT_SOURCE_DIR}/include -I${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/include)
 add_custom_command(OUTPUT "${ZBL_CPP}"
  COMMAND "${CLANGXX}" ${ZBL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/source/main.cpp" -o "${ZBL_CPP}"
@@ -163,6 +168,11 @@ add_custom_command(OUTPUT "${SECURITY_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/security/security_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/security/security.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/security/security.hpp" VERBATIM)
 add_custom_target(security-tests ALL DEPENDS "${SECURITY_TEST}")
 
+add_custom_command(OUTPUT "${SYSCALL_TEST}"
+ COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -DZENITH_SCHEDULER_HOST_TEST -DZENITH_SYNCHRONIZATION_HOST_TEST -I${CMAKE_CURRENT_SOURCE_DIR}/include "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/syscall/syscall_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/syscall.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/scheduler.cpp" -o "${SYSCALL_TEST}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/syscall/syscall_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/syscall.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/scheduler.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/syscall/syscall.hpp" VERBATIM)
+add_custom_target(syscall-tests ALL DEPENDS "${SYSCALL_TEST}")
+
 enable_testing()
 add_test(NAME abi-contract-and-call-test COMMAND "${ABI_TEST}")
 add_test(NAME elf-loader-parser-test COMMAND "${OUT_DIR}/elf-loader-tests.bin")
@@ -177,5 +187,6 @@ add_test(NAME block-device-contract-test COMMAND "${BLOCK_TEST}")
 add_test(NAME vfs-zenithfs-integration-test COMMAND "${FILESYSTEM_TEST}")
 add_test(NAME generic-io-subsystem-test COMMAND "${IO_TEST}")
 add_test(NAME zenith-security-policy-test COMMAND "${SECURITY_TEST}")
+add_test(NAME syscall-abi-and-dispatch-test COMMAND "${SYSCALL_TEST}")
 add_test(NAME artifact-format-validation COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/validate-artifacts.py" "${KERNEL_ELF}" "${BOOT_EFI}")
 add_custom_target(toolchain-info COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/toolchain-info.sh" USES_TERMINAL)

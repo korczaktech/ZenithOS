@@ -34,6 +34,7 @@ zenith_isr_%1:
 %assign i i+1
 %endrep
 ISR_NOERR 48
+ISR_NOERR 128
 
 zenith_interrupt_common:
     cld

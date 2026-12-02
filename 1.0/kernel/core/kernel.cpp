@@ -10,6 +10,7 @@
 #include <zenith/drivers/serial.hpp>
 #include <zenith/io/io.hpp>
 #include <zenith/security/security.hpp>
+#include <zenith/syscall/syscall.hpp>
 #include <zenith/arch/x86_64/pci.hpp>
 #include <zenith/storage/block.hpp>
 #include <zenith/filesystem/vfs.hpp>
@@ -356,6 +357,8 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     debugcon_write("ZENITH_SECURITY_READY\\n");
     debugcon_write("ZENITH_SECURITY_SELF_TEST_PASS\\n");
 
+    if (!zenith::syscall::initialize()) panic("SYSCALL_INITIALIZATION_FAILED");
+    debugcon_write("ZENITH_SYSCALL_READY\n");
     zenith::arch::x86_64::zenith_interrupts_initialize();
     debugcon_write("ZENITH_IDT_PIC_PIT_READY\n");
     if (zenith::arch::x86_64::zenith_interrupt_self_test() != 0) panic("INTERRUPT_SELF_TEST_FAILED");
@@ -518,6 +521,19 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
         panic("SCHEDULER_SELF_TEST_FAILED");
     }
     debugcon_write("ZENITH_SCHEDULER_SELF_TEST_PASS\n");
+    u64 syscall_result = static_cast<u64>(zenith::syscall::Number::GetAbiVersion);
+    asm volatile("int $0x80" : "+a"(syscall_result) :: "rcx", "r11", "memory");
+    if (syscall_result != zenith::syscall::kAbiVersion) panic("SYSCALL_ABI_VERSION_FAILED");
+    syscall_result = static_cast<u64>(zenith::syscall::Number::GetThreadId);
+    asm volatile("int $0x80" : "+a"(syscall_result) :: "rcx", "r11", "memory");
+    if (syscall_result != 1) panic("SYSCALL_THREAD_ID_FAILED");
+    syscall_result = static_cast<u64>(zenith::syscall::Number::GetUptimeTicks);
+    asm volatile("int $0x80" : "+a"(syscall_result) :: "rcx", "r11", "memory");
+    if (syscall_result == 0) panic("SYSCALL_UPTIME_FAILED");
+    syscall_result = static_cast<u64>(zenith::syscall::Number::Yield);
+    asm volatile("int $0x80" : "+a"(syscall_result) :: "rcx", "r11", "memory");
+    if (syscall_result != 0) panic("SYSCALL_YIELD_FAILED");
+    debugcon_write("ZENITH_SYSCALL_SELF_TEST_PASS\\n");
     debugcon_write("ZENITH_KERNEL_ENTRY_READY\n");
     halt();
 }

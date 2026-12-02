@@ -3,6 +3,9 @@
 #include <zenith/mm/virtual.hpp>
 #include <zenith/arch/x86_64/context.hpp>
 #include <zenith/kernel/scheduler.hpp>
+#include <zenith/syscall/syscall.hpp>
+
+extern "C" void zenith_isr_128();
 
 namespace {
 using zenith::u8;
@@ -135,6 +138,10 @@ extern "C" InterruptFrame* zenith_interrupt_dispatch(InterruptFrame* frame) {
         }
         interrupt_panic(vector, frame->error_code);
     }
+    if (vector == zenith::syscall::kInterruptVector) {
+        zenith::syscall::dispatch(frame);
+        return frame;
+    }
     if (vector == 48) {
         return zenith::kernel::scheduler::on_interrupt(frame);
     }
@@ -166,6 +173,9 @@ extern "C" void zenith_interrupts_initialize() {
     for (u32 vector = 0; vector <= 48; ++vector) {
         set_gate(static_cast<u8>(vector), zenith_isr_stub_table[vector]);
     }
+    // DPL 0 until Phase 16 provides TSS and a trusted per-thread kernel stack.
+    set_gate(static_cast<u8>(zenith::syscall::kInterruptVector),
+             reinterpret_cast<void*>(&zenith_isr_128), 0x8E);
     load_idt();
     remap_pic();
     // Only the PIT IRQ0 is unmasked. Other hardware IRQs remain disabled

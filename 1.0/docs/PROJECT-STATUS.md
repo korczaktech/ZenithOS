@@ -15,7 +15,7 @@
 - Fase 11 — Drivers e hardware: ZDF, enumeração PCI e UART 16550 concluídos e validados em build, 10 testes CTest, QEMU/OVMF e GDB (workflow #276).
 - Fase 12 — Sistema de arquivos: VFS, contrato de bloco e ZenithFS v1 concluídos e validados em build, 12 testes CTest, QEMU/OVMF e GDB (workflow #304).
 - Fase 13 — Entrada e saída: API genérica de dispositivos, handles, read/write/poll/control e integração UART serial0 concluídas e validadas em build, 13 testes CTest, QEMU/OVMF e GDB (workflow #323, run ID 46980749852).
-- Fase 14 — Segurança: principals, ACLs, capabilities e autorização aplicada a handles de I/O concluídos e validados em build, 14 testes CTest, QEMU/OVMF e GDB (workflow #347, run ID 46982777805).\n- Próxima fase: 15 — Sistema de chamadas (syscalls).
+- Fase 14 — Segurança: principals, ACLs, capabilities e autorização aplicada a handles de I/O concluídos e validados em build, 14 testes CTest, QEMU/OVMF e GDB (workflow #347, run ID 46982777805).\n- Fase 15 — Syscalls: ABI x86_64 v1.0 via int 0x80, despacho, validação CPL0 e integração com scheduler/temporizador implementados; validação CI pendente.\n- Próxima fase: 16 — Ambiente de usuário.
 - Versão: 0.0.1.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
@@ -49,7 +49,7 @@
 | ZDF | Implementado e validado em CI/QEMU | include/zenith/drivers/device.hpp e kernel/drivers/core/framework.cpp |
 | PCI x86_64 | Implementado e validado em CI/QEMU | include/zenith/arch/x86_64/pci.hpp e kernel/arch/x86_64/pci.cpp |
 | UART 16550 COM1 | Implementado e validado em CI/QEMU | include/zenith/drivers/serial.hpp e kernel/drivers/serial/uart16550.cpp |
-| I/O genérico | Implementado e validado: registry, handles, ACL por principal, read/write/poll/control e estatísticas | include/zenith/io/io.hpp e kernel/io/io.cpp |\n| Segurança | Implementada e validada: principals, níveis de privilégio, ACL owner/group/other, capabilities e prevenção de elevação | include/zenith/security/security.hpp e kernel/security/security.cpp |\n| Autorização de dispositivos | ACL aplicada em open_as e revalidada em read/write/control/poll | include/zenith/io/io.hpp e kernel/io/io.cpp |
+| I/O genérico | Implementado e validado: registry, handles, ACL por principal, read/write/poll/control e estatísticas | include/zenith/io/io.hpp e kernel/io/io.cpp |\n| Segurança | Implementada e validada: principals, níveis de privilégio, ACL owner/group/other, capabilities e prevenção de elevação | include/zenith/security/security.hpp e kernel/security/security.cpp |\n| Syscalls | ABI v1.0 via int 0x80, despachante CPL0, GetThreadId/GetUptimeTicks/Yield/GetAbiVersion | include/zenith/syscall/syscall.hpp e kernel/syscall/syscall.cpp |\n| Autorização de dispositivos | ACL aplicada em open_as e revalidada em read/write/control/poll | include/zenith/io/io.hpp e kernel/io/io.cpp |
 | Outros drivers (USB, armazenamento, rede, gráficos) | Planejados | fases posteriores |
 | Interface de bloco | Implementada e testada; backend físico ainda não disponível | include/zenith/storage/block.hpp |
 | VFS | Implementado e validado: mounts, paths, handles, read/write/seek/stat/create/remove/readdir | include/zenith/filesystem/vfs.hpp e kernel/filesystem/vfs/vfs.cpp |
