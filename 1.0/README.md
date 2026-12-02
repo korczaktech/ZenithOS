@@ -14,7 +14,7 @@ As Fases 0 e 1 definiram a fundação e os contratos arquiteturais. A Fase 2 est
 - Fase 6: interrupções e exceções implementadas e validadas em CI/QEMU.
 - Fase 7: PMM buddy implementado e validado em CI/QEMU.
 - Fase 8: VMM x86_64 implementado e validado com 6 testes CTest, QEMU/OVMF e GDB.
-- Fase 9: heap de 2 MiB integrado; validação CI/QEMU pendente.\n- Próxima fase após validação: 10 — núcleo de execução.
+- Fase 9: heap de 2 MiB implementado e validado com 7 testes CTest, QEMU/OVMF e GDB.\n- Próxima fase: 10 — núcleo de execução.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
 - Kernel: ELF64 ET_EXEC estático, higher-half.
