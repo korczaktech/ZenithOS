@@ -48,6 +48,22 @@ bool canonical(u64 address) {
     return sign ? upper == 0xFFFF : upper == 0;
 }
 
+bool validate_cpu_state() {
+    const u64 cr0 = zenith::arch::x86_64::read_cr0();
+    const u64 cr4 = zenith::arch::x86_64::read_cr4();
+    const u64 flags = zenith::arch::x86_64::read_rflags();
+    u16 x87_control = 0;
+    u32 mxcsr = 0;
+    asm volatile("fnstcw %0" : "=m"(x87_control));
+    asm volatile("stmxcsr %0" : "=m"(mxcsr));
+    if ((cr0 & ((1ULL << 1) | (1ULL << 5))) != ((1ULL << 1) | (1ULL << 5))) return false;
+    if (cr0 & ((1ULL << 2) | (1ULL << 3))) return false;
+    if ((cr4 & ((1ULL << 9) | (1ULL << 10))) != ((1ULL << 9) | (1ULL << 10))) return false;
+    if (cr4 & (1ULL << 18)) return false;
+    if (flags & ((1ULL << 9) | (1ULL << 10))) return false;
+    return x87_control == 0x037F && mxcsr == 0x1F80;
+}
+
 bool validate_boot_info(const zenith::abi::BootInfo* info) {
     if (!info || reinterpret_cast<u64>(info) > 0xFFFFFFFFULL) return false;
     if (info->magic != zenith::abi::kBootInfoMagic ||
