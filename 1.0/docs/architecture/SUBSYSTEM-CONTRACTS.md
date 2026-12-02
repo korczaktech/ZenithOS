@@ -1,6 +1,6 @@
 # Contratos dos subsistemas do ZenithOS
 
-Este documento define fronteiras e dependências. As interfaces concretas em headers serão implementadas nas fases de código.
+Este documento define fronteiras e dependências. As interfaces de bloco, VFS e ZenithFS v1 estão implementadas; os demais contratos são evoluídos nas fases correspondentes.
 
 ## 1. Dependências permitidas
 
@@ -47,7 +47,7 @@ VFS oferece abstração comum para caminhos, mounts, diretórios, arquivos, meta
 
 Operações conceituais: lookup, create, unlink, rename, open, close, read, write, seek, stat, readdir, mount e unmount.
 
-ZenithFS é um filesystem concreto plugado ao VFS. Seu formato em disco, journaling/checksum, limites, recuperação após falha e compatibilidade serão definidos em especificação própria antes de implementar escrita. A primeira interface de armazenamento é dispositivo de bloco com leitura/escrita por LBA e capacidade/tamanho de setor reportados.
+ZenithFS v1 é um filesystem concreto plugado ao VFS. Usa setores de 512 bytes, superblocos redundantes, dois slots de metadados, CRC32 e atualização copy-on-write com publicação por geração. O contrato de bloco expõe leitura/escrita por LBA, capacidade e flush. O formato e as limitações estão em VFS.md e ZENITHFS-FORMAT.md. Drivers físicos de armazenamento ainda não estão disponíveis; o boot usa RAM disk para o autoteste.
 
 Caminhos são normalizados e traversal fora do mount não é permitido. Permissões são verificadas pelo VFS/ZSF, não pelo driver de bloco.
 

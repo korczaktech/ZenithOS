@@ -1,6 +1,6 @@
 # Fase 12 — Sistema de arquivos
 
-**Estado:** implementação integrada; validação automatizada pendente até build, CTest, QEMU/OVMF e GDB aprovados.
+**Estado:** concluída e validada pela CI no workflow #298 (build, 12 testes CTest, QEMU/OVMF e GDB).
 
 ## Objetivo
 
@@ -16,7 +16,7 @@ Entregar a camada de armazenamento de arquivos do kernel: contrato de dispositiv
 - [x] Seleção da última geração válida no mount e preservação da geração anterior em falha de commit.
 - [x] Testes host-side para contrato de bloco, operações VFS/ZenithFS, remount e falha de escrita durante commit.
 - [x] Autoteste integrado ao boot com dispositivo de bloco RAM.
-- [ ] Build, CTest, boot QEMU/OVMF e GDB aprovados na CI.
+- [x] Build, 12 testes CTest, boot QEMU/OVMF e GDB aprovados na CI (workflow #298).
 
 ## Interfaces
 
@@ -60,3 +60,13 @@ Entregar a camada de armazenamento de arquivos do kernel: contrato de dispositiv
 - A implementação ainda não declara compatibilidade com FAT32 ou outros formatos externos.
 
 A fase entrega uma infraestrutura de filesystem testável sobre qualquer backend que cumpra o contrato de bloco. A disponibilidade de armazenamento físico depende de um driver de bloco futuro.
+
+## Resultado da validação
+
+- Workflow: [ZenithOS Build #298](https://github.com/korczaktech/ZenithOS/actions/runs/46978590063).
+- Build freestanding do kernel e bootloader aprovado.
+- CTest: 12/12 testes aprovados, incluindo contrato de bloco e integração VFS/ZenithFS com recuperação após falha de commit.
+- QEMU/OVMF: boot completo; o smoke test exigiu os marcadores de inicialização VFS e autoteste ZenithFS, cobrindo format, mount, create, write, seek, read, close e invariantes.
+- GDB remoto: conexão e resolução dos símbolos do kernel aprovadas.
+
+O backend usado no autoteste de boot é um RAM disk estático. A validação comprova o VFS e o formato ZenithFS através do contrato de bloco, mas não comprova compatibilidade com controladores ou discos físicos.
