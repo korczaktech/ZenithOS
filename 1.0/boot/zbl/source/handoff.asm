@@ -69,5 +69,5 @@ zbl_handoff:
  jmp r10
 SECTION .rodata
 align 8
-gdt: dq 0,0x00af9a000000ffff,0x00cf92000000ffff
+gdt: dq 0,0x00af9b000000ffff,0x00cf93000000ffff
 gdt_end:
