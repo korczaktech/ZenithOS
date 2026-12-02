@@ -54,7 +54,7 @@ Consulte docs/PHASE-2.md, docs/PHASE-3.md, docs/PHASE-4.md, docs/PHASE-5.md e do
 - [Fase 4 — Zenith Boot Loader](docs/PHASE-4.md)
 - [Fase 5 — Inicialização do kernel](docs/PHASE-5.md)
 - [Fase 6 — Interrupções e exceções](docs/PHASE-6.md)
-- [Fase 7 — Gerenciamento de memória física](docs/PHASE-7.md)\n- [Fase 7 — Gerenciamento de memória física](docs/PHASE-7.md)
+- [Fase 7 — Gerenciamento de memória física](docs/PHASE-7.md)
 - [Arquitetura](docs/architecture/ARCHITECTURE.md)
 - [Protocolo de boot](docs/architecture/BOOT-PROTOCOL.md)
 - [Memória](docs/architecture/MEMORY-ARCHITECTURE.md)
