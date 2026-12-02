@@ -62,6 +62,9 @@ int main() {
     Handle group = 0;
     ok &= expect(open_as(101, "test0", Read, &group) == Status::Success,
                  "ACL permits group read");
+    u32 denied_events = 0;
+    ok &= expect(poll(group, Writable, &denied_events) == Status::PermissionDenied,
+                 "poll cannot reveal writable readiness without write access");
     ok &= expect(close(group) == Status::Success, "close group handle");
 
     Handle handle = 0;
