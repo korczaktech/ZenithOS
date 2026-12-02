@@ -57,9 +57,6 @@ zenith_interrupt_common:
     and rsp, -16
     call zenith_interrupt_dispatch
     mov rsp, rax
-    mov al, 'I'
-    mov dx, 0x00E9
-    out dx, al
     pop r15
     pop r14
     pop r13
