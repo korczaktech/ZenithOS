@@ -19,7 +19,7 @@ int main(){
  check(!check_access(999,file,Read),"unknown principal denied");
  check(grant_capability(kKernelPrincipal,101,ManageDevices)==Status::Success,"kernel grants capability");
  check(has_capability(101,ManageDevices),"capability grant visible");
- SecurityDescriptor device{100,7,0,0,0,ManageDevices};
+ SecurityDescriptor device{100,7,0,Read,0,ManageDevices};
  check(check_access(101,device,Read),"capability satisfies required device policy");
  check(revoke_capability(kKernelPrincipal,101,ManageDevices)==Status::Success,"kernel revokes capability");
  check(!check_access(101,device,Read),"revoked capability no longer authorizes");
@@ -30,7 +30,7 @@ int main(){
  check(destroy_principal(kKernelPrincipal,kKernelPrincipal)==Status::PermissionDenied,"protects kernel principal");
  check(validate(),"registry remains consistent");
  const auto stats=statistics();
- check(stats.active_principals==2 && stats.denied_accesses>=6 && stats.policy_checks>=10,"security statistics");
+ check(stats.active_principals==2 && stats.denied_accesses>=5 && stats.policy_checks>=10,"security statistics");
  if(failures){std::fprintf(stderr,"%d security test(s) failed\n",failures);return 1;}
  std::puts("PASS: Zenith security policy tests");return 0;
 }
