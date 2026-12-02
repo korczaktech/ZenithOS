@@ -58,6 +58,23 @@ int main() {
     for (u64 i = 0; i < 512; ++i) boot_pml4[i] = 0;
     // A fake higher-half kernel mapping is inherited by all address spaces.
     boot_pml4[511] = 0x12345003ULL;
+
+    const u64 huge_pdpt_physical = physical::allocate_frame();
+    const u64 huge_pd_physical = physical::allocate_frame();
+    auto* huge_pdpt = static_cast<u64*>(resolve_physical(huge_pdpt_physical));
+    auto* huge_pd = static_cast<u64*>(resolve_physical(huge_pd_physical));
+    check(huge_pdpt_physical && huge_pd_physical && huge_pdpt && huge_pd,
+          "allocates synthetic huge-page tables");
+    for (u64 i = 0; i < 512; ++i) {
+        huge_pdpt[i] = 0;
+        huge_pd[i] = 0;
+    }
+    constexpr u64 present_rw_ps_nx = 0x83ULL | (1ULL << 63);
+    huge_pdpt[0] = 0x40000000ULL | present_rw_ps_nx;
+    huge_pdpt[1] = huge_pd_physical | 0x03ULL;
+    huge_pd[0] = 0x00200000ULL | present_rw_ps_nx;
+    boot_pml4[3] = huge_pdpt_physical | 0x03ULL;
+
     virtual_memory::zenith_vmm_test_active_root = boot_root;
 
     check(virtual_memory::initialize(boot_root, resolve_physical),
@@ -72,6 +89,30 @@ int main() {
           "accepts the first canonical upper-half address");
     check(!virtual_memory::is_user_address(0xFFFF800000000000ULL),
           "rejects upper-half addresses as user pointers");
+
+    u64 huge_translation = 0;
+    PagePermissions huge_permissions{};
+    constexpr u64 huge_1g_va = (3ULL << 39) + 0x01234567ULL;
+    check(virtual_memory::translate(virtual_memory::kernel_address_space(),
+                                    huge_1g_va, &huge_translation, &huge_permissions),
+          "translates an inherited 1 GiB page");
+    check(huge_translation == 0x40000000ULL + 0x01234567ULL &&
+          huge_permissions.writable && !huge_permissions.user &&
+          !huge_permissions.executable,
+          "preserves 1 GiB page offset and effective permissions");
+    constexpr u64 huge_2m_va = (3ULL << 39) + (1ULL << 30) + 0x1234ULL;
+    check(virtual_memory::translate(virtual_memory::kernel_address_space(),
+                                    huge_2m_va, &huge_translation, &huge_permissions),
+          "translates an inherited 2 MiB page");
+    check(huge_translation == 0x00200000ULL + 0x1234ULL &&
+          huge_permissions.writable && !huge_permissions.user &&
+          !huge_permissions.executable,
+          "preserves 2 MiB page offset and effective permissions");
+    check(!virtual_memory::protect_page(virtual_memory::kernel_address_space(),
+                                        huge_2m_va, PagePermissions{false, false, false}),
+          "does not treat a huge page as a 4 KiB leaf");
+    check(!virtual_memory::unmap_page(virtual_memory::kernel_address_space(), huge_2m_va),
+          "does not unmap a huge page through the 4 KiB API");
 
     virtual_memory::AddressSpace first{};
     virtual_memory::AddressSpace second{};
@@ -176,6 +217,9 @@ int main() {
     check(!virtual_memory::destroy_address_space(&second),
           "rejects a second destruction");
     check(physical::free_frame(boot_root), "releases the synthetic boot root");
+    boot_pml4[3] = 0;
+    check(physical::free_frame(huge_pd_physical), "releases synthetic 2 MiB page table");
+    check(physical::free_frame(huge_pdpt_physical), "releases synthetic 1 GiB page table");
     check(virtual_memory::last_page_fault().count == 0,
           "starts with an empty page-fault diagnostic record");
     virtual_memory::record_page_fault(0xDEADBEEF, 0x05);
