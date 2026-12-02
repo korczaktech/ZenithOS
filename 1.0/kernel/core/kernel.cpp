@@ -8,6 +8,7 @@
 #include <zenith/abi/boot_info.hpp>
 #include <zenith/drivers/device.hpp>
 #include <zenith/drivers/serial.hpp>
+#include <zenith/io/io.hpp>
 #include <zenith/arch/x86_64/pci.hpp>
 #include <zenith/storage/block.hpp>
 #include <zenith/filesystem/vfs.hpp>
@@ -175,6 +176,39 @@ bool register_pci_device(void*, const zenith::arch::x86_64::pci::DeviceInfo& inf
     return zenith::abi::succeeded(register_device(device));
 }
 
+
+zenith::io::Status serial_io_read(void*, u32, void* buffer, u64 size, u64* transferred) {
+    if (!buffer || !transferred) return zenith::io::Status::InvalidArgument;
+    *transferred = 0;
+    auto* output = static_cast<char*>(buffer);
+    while (*transferred < size) {
+        char value = 0;
+        if (!zenith::drivers::serial::read(&value)) break;
+        output[(*transferred)++] = value;
+    }
+    return *transferred ? zenith::io::Status::Success : zenith::io::Status::WouldBlock;
+}
+zenith::io::Status serial_io_write(void*, u32, const void* buffer, u64 size, u64* transferred) {
+    if (!buffer || !transferred) return zenith::io::Status::InvalidArgument;
+    if (!zenith::drivers::serial::ready()) return zenith::io::Status::DeviceError;
+    const auto* input = static_cast<const char*>(buffer);
+    *transferred = 0;
+    for (u64 i = 0; i < size; ++i) {
+        zenith::drivers::serial::write(input[i]);
+        ++*transferred;
+    }
+    return zenith::io::Status::Success;
+}
+zenith::io::Status serial_io_poll(void*, u32 requested, u32* ready) {
+    if (!ready) return zenith::io::Status::InvalidArgument;
+    *ready = 0;
+    if ((requested & zenith::io::Readable) && zenith::drivers::serial::receive_ready())
+        *ready |= zenith::io::Readable;
+    if ((requested & zenith::io::Writable) && zenith::drivers::serial::transmit_ready())
+        *ready |= zenith::io::Writable;
+    return zenith::io::Status::Success;
+}
+
 void run_array(InitFunction* begin, InitFunction* end) {
     for (auto* current = begin; current < end; ++current) {
         if (*current) (*current)();
@@ -333,6 +367,38 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     }
     zenith::drivers::serial::write("ZENITH_UART_16550_READY\r\n");
     debugcon_write("ZENITH_UART_READY\n");
+    if (!zenith::io::initialize()) panic("IO_INITIALIZATION_FAILED");
+    const zenith::io::Device serial_io_device{
+        "serial0", nullptr,
+        {serial_io_read, serial_io_write, nullptr, serial_io_poll},
+        zenith::io::CanRead | zenith::io::CanWrite | zenith::io::CanPoll
+    };
+    if (zenith::io::register_device(serial_io_device) != zenith::io::Status::Success)
+        panic("IO_DEVICE_REGISTRATION_FAILED");
+    zenith::io::Handle serial_io_handle = 0;
+    if (zenith::io::open("serial0", zenith::io::Read | zenith::io::Write | zenith::io::NonBlocking,
+                         &serial_io_handle) != zenith::io::Status::Success)
+        panic("IO_OPEN_FAILED");
+    constexpr char io_message[] = "ZenithOS: generic I/O online\r\n";
+    const auto io_write = zenith::io::write(serial_io_handle, io_message, sizeof(io_message) - 1);
+    if (io_write.status != zenith::io::Status::Success ||
+        io_write.transferred != sizeof(io_message) - 1)
+        panic("IO_WRITE_FAILED");
+    u32 io_ready = 0;
+    if (zenith::io::poll(serial_io_handle, zenith::io::Writable, &io_ready) != zenith::io::Status::Success ||
+        !(io_ready & zenith::io::Writable)) panic("IO_POLL_FAILED");
+    char io_input = 0;
+    if (zenith::io::read(serial_io_handle, &io_input, 1).status != zenith::io::Status::WouldBlock)
+        panic("IO_NONBLOCKING_READ_FAILED");
+    if (zenith::io::close(serial_io_handle) != zenith::io::Status::Success ||
+        !zenith::io::validate()) panic("IO_INVARIANT_FAILED");
+    const auto io_stats = zenith::io::statistics();
+    if (io_stats.devices != 1 || io_stats.open_handles != 0 ||
+        io_stats.bytes_written != sizeof(io_message) - 1)
+        panic("IO_ACCOUNTING_FAILED");
+    debugcon_write("ZENITH_IO_READY\n");
+    debugcon_write("ZENITH_IO_SELF_TEST_PASS\n");
+
     zenith::arch::x86_64::pci::ConfigAccess pci_access{
         [](void*, u8 bus, u8 slot, u8 function, u16 offset) -> u32 {
             return zenith::arch::x86_64::pci::read_config32(bus, slot, function, offset);
