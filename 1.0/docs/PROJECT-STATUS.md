@@ -12,7 +12,8 @@
 - Fase 8 — Memória virtual: VMM x86_64 de quatro níveis concluído e validado em build, CTest, QEMU/OVMF e GDB.
 - Fase 9 — Memória do kernel: heap de 2 MiB integrado e validado em build, 7 testes CTest, QEMU/OVMF e GDB (run #235).
 - Fase 10 — Núcleo de execução: concluída e validada em build, 8 testes CTest, QEMU/OVMF e GDB (workflow #257).
-- Fase 11 — Drivers e hardware: ZDF, enumeração PCI e UART 16550 implementados; aguardando validação CI/QEMU.
+- Fase 11 — Drivers e hardware: ZDF, enumeração PCI e UART 16550 concluídos e validados em build, 10 testes CTest, QEMU/OVMF e GDB (workflow #276).
+- Próxima fase: 12 — Sistema de arquivos.
 - Versão: 0.0.1.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
