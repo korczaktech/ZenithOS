@@ -1,6 +1,6 @@
 # Fase 9 — Memória dinâmica do kernel
 
-**Estado:** implementação integrada; validação completa da CI e do boot QEMU/OVMF pendente.
+**Estado:** concluída e validada na CI (build, 7 testes CTest, boot QEMU/OVMF e GDB; workflow run #235).
 **Plataforma:** x86_64, kernel higher-half, C++20 freestanding.
 **Dependências:** Fase 5 (BSS/runtime), Fase 7 (PMM) e Fase 8 (VMM).
 
@@ -77,4 +77,4 @@ Esses limites são intencionais e documentados. A expansão page-backed e sincro
 - [x] Estatísticas e validação estrutural.
 - [x] Testes host-side integrados ao CTest.
 - [x] Autoteste do heap integrado à inicialização do kernel.
-- [ ] Build, todos os testes CTest, boot QEMU/OVMF e GDB aprovados na CI.
+- [x] Build e todos os 7 testes CTest aprovados na CI.\n- [x] Boot QEMU/OVMF aprovado com os marcadores do heap.\n- [x] Smoke test GDB aprovado.
