@@ -30,11 +30,11 @@ O ambiente de referência documentado é Ubuntu 24.04. As versões mínimas são
 - kernel/core/kernel.cpp: ponto mínimo C++ freestanding.
 - kernel/arch/x86_64/boot/entry.asm: entry point NASM.
 - linker/x86_64.ld: ELF ET_EXEC higher-half, com segmentos separados por permissões.
-- boot/zbl/source/uefi_smoke.cpp: aplicação EFI de teste.
+- boot/zbl/: aplicação EFI ZBL, parser ELF64 e handoff x86_64.
 - scripts/: diagnóstico, ESP, QEMU/OVMF, GDB e validação ELF/PE.
 - ../../.github/workflows/build.yml: pipeline ativo e executado pelo GitHub Actions.
 
-A aplicação EFI desta fase é somente um smoke test, não é o ZBL funcional. Confirma compilação PE32+ e execução pelo firmware OVMF. O carregador ELF, ZBP v1 e handoff pertencem às fases posteriores.
+A cadeia UEFI da Fase 2 foi substituída pelo ZBL da Fase 4. O smoke test atual exige o carregamento do kernel ELF e a chegada ao kernel_main.
 
 ## Compilação
 
