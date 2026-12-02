@@ -1,6 +1,6 @@
 # Fase 6 — Interrupções e exceções
 
-**Estado:** implementação integrada; validação de boot automatizada pendente da CI.
+**Estado:** implementação integrada; build e boot automatizados ainda precisam de confirmação na CI.
 **Plataforma:** x86_64, UEFI, long mode, kernel higher-half.
 **Linguagens:** C++20 e NASM.
 
@@ -8,7 +8,7 @@
 
 Instalar uma infraestrutura inicial de interrupções capaz de receber exceções da CPU, interrupções de hardware e um tick periódico, sem antecipar PMM, VMM, heap, scheduler ou drivers genéricos.
 
-## Componentes
+## API pública\n\nO contrato de integração fica em `include/zenith/arch/x86_64/interrupts.hpp`: inicialização, autoteste e leitura do contador PIT.\n\n## Componentes
 
 - IDT x86_64 com 256 entradas, gates interrupt 64-bit, selector de kernel 0x08 e atributos 0x8E.
 - Stubs NASM para vetores de exceção 0–31 e IRQs PIC 32–47.
