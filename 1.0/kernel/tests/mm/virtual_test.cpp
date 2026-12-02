@@ -56,6 +56,23 @@ int main() {
     check(boot_root != 0, "allocates synthetic boot PML4");
     auto* boot_pml4 = static_cast<u64*>(resolve_physical(boot_root));
     for (u64 i = 0; i < 512; ++i) boot_pml4[i] = 0;
+
+    const u64 identity_pdpt_physical = physical::allocate_frame();
+    const u64 identity_pd_physical = physical::allocate_frame();
+    auto* identity_pdpt = static_cast<u64*>(resolve_physical(identity_pdpt_physical));
+    auto* identity_pd = static_cast<u64*>(resolve_physical(identity_pd_physical));
+    check(identity_pdpt_physical && identity_pd_physical && identity_pdpt && identity_pd,
+          "allocates synthetic identity-map tables");
+    if (!identity_pdpt_physical || !identity_pd_physical || !identity_pdpt || !identity_pd)
+        return 1;
+    for (u64 i = 0; i < 512; ++i) {
+        identity_pdpt[i] = 0;
+        identity_pd[i] = 0;
+    }
+    identity_pd[0] = 0x83ULL; // Initial 2 MiB identity mapping.
+    identity_pdpt[0] = identity_pd_physical | 0x03ULL;
+    boot_pml4[0] = identity_pdpt_physical | 0x03ULL;
+
     // A fake higher-half kernel mapping is inherited by all address spaces.
     boot_pml4[511] = 0x12345003ULL;
 
@@ -82,6 +99,19 @@ int main() {
           "initializes VMM from the boot page-table root");
     check(!virtual_memory::initialize(boot_root, resolve_physical),
           "rejects repeated VMM initialization");
+    u64 null_translation = 0;
+    PagePermissions null_permissions{};
+    check(!virtual_memory::translate(virtual_memory::kernel_address_space(),
+                                     0, &null_translation),
+          "keeps the null page unmapped");
+    check(!virtual_memory::translate(virtual_memory::kernel_address_space(),
+                                     0xF000, &null_translation),
+          "keeps the first 64 KiB unmapped");
+    check(virtual_memory::translate(virtual_memory::kernel_address_space(),
+                                    0x10000, &null_translation, &null_permissions) &&
+          null_translation == 0x10000 && !null_permissions.user &&
+          !null_permissions.executable,
+          "preserves supervisor identity mapping immediately above the null guard");
     check(virtual_memory::is_canonical(0x00007FFFFFFFFFFFULL),
           "accepts the highest canonical lower-half address");
     check(!virtual_memory::is_canonical(0x0000800000000000ULL),
