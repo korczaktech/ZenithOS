@@ -24,13 +24,10 @@ bool valid_capabilities(u64 value) {
                         ManageDevices | ManageFilesystem | SystemAdministration;
     return (value & ~all) == 0;
 }
-bool actor_is_kernel(u64 actor) {
-    const i32 index = find(actor);
-    return index >= 0 && principals[index].privilege == PrivilegeLevel::Kernel;
-}
+bool actor_is_kernel(u64 actor) { return actor == kKernelPrincipal; }
 bool actor_can_manage(u64 actor) {
     const i32 index = find(actor);
-    return index >= 0 && (principals[index].privilege == PrivilegeLevel::Kernel ||
+    return index >= 0 && (actor == kKernelPrincipal ||
                           (principals[index].capabilities & ManageSecurity));
 }
 }
