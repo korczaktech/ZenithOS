@@ -1,6 +1,6 @@
 # Fase 7 — Gerenciamento de memória física (PMM)
 
-**Estado:** concluída e validada na CI (build, 6 testes CTest, QEMU/OVMF e GDB; workflow run #213).
+**Estado:** concluída e validada na CI (build, 15/15 testes CTest, QEMU/OVMF e GDB; workflow #360, run ID 46988611789).
 **Plataforma:** x86_64, UEFI, kernel higher-half.
 **Linguagens:** C++20.
 **Dependências:** ZBP v1, ZenithBootInfo v1 e mapa de memória final obtido antes de ExitBootServices.

@@ -1,6 +1,6 @@
 # Fase 8 — Gerenciamento de memória virtual (VMM)
 
-**Estado:** concluída e validada na CI (build, 6 testes CTest, boot QEMU/OVMF e GDB; workflow run #213).
+**Estado:** concluída e validada na CI (build, 15/15 testes CTest, QEMU/OVMF e GDB; workflow #360, run ID 46988611789).
 **Plataforma:** x86_64, long mode, paginação de quatro níveis, NX habilitado.
 **Dependências:** Fase 6 (IDT/page fault), Fase 7 (PMM), handoff ZBL v1.
 

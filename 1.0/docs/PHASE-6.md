@@ -1,6 +1,6 @@
 # Fase 6 — Interrupções e exceções
 
-**Estado:** concluída e validada na CI (build, CTest, QEMU/OVMF e GDB; workflow run #213).
+**Estado:** concluída e validada na CI (build, 15/15 testes CTest, QEMU/OVMF e GDB; workflow #360, run ID 46988611789).
 **Plataforma:** x86_64, UEFI, long mode, kernel higher-half.
 **Linguagens:** C++20 e NASM.
 

@@ -21,20 +21,22 @@ A rotina comum de exceção não deve tentar continuar após falha irrecuperáve
 | Vetores | Uso |
 |---|---|
 | 0–31 | Exceções da CPU |
-| 32–47 | Faixa legada reservada para compatibilidade PIC |
-| 48–207 | Interrupções de dispositivos alocadas dinamicamente |
-| 208–223 | Reservados para uso interno do kernel |
-| 224–239 | IPIs entre processadores |
-| 240–254 | Reservados para APIC, timer e expansão |
-| 255 | Vetor spurious |
+| 32–47 | IRQs do PIC 8259 remapeadas |
+| 48 | Reschedule por interrupção de software (`int 0x30`) |
+| 49–127 | Reservados; vetores não implementados causam panic |
+| 128 | Syscall ABI v1.0 (`int 0x80`, gate DPL 0 nesta versão) |
+| 129–223 | Reservados para expansão do kernel |
+| 224–239 | IPIs futuros; SMP ainda não está ativo |
+| 240–254 | Reservados para APIC/timer e expansão |
+| 255 | Vetor spurious reservado; retorna sem EOI |
 
-A alocação de vetor é centralizada. Dois dispositivos não podem receber o mesmo vetor sem compartilhamento explicitamente suportado.
+Uma futura alocação dinâmica deverá centralizar a reserva de vetores e impedir colisões. A implementação atual não oferece registro dinâmico de handlers.
 
 ## 4. Controladores
 
-APIC local e IOAPIC são o caminho primário. A descoberta é feita por ACPI MADT. PIC legado permanece mascarado após a configuração APIC; compatibilidade PIC só será usada se a plataforma de teste exigir fallback documentado.
+Implementado nesta fase: PIC 8259 master/slave remapeado para 0x20–0x2F, com apenas IRQ0 habilitada, e PIT channel 0 a 100 Hz. IRQs 1–15 permanecem mascaradas, exceto a IRQ0.
 
-O Local APIC fornece entrega local, timer e IPIs. O IOAPIC roteia IRQs externas conforme suas entradas e polaridade/trigger informados pela plataforma. MSI/MSI-X será habilitado apenas quando o driver e o dispositivo suportarem.
+Alvo arquitetural futuro: Local APIC e IOAPIC descobertos via ACPI MADT, com timer local, IPIs e roteamento de IRQs. APIC, IOAPIC, MSI/MSI-X e fallback híbrido ainda não estão implementados nesta versão.
 
 ## 5. Regras dos handlers
 
@@ -49,11 +51,13 @@ O Local APIC fornece entrega local, timer e IPIs. O IOAPIC roteia IRQs externas 
 
 ## 6. TSS e stacks
 
-Cada CPU possui TSS própria e kernel stack associada a transições para Ring 0. IST fornece stacks dedicadas para double fault, NMI e machine check. Stacks críticas devem ter guard pages quando possível.
+Limite atual: a TSS ainda não está configurada e não existem IST stacks ativas. O gate de syscall permanece DPL 0 até que a Fase 16 implemente TSS e kernel stacks confiáveis por thread.
+
+Alvo futuro: TSS por CPU, kernel stack para transições a Ring 0 e IST dedicadas para double fault, NMI e machine check, com guard pages quando possível.
 
 ## 7. Habilitação de interrupções
 
-IF permanece desabilitado durante boot inicial. O kernel só habilita interrupções depois de IDT, handlers, controlador, stacks e estado de sincronização estarem prontos. A ativação é gradual e documentada.
+IF permanece desabilitado durante a configuração inicial. A implementação habilita interrupções apenas no autoteste do PIT e durante a execução do scheduler, após instalar IDT, stubs, PIC e estado inicial. TSS/IST ainda não fazem parte desta sequência.
 
 ## 8. SMP e IPI
 
