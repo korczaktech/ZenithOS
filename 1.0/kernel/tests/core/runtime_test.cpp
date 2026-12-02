@@ -35,6 +35,6 @@ int main() {
     if (memcmp(right_expected, source, sizeof(source)) >= 0) return fail("memcmp ordering");
     if (memcmp(source, source, sizeof(source)) != 0) return fail("memcmp equality");
 
-    __builtin_printf("PASS: freestanding memory runtime\n");
+    printf("PASS: freestanding memory runtime\n");
     return 0;
 }
