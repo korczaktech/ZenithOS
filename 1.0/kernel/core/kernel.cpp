@@ -1,6 +1,7 @@
 #include <zenith/arch/x86_64/registers.hpp>
 #include <zenith/arch/x86_64/interrupts.hpp>
 #include <zenith/mm/physical.hpp>
+#include <zenith/mm/virtual.hpp>
 #include <zenith/abi/boot_info.hpp>
 #include <zenith/types.hpp>
 
@@ -159,6 +160,61 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     if (zenith::mm::physical::statistics().free_frames != pmm_before.free_frames) panic("PMM_ACCOUNTING_FAILED");
     debugcon_write("ZENITH_PMM_READY\n");
     debugcon_write("ZENITH_PMM_SELF_TEST_PASS\n");
+
+    auto identity_resolver = [](u64 physical_address) -> void* {
+        if (physical_address >= 0x100000000ULL) return nullptr;
+        return reinterpret_cast<void*>(physical_address);
+    };
+    if (!zenith::mm::virtual_memory::initialize(
+            zenith::arch::x86_64::read_cr3(), identity_resolver)) {
+        panic("VMM_INITIALIZATION_FAILED");
+    }
+
+    using zenith::mm::virtual_memory::AddressSpace;
+    using zenith::mm::virtual_memory::PagePermissions;
+    AddressSpace vmm_test_space{};
+    if (!zenith::mm::virtual_memory::create_address_space(&vmm_test_space))
+        panic("VMM_ADDRESS_SPACE_CREATE_FAILED");
+    const u64 vmm_test_frame = zenith::mm::physical::allocate_frame();
+    constexpr u64 vmm_test_address = 0x0000008000000000ULL;
+    if (!vmm_test_frame ||
+        !zenith::mm::virtual_memory::map_page(
+            vmm_test_space, vmm_test_address, vmm_test_frame,
+            PagePermissions{true, true, false})) {
+        panic("VMM_MAP_FAILED");
+    }
+    u64 vmm_translation = 0;
+    PagePermissions vmm_permissions{};
+    if (!zenith::mm::virtual_memory::translate(
+            vmm_test_space, vmm_test_address, &vmm_translation, &vmm_permissions) ||
+        vmm_translation != vmm_test_frame ||
+        !vmm_permissions.user || !vmm_permissions.writable ||
+        vmm_permissions.executable) {
+        panic("VMM_TRANSLATION_FAILED");
+    }
+    if (!zenith::mm::virtual_memory::protect_page(
+            vmm_test_space, vmm_test_address,
+            PagePermissions{false, true, false})) {
+        panic("VMM_PROTECTION_FAILED");
+    }
+    if (!zenith::mm::virtual_memory::activate_address_space(vmm_test_space))
+        panic("VMM_ACTIVATE_FAILED");
+    if (!zenith::mm::virtual_memory::activate_address_space(
+            zenith::mm::virtual_memory::kernel_address_space())) {
+        panic("VMM_RESTORE_KERNEL_SPACE_FAILED");
+    }
+    u64 unmapped_frame = 0;
+    if (!zenith::mm::virtual_memory::unmap_page(
+            vmm_test_space, vmm_test_address, &unmapped_frame) ||
+        unmapped_frame != vmm_test_frame) {
+        panic("VMM_UNMAP_FAILED");
+    }
+    if (!zenith::mm::physical::free_frame(vmm_test_frame) ||
+        !zenith::mm::virtual_memory::destroy_address_space(&vmm_test_space)) {
+        panic("VMM_CLEANUP_FAILED");
+    }
+    debugcon_write("ZENITH_VMM_READY\n");
+    debugcon_write("ZENITH_VMM_SELF_TEST_PASS\n");
 
     zenith::arch::x86_64::zenith_interrupts_initialize();
     debugcon_write("ZENITH_IDT_PIC_PIT_READY\n");
