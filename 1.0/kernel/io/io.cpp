@@ -175,7 +175,9 @@ Status poll(Handle id, u32 requested, u32* ready) {
     if (!ready || !requested || (requested & ~(Readable|Writable|Hangup|Error))) return Status::InvalidArgument;
     *ready = 0;
     Pinned p{};
-    const Status pinned = pin(id, 0, &p);
+    const u32 required = ((requested & Readable) ? Read : 0U) |
+                         ((requested & Writable) ? Write : 0U);
+    const Status pinned = pin(id, required, &p);
     if (pinned != Status::Success) return pinned;
     if (!(p.capabilities & CanPoll) || !p.operations.poll) {
         unpin(id, Status::Unsupported, 0, false); return Status::Unsupported;
