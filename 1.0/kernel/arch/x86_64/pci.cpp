@@ -9,7 +9,7 @@ Bar decode(u32 low,u32 high,bool high_valid){Bar b{};if(!low||low==0xFFFFFFFFU)r
 }
 ScanResult enumerate(const ConfigAccess&a,DeviceCallback cb,void*ctx,u32 limit){ScanResult r{};if(!a.read32||!cb||!limit)return r;
 for(u32 bus=0;bus<256;++bus)for(u32 slot=0;slot<32;++slot){u32 id0=a.read32(a.context,bus,slot,0,0);if((id0&0xFFFFU)==0xFFFFU)continue;u32 h0=a.read32(a.context,bus,slot,0,0x0C);u32 count=(h0&0x00800000U)?8:1;
-for(u32 fn=0;fn<count;++fn){u32 id=fn?id0:a.read32(a.context,bus,slot,fn,0);if(fn)id=a.read32(a.context,bus,slot,fn,0);if((id&0xFFFFU)==0xFFFFU)continue;
+for(u32 fn=0;fn<count;++fn){u32 id=fn==0?id0:a.read32(a.context,bus,slot,fn,0);if((id&0xFFFFU)==0xFFFFU)continue;
 u32 cr=a.read32(a.context,bus,slot,fn,8),hr=fn?a.read32(a.context,bus,slot,fn,0x0C):h0;DeviceInfo d{};d.bus=bus;d.slot=slot;d.function=fn;d.vendor_id=id&0xFFFFU;d.device_id=id>>16;d.revision=cr;d.programming_interface=cr>>8;d.subclass=cr>>16;d.class_code=cr>>24;d.header_type=(hr>>16)&0x7F;d.command=read16(a,bus,slot,fn,4);d.status=read16(a,bus,slot,fn,6);u8 kind=d.header_type&0x7F;d.bar_count=kind==0?6:(kind==1?2:(kind==2?1:0));
 for(u8 i=0;i<d.bar_count;++i){u16 off=static_cast<u16>(0x10+i*4);u32 lo=a.read32(a.context,bus,slot,fn,off);bool is64=!(lo&1U)&&(((lo>>1)&3U)==2U);bool has_hi=is64&&i+1<d.bar_count;u32 hi=has_hi?a.read32(a.context,bus,slot,fn,off+4):0;d.bars[i]=decode(lo,hi,has_hi);if(has_hi){++i;d.bars[i]={};}}
 ++r.discovered;if(r.delivered>=limit){++r.truncated;continue;}if(cb(ctx,d))++r.delivered;
