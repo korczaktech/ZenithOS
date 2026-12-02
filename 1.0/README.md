@@ -2,7 +2,7 @@
 
 Sistema operacional independente desenvolvido pela Korczak Technologies.
 
-As Fases 0 e 1 definiram a fundação e os contratos arquiteturais. A Fase 2 estabeleceu a toolchain C++20/NASM e a geração dos artefatos. A Fase 3 implementou a base de baixo nível e os contratos ABI. A Fase 4 implementou o Zenith Boot Loader (ZBL), que carrega o kernel ELF64 e transfere o controle ao kernel. A Fase 5 prepara o entry point, a stack, o estado inicial da CPU, a BSS e o runtime mínimo C++. A Fase 6 adiciona IDT, handlers de exceção, PIC 8259 e temporizador PIT; sua validação automatizada está pendente.
+As Fases 0 e 1 definiram a fundação e os contratos arquiteturais. A Fase 2 estabeleceu a toolchain C++20/NASM e a geração dos artefatos. A Fase 3 implementou a base de baixo nível e os contratos ABI. A Fase 4 implementou o Zenith Boot Loader (ZBL), que carrega o kernel ELF64 e transfere o controle ao kernel. A Fase 5 prepara o entry point, a stack, o estado inicial da CPU, a BSS e o runtime mínimo C++. A Fase 6 adiciona IDT, handlers de exceção, PIC 8259 e temporizador PIT. A Fase 7 integra o PMM buddy, que gerencia frames físicos de 4 KiB e blocos contíguos por ordens.
 
 ## Estado atual
 
@@ -52,7 +52,7 @@ Consulte docs/PHASE-2.md, docs/PHASE-3.md, docs/PHASE-4.md, docs/PHASE-5.md e do
 - [Fase 3 — Base de baixo nível](docs/PHASE-3.md)
 - [Fase 4 — Zenith Boot Loader](docs/PHASE-4.md)
 - [Fase 5 — Inicialização do kernel](docs/PHASE-5.md)
-- [Fase 6 — Interrupções e exceções](docs/PHASE-6.md)
+- [Fase 6 — Interrupções e exceções](docs/PHASE-6.md)\n- [Fase 7 — Gerenciamento de memória física](docs/PHASE-7.md)
 - [Arquitetura](docs/architecture/ARCHITECTURE.md)
 - [Protocolo de boot](docs/architecture/BOOT-PROTOCOL.md)
 - [Memória](docs/architecture/MEMORY-ARCHITECTURE.md)
