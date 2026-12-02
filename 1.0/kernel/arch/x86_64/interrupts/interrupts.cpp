@@ -50,6 +50,9 @@ inline u8 in8(u16 port) {
     asm volatile("inb %1,%0" : "=a"(value) : "Nd"(port));
     return value;
 }
+inline void io_wait() {
+    out8(0x80, 0);
+}
 void debug_write(const char* value) {
     while (*value) {
         const char c = *value++;
@@ -90,14 +93,14 @@ void load_idt() {
 void remap_pic() {
     const u8 master_mask = in8(kPicMasterData);
     const u8 slave_mask = in8(kPicSlaveData);
-    out8(kPicMasterCommand, 0x11);
-    out8(kPicSlaveCommand, 0x11);
-    out8(kPicMasterData, 0x20);
-    out8(kPicSlaveData, 0x28);
-    out8(kPicMasterData, 0x04);
-    out8(kPicSlaveData, 0x02);
-    out8(kPicMasterData, 0x01);
-    out8(kPicSlaveData, 0x01);
+    out8(kPicMasterCommand, 0x11); io_wait();
+    out8(kPicSlaveCommand, 0x11); io_wait();
+    out8(kPicMasterData, 0x20); io_wait();
+    out8(kPicSlaveData, 0x28); io_wait();
+    out8(kPicMasterData, 0x04); io_wait();
+    out8(kPicSlaveData, 0x02); io_wait();
+    out8(kPicMasterData, 0x01); io_wait();
+    out8(kPicSlaveData, 0x01); io_wait();
     out8(kPicMasterData, master_mask);
     out8(kPicSlaveData, slave_mask);
 }
