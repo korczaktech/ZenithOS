@@ -5,7 +5,7 @@ architecture = "x86_64"
 firmware = "uefi"
 language = ["c++20", "x86_64-assembly"]
 kernel = "monolithic-modular"
-status = "phase-4-complete"
+status = "phase-5-complete"
 
 [boot]
 loader = "ZBL"
