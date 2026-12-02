@@ -137,7 +137,7 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     debugcon_write("ZENITH_CXX_RUNTIME_PASS\n");
 
     if (zenith_abi_self_test() != 0) panic("ABI_SELF_TEST_FAILED");
-    debugcon_write("ZENITH_ABI_PASS\\n");
+    debugcon_write("ZENITH_ABI_PASS\n");
 
     const auto* boot = static_cast<const zenith::abi::BootInfo*>(boot_info);
     if (!zenith::mm::physical::initialize(boot)) panic("PMM_INITIALIZATION_FAILED");
@@ -146,8 +146,8 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     if (frame == 0 || (frame & 0xFFFULL) != 0) panic("PMM_ALLOCATION_FAILED");
     if (!zenith::mm::physical::free_frame(frame)) panic("PMM_RELEASE_FAILED");
     if (zenith::mm::physical::statistics().free_frames != pmm_before.free_frames) panic("PMM_ACCOUNTING_FAILED");
-    debugcon_write("ZENITH_PMM_READY\\n");
-    debugcon_write("ZENITH_PMM_SELF_TEST_PASS\\n");
+    debugcon_write("ZENITH_PMM_READY\n");
+    debugcon_write("ZENITH_PMM_SELF_TEST_PASS\n");
 
     zenith::arch::x86_64::zenith_interrupts_initialize();
     debugcon_write("ZENITH_IDT_PIC_PIT_READY\n");
