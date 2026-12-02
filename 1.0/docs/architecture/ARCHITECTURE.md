@@ -52,6 +52,8 @@ O ZBL executa antes do kernel e encerra sua participação após o handoff. Ele 
 | [CPU-ABI.md](CPU-ABI.md) | ABI UEFI, ABI kernel, syscalls e context switch |
 | [INTERRUPTS.md](INTERRUPTS.md) | IDT, exceções, APIC, vetores e IPI |
 | [SUBSYSTEM-CONTRACTS.md](SUBSYSTEM-CONTRACTS.md) | HAL, ZDF, VFS, ZenithFS, ZIPC e scheduler |
+| [DRIVER-FRAMEWORK.md](DRIVER-FRAMEWORK.md) | Modelo de dispositivos e ciclo de vida ZDF |
+| [PCI.md](PCI.md) | Enumeração PCI x86_64 e limites de suporte |
 | [SECURITY-AND-ERRORS.md](SECURITY-AND-ERRORS.md) | Ring 0/3, proteção, erros, panic e logging |
 | [DECISIONS.md](DECISIONS.md) | registro de decisões arquiteturais |
 | [../PHASE-1.md](../PHASE-1.md) | escopo e critérios de conclusão da Fase 1 |
