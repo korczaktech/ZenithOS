@@ -1,6 +1,6 @@
 # Fase 8 — Gerenciamento de memória virtual (VMM)
 
-**Estado:** implementação integrada; build, CTest e boot QEMU/OVMF aguardando validação.
+**Estado:** concluída e validada na CI (build, 6 testes CTest, boot QEMU/OVMF e GDB; workflow run #196).
 **Plataforma:** x86_64, long mode, paginação de quatro níveis, NX habilitado.
 **Dependências:** Fase 6 (IDT/page fault), Fase 7 (PMM), handoff ZBL v1.
 
@@ -97,5 +97,5 @@ Cobertura:
 - [x] Validação da raiz PML4 e ownership das tabelas privadas.
 - [x] Testes host-side integrados ao CTest.
 - [x] Autoteste de VMM durante o boot.
-- [ ] Build e todos os testes CTest aprovados na CI.
-- [ ] Boot QEMU/OVMF aprovado com os marcadores VMM.
+- [x] Build e todos os testes CTest aprovados na CI.
+- [x] Boot QEMU/OVMF aprovado com os marcadores VMM.
