@@ -56,11 +56,11 @@ As flags de kernel e UEFI são separadas porque os ambientes usam ABIs distintas
 
 ## Testes
 
-- scripts/validate-artifacts.py verifica ELF64 little-endian, ET_EXEC, EM_X86_64, higher-half, PT_LOAD e ausência de PT_DYNAMIC/PT_INTERP; também verifica PE32+ x86_64 com EFI Application subsystem.
-- scripts/uefi-smoke.sh cria uma ESP FAT32, inicia OVMF no QEMU por dispositivo USB e exige o marcador serial ZENITH_UEFI_APPLICATION_OK.
+- scripts/validate-artifacts.py verifica ELF64 little-endian, ET_EXEC, EM_X86_64, entry point higher-half, PT_LOAD e ausência de PT_DYNAMIC/PT_INTERP; também verifica PE32+ x86_64 com EFI Application subsystem.
+- scripts/uefi-smoke.sh cria uma ESP FAT32, inicia OVMF no QEMU por dispositivo USB e exige os marcadores de handoff do ZBL, validação do BootInfo e chegada ao `kernel_main`, além dos autotestes integrados ao bootstrap.
 - scripts/gdb-smoke.sh inicia QEMU pausado, conecta GDB remoto e resolve símbolos do kernel.
 
-O teste GDB verifica conexão e símbolos; não afirma que o kernel está em execução. A execução real do kernel depende do ZBL e será habilitada após o handoff. A sequência completa local é scripts/run-local-validation.sh.
+O teste GDB verifica conexão e resolução de símbolos; isoladamente, não comprova execução correta do kernel. A execução real é comprovada pelo smoke test ZBL → ExitBootServices → `_start` → `kernel_main`. A sequência local é scripts/run-local-validation.sh.
 
 ## Integração contínua
 
@@ -78,9 +78,9 @@ O workflow ativo está em ../.github/workflows/build.yml, no caminho padrão rec
 - [x] Sequência de validação local automatizada.
 - [x] Build e smoke tests executados com sucesso no GitHub Actions.
 - [x] Workflow instalado no caminho padrão do GitHub Actions.
-- [x] Build e smoke tests aprovados em execução do GitHub Actions.
+- [x] Build, testes CTest, boot ZBL/kernel em QEMU/OVMF e smoke test GDB aprovados no workflow atual.
 
-A execução validada do GitHub Actions confirmou build, CTest, smoke test UEFI com OVMF/QEMU e conexão GDB. Isso valida a cadeia de desenvolvimento, não um boot completo do kernel: o ZBL ELF loader ainda não existe.
+A validação original desta fase comprovou a cadeia de ferramentas. A pipeline atual evoluiu: além do build e dos testes CTest, executa o ZBL real em OVMF/QEMU, verifica o handoff e os autotestes do kernel e valida a conexão GDB. A evidência atual deve ser consultada no histórico do workflow; o teste GDB continua limitado à conexão e à resolução de símbolos.
 
 ## Limites
 

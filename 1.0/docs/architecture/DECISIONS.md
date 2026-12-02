@@ -14,7 +14,7 @@ As decisões abaixo são a base normativa da Fase 1. Alterações futuras devem 
 | ADR-0008 | PMM buddy e VMM por espaços de endereço | Suporte a blocos físicos e isolamento virtual com contratos claros |
 | ADR-0009 | APIC/IOAPIC como caminho primário de interrupções | Roteamento e SMP adequados à plataforma; PIC fica como compatibilidade |
 | ADR-0010 | ABI interna System V AMD64; ABI UEFI Microsoft x64 | Evita mistura de convenções nas fronteiras de firmware e kernel |
-| ADR-0011 | Syscalls via SYSCALL/SYSRET com retorno seguro alternativo | Entrada eficiente em x86_64; validação rigorosa e IRETQ para contextos não seguros |
+| ADR-0011 | Syscall ABI v1.0 via `int 0x80`; `SYSCALL/SYSRET` fica como evolução sujeita a ADR | A implementação atual usa gate DPL 0 e não expõe Ring 3; a transição exige stacks por thread, TSS/GS, validação de argumentos e retorno seguro |
 | ADR-0012 | Scheduler preemptivo por prioridade e round-robin por fila | Política inicial compreensível e verificável |
 | ADR-0013 | Drivers iniciais em Ring 0 | Simplifica primeira implementação; API do ZDF deve permitir isolamento futuro |
 | ADR-0014 | IPC por mensagens; shared memory explícita | Reduz compartilhamento implícito e facilita controle de permissões |

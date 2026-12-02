@@ -39,7 +39,7 @@ O roadmap define a sequência de construção. Uma fase só é concluída quando
 - Fase 12: VFS, interface de bloco e ZenithFS v1 concluídos e validados em build, 12 testes CTest, QEMU/OVMF e GDB (workflow #304).
 - Fase 13: I/O genérico, handles, permissões, read/write/poll/control e UART serial0 concluídos e validados em build, 13 testes CTest, QEMU/OVMF e GDB (workflow #323).
 - Fase 14: principals, ACLs, capabilities e autorização de dispositivos I/O concluídos e validados em build, 14 testes CTest, QEMU/OVMF e GDB (workflow #347).
-- Fase 15: ABI de syscalls v1.0 via int 0x80 e integração com scheduler/temporizador implementadas; validação CI pendente.
+- Fase 15: ABI de syscalls v1.0 via int 0x80 e integração com scheduler/temporizador implementadas e validadas em build, 15 testes CTest, QEMU/OVMF e GDB (workflow #352, run ID 46984954998).
 - Próxima fase: 16 — Ambiente de usuário.
 
 ## Regras de avanço

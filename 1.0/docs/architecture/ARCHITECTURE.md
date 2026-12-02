@@ -12,7 +12,7 @@
                          |
               Bibliotecas de user space
                          |
-                Syscall ABI / SYSCALL
+                Syscall ABI v1.0 / int 0x80
                          |
 +------------------------------------------------------+
 |                    ZENITH KERNEL                     |
@@ -78,7 +78,7 @@ O contrato completo está em [BOOT-PROTOCOL.md](BOOT-PROTOCOL.md).
 
 A primeira plataforma usa 48-bit canonical addressing, paginação de quatro níveis e páginas base de 4 KiB. O kernel é ligado na região higher-half; o ZBL escolhe backing pages físicos livres. NX, W^X e CR0.WP fazem parte do contrato. Páginas grandes e recursos adicionais de CPU são opcionais.
 
-O kernel usa ABI System V AMD64. O ZBL respeita ABI Microsoft x64 ao chamar serviços UEFI. A syscall ABI usa SYSCALL com validação completa dos argumentos user.
+O kernel usa ABI System V AMD64. O ZBL respeita ABI Microsoft x64 ao chamar serviços UEFI. A ABI de syscalls v1.0 usa `int 0x80`; a entrada de Ring 3 permanece bloqueada até a infraestrutura de processos da Fase 16.
 
 ## 6. Execução e drivers
 

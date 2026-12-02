@@ -46,27 +46,24 @@ O kernel não presume estado de FPU/SIMD inicializado pelo firmware. No bootstra
 
 SSE2 é requisito da plataforma inicial. AVX, AVX2 e extensões posteriores são opcionais e só podem ser usadas após verificar CPUID e habilitar o estado correspondente em XCR0.
 
-## 5. Syscall ABI v1
+## 5. Syscall ABI v1.0
 
-A instrução SYSCALL é o mecanismo inicial de entrada em kernel. O número da chamada fica em RAX; argumentos inteiros/pointers são passados nesta ordem:
+A implementação atual usa a interrupção de software `int 0x80` como ponto de entrada da ABI v1.0. A versão inicial foi deliberadamente limitada a chamadas internas em CPL0; o gate permanece DPL 0 até que a Fase 16 implemente TSS, stacks de kernel por thread e transições seguras de Ring 3.
 
-| Argumento | Registrador |
+| Campo | Registrador |
 |---|---|
 | Número da syscall | RAX |
-| 1 | RDI |
-| 2 | RSI |
-| 3 | RDX |
-| 4 | R10 |
-| 5 | R8 |
-| 6 | R9 |
+| Retorno | RAX |
+| Argumento 1 | RDI (reservado para a expansão da ABI) |
+| Argumento 2 | RSI (reservado) |
+| Argumento 3 | RDX (reservado) |
+| Argumento 4 | R10 (reservado) |
+| Argumento 5 | R8 (reservado) |
+| Argumento 6 | R9 (reservado) |
 
-Retorno: RAX contém resultado ou código de erro tipado. RCX e R11 são clobbered pela instrução SYSCALL. A interface não depende de valores preservados nesses registradores.
+A versão ABI é `0x00010000`. Os números atuais são GetThreadId (0), GetUptimeTicks (1), Yield (2) e GetAbiVersion (3). Erros são retornados como valores negativos definidos pelo contrato de syscalls. O dispatcher valida o vetor, o estado de inicialização e o nível de privilégio antes de executar a chamada.
 
-O handler configura MSRs STAR, LSTAR e FMASK durante a inicialização da CPU, valida número, quantidade de argumentos, permissões e todos os ponteiros user. Ponteiros nunca são desreferenciados diretamente sem validação e mecanismo seguro de cópia. A syscall não aceita ponteiros para objetos de kernel.
-
-A entrada SYSCALL não troca stack automaticamente. O stub usa `swapgs` e dados por CPU em GS para obter a kernel stack atual, preserva o contexto necessário e garante que a transição de retorno não permita endereço não canônico ou retorno inseguro. TSS.RSP0 é mantido para transições de privilégio feitas por gates de interrupção/exceção; não é uma troca automática de stack da instrução SYSCALL. SYSRETQ só é usado quando o contexto atende aos requisitos; caso contrário, usa-se retorno seguro por IRETQ.
-
-A numeração das syscalls é estável e versionada. Números não reutilizados recebem estado reservado/deprecated. Estruturas passadas por ponteiro contêm size/version quando puderem evoluir.
+A implementação v1.0 não habilita chamadas a partir de Ring 3 e não deve ser descrita como uma interface de user space já disponível. A Fase 16 deverá adicionar a infraestrutura de privilégio, validação/cópia segura de argumentos e entrada/retorno de user mode. Uma futura migração para a instrução `SYSCALL/SYSRET` exige ADR própria, configuração dos MSRs, troca segura de stack e testes de retorno; não altera silenciosamente o contrato v1.0.
 
 ## 6. Context switch
 

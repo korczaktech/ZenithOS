@@ -11,8 +11,17 @@ constexpr EFI_GUID gop_guid{0x9042a9de,0x23dc,0x4a38,{0x96,0xfb,0x7a,0xde,0xd0,0
 constexpr EFI_GUID acpi_guid{0x8868e871,0xe4f1,0x11d3,{0xbc,0x22,0,0x80,0xc7,0x3c,0x88,0x81}};
 struct FileInfo{uint64_t size,file_size,physical_size;uint8_t rest[80];};
 EFI_BOOT_SERVICES* bs;EFI_HANDLE handle;uint64_t cr3;
-uint64_t pages(uint64_t n){uint64_t a=0xffffffffULL;return bs->alloc_pages(1,2,n,&a)==0?a:0;}
-void* pool(uint64_t n){void*p=nullptr;return bs->alloc_pool(2,n,&p)==0?p:nullptr;}
+uint64_t pages(uint64_t n){uint64_t a=0xffffffffULL;return n&&bs->alloc_pages(1,2,n,&a)==0?a:0;}
+void* pool(uint64_t n){
+ if(!n||n>UINT64_MAX-4095)return nullptr;
+ const uint64_t count=(n+4095)/4096;
+ const uint64_t address=pages(count);
+ if(!address)return nullptr;
+ auto* bytes=reinterpret_cast<uint8_t*>(address);
+ const uint64_t allocated=count*4096;
+ for(uint64_t i=0;i<allocated;i++)bytes[i]=0;
+ return bytes;
+}
 bool read_file(uint8_t*&data,uint64_t&size){
  void*p=nullptr;EFI_GUID g=fs_guid;if(bs->locate(&g,nullptr,&p)||!p)return false;
  auto*fs=static_cast<EFI_SIMPLE_FS*>(p);EFI_FILE_PROTOCOL*root=nullptr;if(fs->open_volume(fs,&root)||!root)return false;
@@ -59,6 +68,9 @@ bool load(const uint8_t*file,const zbl::Image&im,zenith::abi::KernelSegment*out)
 }
 uint32_t memtype(uint32_t t){switch(t){case 7:return 0;case 9:return 3;case 10:return 4;case 11:case 12:return 5;case 8:return 10;case 1:case 2:case 3:case 4:return 2;default:return 1;}}
 bool cpu_supported(){
+ uint64_t cr4=0;
+ __asm__ volatile("mov %%cr4,%0":"=r"(cr4));
+ if(cr4&(1ULL<<12))return false;
  uint32_t a=1,b=0,c=0,d=0;
  __asm__ volatile("cpuid":"+a"(a),"=b"(b),"=c"(c),"=d"(d));
  if(!(d&(1U<<26))||!(d&(1U<<9)))return false;
@@ -88,8 +100,8 @@ extern "C" EFI_STATUS efi_main(EFI_HANDLE h,EFI_SYSTEM_TABLE*s){
  zbl::Image im{};zbl::Error err{};if(!zbl::parse(file,size,im,err)){say("ZENITH_ZBL_ERROR_ELF\r\n");stop();}
  auto*b=static_cast<zenith::abi::BootInfo*>(pool(sizeof(zenith::abi::BootInfo)));
  auto*seg=static_cast<zenith::abi::KernelSegment*>(pool(sizeof(zenith::abi::KernelSegment)*im.count));
- auto*mapbuf=static_cast<EFI_MEMORY_DESCRIPTOR*>(pool(128*1024));
- auto*norm=static_cast<zenith::abi::MemoryMapEntry*>(pool(128*1024));
+ auto*mapbuf=static_cast<EFI_MEMORY_DESCRIPTOR*>(pool(1024*1024));
+ auto*norm=static_cast<zenith::abi::MemoryMapEntry*>(pool(4096*sizeof(zenith::abi::MemoryMapEntry)));
  if(!b||!seg||!mapbuf||!norm){say("ZENITH_ZBL_ERROR_ALLOC\r\n");stop();}
  for(uint64_t i=0;i<sizeof(*b);i++)reinterpret_cast<uint8_t*>(b)[i]=0;
  b->magic=zenith::abi::kBootInfoMagic;b->version_major=1;b->version_minor=0;b->header_size=sizeof(*b);b->total_size=sizeof(*b);

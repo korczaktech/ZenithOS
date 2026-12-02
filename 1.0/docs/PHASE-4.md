@@ -21,9 +21,10 @@ Substituir a aplicação EFI de smoke test por um carregador real que localiza o
 - Mapeamento higher-half dos segmentos do kernel com permissões ELF e W^X.
 - Validação de long mode, NX, SSE2 e APIC por CPUID.
 - Coleta inicial de CPU, ACPI RSDP e GOP framebuffer.
-- Construção de ZenithBootInfo v1, mapa de memória e lista de segmentos; o kernel valida magic, versão, tamanho, mapa e descritores de segmentos na entrada.
+- Construção de ZenithBootInfo v1, mapa de memória e lista de segmentos em páginas LoaderData alocadas explicitamente abaixo de 4 GiB, garantindo que os ponteiros permaneçam acessíveis pelo identity map temporário; o kernel valida magic, versão, tamanho, mapa e descritores de segmentos na entrada.
+- Buffer de mapa UEFI de 1 MiB e limite explícito de 4096 entradas normalizadas; contagens acima do limite são rejeitadas antes de copiar para o array de destino.
 - Captura do mapa UEFI final e chamada de ExitBootServices com até três tentativas de mapa/chave.
-- GDT própria com descritores já marcados como accessed, recarga de CS/DS/ES/SS, CR3, CR0.WP, EFER.NXE, IF=0, DF=0, stack alinhada e BootInfo em RDI.
+- GDT própria com descritores já marcados como accessed; rejeição de CPUs com LA57 ativo; habilitação de EFER.NXE antes de ativar as page tables que contêm bits NX; CR0.WP e CR4.PAE; recarga de CS/DS/ES/SS, CR3, IF=0, DF=0, stack alinhada e BootInfo em RDI.
 - Handoff NASM para o entry point ELF do kernel.
 
 ## Testes e evidências
@@ -36,7 +37,7 @@ Substituir a aplicação EFI de smoke test por um carregador real que localiza o
 
 ## Limites conhecidos
 
-- As alocações físicas do ZBL são limitadas a endereços abaixo de 4 GiB.
+- Todas as alocações do ZBL usadas durante o handoff são limitadas a endereços abaixo de 4 GiB. O mapa UEFI aceita até 4096 descritores normalizados; buffers maiores ou mapas que excedam o limite fazem o boot falhar de forma controlada.
 - O identity map transitório cobre os primeiros 4 GiB; o kernel deve removê-lo durante seu bootstrap.
 - A memória do kernel é identificada também pela lista `KernelSegment`; o kernel deve reservar esses intervalos antes de liberar memória BootReclaimable.
 - CPU info registra vendor, family/model/stepping e CPUID leaf 1. O framebuffer GOP é descrito, mas seu mapeamento e máscaras de canal ficam para a inicialização do kernel.
