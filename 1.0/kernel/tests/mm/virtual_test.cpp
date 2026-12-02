@@ -127,6 +127,19 @@ int main() {
                                         PagePermissions{true, true, true}),
           "rejects writable executable protection");
 
+    constexpr u64 supervisor_va = user_va + 4096;
+    check(virtual_memory::map_page(first, supervisor_va, frame,
+                                   PagePermissions{true, false, false}),
+          "maps a supervisor-only page in the user virtual region");
+    check(virtual_memory::protect_page(first, supervisor_va,
+                                       PagePermissions{false, true, false}),
+          "promotes page-table U/S permissions when granting user access");
+    check(virtual_memory::translate(first, supervisor_va, &translated, &actual) &&
+          actual.user && !actual.writable && !actual.executable,
+          "reports effective user permission after protection change");
+    check(virtual_memory::unmap_page(first, supervisor_va),
+          "unmaps the permission-transition test page");
+
     check(virtual_memory::activate_address_space(first),
           "activates the first address space");
     check(virtual_memory::active_root_physical() == first.root_physical,
