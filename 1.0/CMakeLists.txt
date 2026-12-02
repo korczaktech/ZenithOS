@@ -79,7 +79,7 @@ add_custom_command(OUTPUT "${KERNEL_ZENITHFS}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/filesystem/zenithfs/zenithfs.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/filesystem/zenithfs.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/storage/block.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/spinlock.hpp" VERBATIM)
 add_custom_command(OUTPUT "${KERNEL_IO}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/io/io.cpp" -o "${KERNEL_IO}"
- DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/io/io.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/io/io.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/spinlock.hpp" VERBATIM)
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/io/io.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/security/security.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/io/io.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/security/security.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/spinlock.hpp" VERBATIM)
 add_custom_command(OUTPUT "${KERNEL_SECURITY}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/security/security.cpp" -o "${KERNEL_SECURITY}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/security/security.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/security/security.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/spinlock.hpp" VERBATIM)
@@ -154,7 +154,7 @@ add_custom_command(OUTPUT "${FILESYSTEM_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/filesystem/filesystem_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/filesystem/vfs/vfs.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/filesystem/zenithfs/zenithfs.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/filesystem/vfs.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/filesystem/zenithfs.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/storage/block.hpp" VERBATIM)
 add_custom_target(filesystem-tests ALL DEPENDS "${FILESYSTEM_TEST}")
 add_custom_command(OUTPUT "${IO_TEST}"
- COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -DZENITH_SYNCHRONIZATION_HOST_TEST "-I${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/io/io_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/io/io.cpp" -o "${IO_TEST}"
+ COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -DZENITH_SYNCHRONIZATION_HOST_TEST "-I${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/io/io_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/io/io.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/security/security.cpp" -o "${IO_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/io/io_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/io/io.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/io/io.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/spinlock.hpp" VERBATIM)
 add_custom_target(io-tests ALL DEPENDS "${IO_TEST}")
 
