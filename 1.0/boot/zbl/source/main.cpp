@@ -63,7 +63,7 @@ bool finish_map(zenith::abi::BootInfo*b,EFI_MEMORY_DESCRIPTOR*m,uint64_t bytes,u
 }
 extern "C" [[noreturn]] void zbl_handoff(uint64_t,uint64_t,void*,uint64_t);
 extern "C" EFI_STATUS efi_main(EFI_HANDLE h,EFI_SYSTEM_TABLE*s){
- handle=h;bs=services(s);say("ZENITH_ZBL_START\r\n");
+ handle=h;bs=services(s);say("ZENITH_ZBL_START\r\n");if(!cpu_supported()){say("ZENITH_ZBL_ERROR_CPU\r\n");stop();}
  uint8_t*file=nullptr;uint64_t size=0;if(!read_file(file,size)){say("ZENITH_ZBL_ERROR_FILE\r\n");stop();}
  zbl::Image im{};zbl::Error err{};if(!zbl::parse(file,size,im,err)){say("ZENITH_ZBL_ERROR_ELF\r\n");stop();}
  auto*b=static_cast<zenith::abi::BootInfo*>(pool(sizeof(zenith::abi::BootInfo)));
