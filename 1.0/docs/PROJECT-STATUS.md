@@ -30,10 +30,10 @@
 | Runtime C++ mínimo | Implementado e validado em QEMU/OVMF | kernel/runtime/memory.cpp e arrays init |
 | Runtime de memória | Teste host-side integrado ao CTest | kernel/tests/core/runtime_test.cpp |
 | IDT, stubs e handlers | Implementados; validação pendente | docs/PHASE-6.md e kernel/arch/x86_64/interrupts |
-| PMM | Planejado | Fase 7 |
+| PMM buddy | Implementado; validação pendente | include/zenith/mm/physical.hpp, kernel/mm/physical.cpp e kernel/tests/mm/physical_test.cpp |
 | VMM | Planejado | Fase 8 |
 | Heap do kernel | Planejado | Fase 9 |
-| QEMU/OVMF | Smoke test ampliado para validar IDT, #BP e IRQ0; CI pendente | scripts/uefi-smoke.sh |
+| QEMU/OVMF | Smoke test valida IDT, #BP, IRQ0 e PMM; CI pendente | scripts/uefi-smoke.sh |
 | GDB remoto | Smoke test de conexão e símbolos aprovado | scripts/gdb-smoke.sh |
 | Workflow de CI | Build/boot da Fase 6 aguardando confirmação | .github/workflows/build.yml |
 | HAL / ZDF e drivers | Planejados | fases posteriores |
