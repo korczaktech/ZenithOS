@@ -9,9 +9,12 @@ zbl_handoff:
  mov r10,rdx
  mov r11,r8
  mov cr3,rcx
+ sub rsp,16
+ mov word [rsp],gdt_end-gdt-1
  lea rax,[rel gdt]
- mov [rel gdt_ptr+2],rax
- lgdt [rel gdt_ptr]
+ mov [rsp+2],rax
+ lgdt [rsp]
+ add rsp,16
  push qword 0x08
  lea rax,[rel .reload_cs]
  push rax
@@ -44,5 +47,3 @@ SECTION .rodata
 align 8
 gdt: dq 0,0x00af9a000000ffff,0x00cf92000000ffff
 gdt_end:
-gdt_ptr: dw gdt_end-gdt-1
-dq 0
