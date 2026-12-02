@@ -81,9 +81,15 @@ bool valid_name(const char* name) {
     for(u64 i=0;i<n;++i){const u8 c=static_cast<u8>(name[i]);if(!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='.'||c=='_'||c=='-'))return false;}
     return true;
 }
+bool valid_entry_name(const char* name) {
+    if(!name)return false;u64 n=0;while(n<vfs::kMaximumNameLength&&name[n])++n;
+    if(n==0||n>=vfs::kMaximumNameLength)return false;
+    for(u64 i=0;i<n;++i){const u8 c=static_cast<u8>(name[i]);if(!((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='.'||c=='_'||c=='-'))return false;}
+    return true;
+}
 bool parse_path(const char* path,char* name) {
     if(!path||!name||path[0]!='/'||path[1]=='\0')return false;
-    u64 n=string_length(path);if(n<2||n>=vfs::kMaximumPathLength)return false;
+    u64 n=string_length(path);if(n<2||n>vfs::kMaximumNameLength)return false;
     for(u64 i=1;i<n;++i)if(path[i]=='/')return false;
     copy(name,path+1,n);name[n-1]='\0';return valid_name(name);
 }
@@ -122,7 +128,7 @@ bool metadata_valid(const MetadataImage& image,u64 generation) {
        h.crc32!=metadata_crc(image))return false;
     for(u32 i=0;i<h.entry_count;++i) {
         const Entry& e=image.entries[i];
-        if(!valid_name(e.name)||e.flags!=kNoFlags||e.size>e.sector_count*kSectorSize)return false;
+        if(!valid_entry_name(e.name)||e.flags!=kNoFlags||e.size>e.sector_count*kSectorSize)return false;
         if((e.sector_count==0&&(e.size!=0||e.start_lba!=0))||
            (e.sector_count!=0&&(e.start_lba<kDataStart||e.start_lba>=volume.device.sector_count||
              e.sector_count>volume.device.sector_count-e.start_lba)))return false;
