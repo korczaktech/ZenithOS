@@ -26,7 +26,7 @@ O símbolo de entrada é `_start`, implementado em Assembly. O ZBL salta para el
 | Modo | long mode, paging ativo |
 | GDT | GDT válida de 64 bits |
 
-A rotina `_start` não é uma função C++ comum. Ela estabelece o ambiente e então chama a função C++ de inicialização usando a ABI System V AMD64. Antes de qualquer acesso ao BootInfo, valida ponteiro, magic, versão e tamanhos.
+A rotina `_start` não é uma função C++ comum. Ela preserva RDI, alinha RSP, zera BSS, inicializa CR0/CR4 e o estado x87/SSE, então chama `kernel_main` usando a ABI System V AMD64. `kernel_main` valida magic, versão, tamanhos, mapa de memória e segmentos antes de usá-los.
 
 ## 3. Regras C++/Assembly
 
