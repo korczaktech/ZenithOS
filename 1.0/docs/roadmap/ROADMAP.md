@@ -27,7 +27,7 @@ O roadmap define a sequência de construção. Uma fase só é concluída quando
 | 20 | Testes e estabilidade | Testes de estresse, segurança, compatibilidade e otimização |
 | 21 | Finalização | Documentação, instalação, recuperação e versão estável |
 
-## Regras de avanço
+## Estado de execução\n\n- Fases 0 a 5: concluídas conforme seus critérios documentados.\n- Próxima fase: 6 — Interrupções e exceções.\n\n## Regras de avanço
 
 - Cada fase declara escopo, pré-requisitos, entregáveis e critérios de aceitação.
 - Não iniciar uma fase dependente de contratos indefinidos.
