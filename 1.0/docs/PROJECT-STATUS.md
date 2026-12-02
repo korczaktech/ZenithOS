@@ -7,8 +7,9 @@
 - Fase 3 — Base de baixo nível: implementada e validada pela CI.
 - Fase 4 — ZBL: implementada e validada com boot real do kernel em QEMU/OVMF.
 - Fase 5 — Inicialização do kernel: implementada e validada pela CI, incluindo boot QEMU/OVMF.
-- Fase 6 — Interrupções e exceções: implementação integrada; aguardando validação CI/QEMU.
-- Próxima fase após aprovação: 7 — memória física.
+- Fase 6 — Interrupções e exceções: implementação integrada; correção do símbolo Assembly aplicada; aguardando validação CI/QEMU.
+- Fase 7 — Memória física: PMM buddy integrado ao kernel e ao CTest; aguardando validação CI/QEMU.
+- Próxima fase após aprovação: 8 — memória virtual.
 - Versão: 0.0.1.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
