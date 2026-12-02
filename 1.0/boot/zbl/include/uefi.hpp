@@ -1,8 +1,6 @@
 #pragma once
 #include <stdint.h>
-using EFI_STATUS=uint64_t;using EFI_HANDLE=void*;using EFI_UINTN=uint64_t;using EFI_CHAR16=char16_t;
-constexpr EFI_STATUS EFI_SUCCESS=0,EFI_ERROR_BIT=1ULL<<63,EFI_BUFFER_TOO_SMALL=EFI_ERROR_BIT|5;
-constexpr uint32_t EFI_ALLOCATE_MAX_ADDRESS=1,EFI_LOADER_DATA=2,EFI_FILE_MODE_READ=1;
+using EFI_STATUS=uint64_t;using EFI_HANDLE=void*;using EFI_UINTN=uint64_t;using EFI_CHAR16=const char16_t;
 struct EFI_GUID{uint32_t a;uint16_t b,c;uint8_t d[8];};
 struct EFI_TABLE_HEADER{uint64_t sig;uint32_t rev,size,crc,res;};
 struct EFI_MEMORY_DESCRIPTOR{uint32_t type,pad;uint64_t physical,virtual_,pages,attributes;};
