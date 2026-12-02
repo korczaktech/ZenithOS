@@ -10,14 +10,14 @@ Introduzir execução concorrente por kernel threads, escalonamento round-robin 
 
 ## Implementação
 
-- Estrutura de contexto x86_64 compartilhada entre stubs Assembly, dispatcher e scheduler.
+- Estrutura de contexto x86_64 compartilhada entre stubs Assembly, dispatcher e scheduler, incluindo os 22 qwords do frame long-mode (GPRs, vetor/código de erro, RIP/CS/RFLAGS e RSP/SS).
 - O epílogo comum restaura o frame retornado pelo dispatcher. IRQ0 e yield por int 0x30 podem restaurar o contexto de outra thread.
 - Scheduler round-robin com estados Unused, Ready, Running e Terminated.
 - IDs monotônicos e contadores de threads criadas, concluídas e trocas de contexto.
 - Criação de kernel threads com entrada void (*)(void*), argumento e stack privada.
 - Bootstrap de thread e encerramento automático quando a função de entrada retorna.
 - Yield voluntário por int 0x30 e preempção pelo PIT IRQ0 (100 Hz).
-- Contexto inicial compatível com o frame de interrupção usado pelo kernel.
+- Contexto inicial compatível com o frame de interrupção long-mode completo; RSP inicial e SS atual são definidos explicitamente.
 - Stacks estáticas de 16 KiB por slot, até 16 slots incluindo a thread de boot.
 - Spinlock com aquisição atômica, pause, salvamento de RFLAGS e desabilitação/restauração de interrupções locais. LockGuard fornece liberação por escopo.
 - Teste no boot executa duas threads que alternam voluntariamente, terminam e retornam à thread de boot.
