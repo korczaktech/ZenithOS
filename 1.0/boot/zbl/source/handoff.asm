@@ -10,6 +10,10 @@ zbl_handoff:
     mov r11, r8
     mov r12, rcx
 
+    ; Switch to the low, identity-mapped handoff stack before CR3.
+    mov rsp, r9
+    and rsp, -16
+
     ; The new page tables contain NX entries: enable EFER.NXE first.
     mov ecx, 0xC0000080
     rdmsr

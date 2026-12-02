@@ -24,7 +24,7 @@ Substituir a aplicação EFI de smoke test por um carregador real que localiza o
 - Construção de ZenithBootInfo v1, mapa de memória e lista de segmentos em páginas LoaderData alocadas explicitamente abaixo de 4 GiB, garantindo que os ponteiros permaneçam acessíveis pelo identity map temporário; o kernel valida magic, versão, tamanho, mapa e descritores de segmentos na entrada.
 - Buffer de mapa UEFI de 1 MiB e limite explícito de 4096 entradas normalizadas; contagens acima do limite são rejeitadas antes de copiar para o array de destino.
 - Captura do mapa UEFI final e chamada de ExitBootServices com até três tentativas de mapa/chave.
-- GDT própria com descritores já marcados como accessed; rejeição de CPUs com LA57 ativo; habilitação de EFER.NXE antes de ativar as page tables que contêm bits NX; CR0.WP e CR4.PAE; recarga de CS/DS/ES/SS, CR3, IF=0, DF=0, stack alinhada e BootInfo em RDI.
+- GDT própria com descritores já marcados como accessed; rejeição de CPUs com LA57 ativo; habilitação de EFER.NXE antes de ativar as page tables que contêm bits NX; CR0.WP e CR4.PAE; troca antecipada para a stack de handoff identity-mapped abaixo de 4 GiB antes de ativar CR3; recarga de CS/DS/ES/SS, IF=0, DF=0 e BootInfo em RDI.
 - Handoff NASM para o entry point ELF do kernel.
 
 ## Testes e evidências
