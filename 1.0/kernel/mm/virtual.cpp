@@ -191,8 +191,7 @@ bool create_address_space(AddressSpace* out_space) {
     // Keep the supervisor-only low identity map and the higher-half kernel
     // image. User mappings occupy independent lower-half PML4 slots 1..255.
     root[0] = kernel[0];
-    root[kernel_root == root_physical ? 0 : kKernelPml4Index] =
-        kernel[kKernelPml4Index];
+    root[kKernelPml4Index] = kernel[kKernelPml4Index];
     root[kRecursivePml4Index] = root_physical | kPresent | kWritable;
     *out_space = {root_physical};
     return true;
