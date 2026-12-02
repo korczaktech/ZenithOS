@@ -152,7 +152,7 @@ bool free_table_tree(u64 physical_address, u8 level) {
                                  static_cast<u8>(level - 1))) return false;
         }
     }
-    return physical::free_frame(physical_address);
+    return release_table_frame(physical_address);
 }
 
 }
@@ -206,7 +206,7 @@ bool create_address_space(AddressSpace* out_space) {
     auto* root = table(root_physical);
     auto* kernel = table(kernel_root);
     if (!root || !kernel) {
-        physical::free_frame(root_physical);
+        release_table_frame(root_physical);
         return false;
     }
 
@@ -269,7 +269,8 @@ bool map_page(const AddressSpace& space, u64 virtual_address,
         (physical_address & ~kPhysicalAddressMask) ||
         !is_canonical(virtual_address) ||
         !valid_permissions(permissions) ||
-        !physical::is_allocated(physical_address) ||\n        (permissions.user && is_page_table_frame(physical_address))) return false;
+        !physical::is_allocated(physical_address) ||
+        (permissions.user && is_page_table_frame(physical_address))) return false;
 
     const u64 pml4_index = (virtual_address >> 39) & 0x1FF;
     if (pml4_index == 0 || pml4_index == kRecursivePml4Index ||
