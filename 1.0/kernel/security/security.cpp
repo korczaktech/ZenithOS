@@ -127,8 +127,11 @@ bool has_capability(u64 id, u64 capability) {
 
 bool validate_descriptor(const SecurityDescriptor& descriptor) {
     constexpr u32 rights = Read | Write | Execute | Control;
+    constexpr u64 capabilities = ManageSecurity | ManageProcesses | ManageMemory |
+                                 ManageDevices | ManageFilesystem | SystemAdministration;
     if ((descriptor.owner_rights | descriptor.group_rights |
          descriptor.other_rights) & ~rights) return false;
+    if (descriptor.required_capabilities & ~capabilities) return false;
     if ((descriptor.owner_rights & Write) && (descriptor.owner_rights & Execute)) return false;
     if ((descriptor.group_rights & Write) && (descriptor.group_rights & Execute)) return false;
     if ((descriptor.other_rights & Write) && (descriptor.other_rights & Execute)) return false;
