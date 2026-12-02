@@ -1,6 +1,6 @@
 # Fase 2 — Ambiente de desenvolvimento
 
-**Estado:** implementação preparada; aceite final depende da execução verde da CI.  
+**Estado:** implementação adicionada; build e smoke tests ainda precisam ser executados em máquina de referência.  
 **Plataforma:** x86_64 / UEFI.  
 **Linguagens:** C++20 e Assembly x86_64 (NASM).
 
@@ -22,7 +22,7 @@ Fornecer um ambiente reproduzível para gerar kernel ELF64 freestanding e aplica
 | GDB | 13 | depuração remota |
 | Python | 3.10 | validação binária |
 
-A CI usa Ubuntu 24.04 e registra as versões instaladas. As versões mínimas são o contrato de compatibilidade; os pacotes da distribuição constituem o ambiente de referência.
+O ambiente de referência documentado é Ubuntu 24.04. As versões mínimas são o contrato de compatibilidade; scripts/toolchain-info.sh registra as versões instaladas na máquina de execução.
 
 ## Componentes criados
 
@@ -32,7 +32,7 @@ A CI usa Ubuntu 24.04 e registra as versões instaladas. As versões mínimas s�
 - linker/x86_64.ld: ELF ET_EXEC higher-half, com segmentos separados por permissões.
 - boot/zbl/source/uefi_smoke.cpp: aplicação EFI de teste.
 - scripts/: diagnóstico, ESP, QEMU/OVMF, GDB e validação ELF/PE.
-- .github/workflows/build.yml: build e smoke tests automatizados.
+- .github/workflows/build.yml: definição versionada do pipeline; não é auto-descoberta pelo GitHub no caminho atual.
 
 A aplicação EFI desta fase é somente um smoke test, não é o ZBL funcional. Confirma compilação PE32+ e execução pelo firmware OVMF. O carregador ELF, ZBP v1 e handoff pertencem às fases posteriores.
 
@@ -60,7 +60,7 @@ As flags de kernel e UEFI são separadas porque os ambientes usam ABIs distintas
 - scripts/uefi-smoke.sh cria uma ESP FAT32, inicia OVMF no QEMU por dispositivo USB e exige o marcador serial ZENITH_UEFI_APPLICATION_OK.
 - scripts/gdb-smoke.sh inicia QEMU pausado, conecta GDB remoto e resolve símbolos do kernel.
 
-O teste GDB verifica conexão e símbolos; não afirma que o kernel está em execução. A execução real do kernel depende do ZBL e será habilitada após o handoff.
+O teste GDB verifica conexão e símbolos; não afirma que o kernel está em execução. A execução real do kernel depende do ZBL e será habilitada após o handoff. A sequência completa local é scripts/run-local-validation.sh.
 
 ## Limitação da CI
 
@@ -79,7 +79,7 @@ O GitHub Actions só descobre workflows em .github/workflows/ na raiz do reposit
 - [ ] Build e smoke tests executados com sucesso em uma máquina de referência.
 - [ ] CI ativa e verde (bloqueada pela regra de manter tudo em 1.0).
 
-A conclusão efetiva depende de todos os passos passarem no workflow. Não considerar o workflow verde sem verificar a execução.
+A conclusão efetiva depende de todos os passos passarem em uma execução local ou em CI ativa. Não considerar os testes aprovados apenas porque os scripts existem.
 
 ## Limites
 

@@ -28,7 +28,8 @@ set +e
 timeout 20s qemu-system-x86_64 -machine q35 -m 256M \
     -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" \
     -drive if=pflash,format=raw,file="$BUILD_DIR/OVMF_VARS.fd" \
-    -drive if=ide,format=raw,file="$BUILD_DIR/zenith-esp.img" \
+    -drive if=none,id=esp,format=raw,file="$BUILD_DIR/zenith-esp.img" \
+    -device qemu-xhci -device usb-storage,drive=esp \
     -serial "file:$LOG" -display none -monitor none -no-reboot -no-shutdown
 QEMU_STATUS=$?
 set -e
