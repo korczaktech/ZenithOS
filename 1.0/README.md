@@ -11,10 +11,10 @@ As Fases 0 e 1 definiram a fundação e os contratos arquiteturais. A Fase 2 est
 - Fase 3: implementada e validada pela CI.
 - Fase 4: ZBL implementado; boot real do kernel e validação do BootInfo aprovados em QEMU/OVMF.
 - Fase 5: inicialização do kernel implementada e validada pela CI em QEMU/OVMF.
-- Fase 6: infraestrutura de interrupções integrada; validação CI/QEMU pendente.
-- Fase 7: PMM buddy integrado ao kernel; validação CI/QEMU pendente.
-- Fase 8: VMM x86_64 integrado ao kernel, com testes CTest e autoteste no boot; validação CI/QEMU pendente.
-- Próxima fase após aprovação: 9 — memória do kernel.
+- Fase 6: interrupções e exceções implementadas e validadas em CI/QEMU.
+- Fase 7: PMM buddy implementado e validado em CI/QEMU.
+- Fase 8: VMM x86_64 implementado e validado com 6 testes CTest, QEMU/OVMF e GDB.
+- Próxima fase: 9 — memória do kernel.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
 - Kernel: ELF64 ET_EXEC estático, higher-half.
