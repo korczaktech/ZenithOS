@@ -24,11 +24,11 @@ add_custom_command(OUTPUT "${ABI_ASM}"
  COMMAND "${NASM}" -f elf64 "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/abi/call_probe.asm" -o "${ABI_ASM}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/abi/call_probe.asm" VERBATIM)
 add_custom_command(OUTPUT "${ABI_TEST}"
- COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -no-pie -I"${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/abi/abi_test.cpp" "${ABI_ASM}" -o "${ABI_TEST}"
+ COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -no-pie -I${CMAKE_CURRENT_SOURCE_DIR}/include "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/abi/abi_test.cpp" "${ABI_ASM}" -o "${ABI_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/abi/abi_test.cpp" "${ABI_ASM}" VERBATIM)
 add_custom_target(abi-tests ALL DEPENDS "${ABI_TEST}")
 add_custom_command(OUTPUT "${KERNEL_ELF}"
- COMMAND "${LLD}" -m elf_x86_64 -nostdlib -static -z max-page-size=0x1000 -T "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" -Map="${OUT_DIR}/zenith.map" "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" -o "${KERNEL_ELF}"
+ COMMAND "${LLD}" -m elf_x86_64 -nostdlib -static -z max-page-size=0x1000 -T "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" -Map=${OUT_DIR}/zenith.map "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" -o "${KERNEL_ELF}"
  DEPENDS "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" VERBATIM)
 add_custom_command(OUTPUT "${BOOT_OBJ}"
  COMMAND "${CLANGXX}" --target=x86_64-pc-windows-msvc -std=c++20 -O2 -ffreestanding -fno-exceptions -fno-rtti -fno-stack-protector -fno-threadsafe-statics -fno-use-cxa-atexit -mno-red-zone -Wall -Wextra -Werror -c "${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/source/uefi_smoke.cpp" -o "${BOOT_OBJ}"
