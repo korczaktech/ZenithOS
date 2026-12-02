@@ -71,6 +71,7 @@ int main() {
     check(validate(), "registry remains consistent");
 
     const auto stats = statistics();
+    std::fprintf(stderr, "SECURITY_STATS principals=%u denied=%llu checks=%llu\\n", stats.active_principals, static_cast<unsigned long long>(stats.denied_accesses), static_cast<unsigned long long>(stats.policy_checks));
     check(stats.active_principals == 3 && stats.denied_accesses >= 5 && stats.policy_checks >= 8,
           "security statistics");
     if (failures) {
