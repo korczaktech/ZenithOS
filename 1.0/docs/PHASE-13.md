@@ -54,8 +54,9 @@ O autoteste de boot escreve uma mensagem pela API genérica, verifica Writable, 
 ## Limitações conhecidas
 
 - A API é uma camada de I/O de dispositivos orientados a fluxo; o VFS e o contrato de bloco permanecem subsistemas separados.
-- A interface ainda é interna ao kernel. A exposição a aplicações Ring 3 depende das fases 14 e 15.
-- Não há syscalls, descritores por processo ou biblioteca libc.
+- A interface ainda é interna ao kernel. A exposição a aplicações Ring 3 depende do ambiente de usuário e da transição de privilégio segura da Fase 16.
+- A Fase 15 fornece uma ABI de syscalls interna ao kernel (CPL0); ela ainda não oferece chamadas de I/O acessíveis a aplicações Ring 3.
+- Não há descritores por processo nem biblioteca libc.
 - Não há terminal com line discipline, eco, edição de linha, TTY virtual ou multiplexação de consoles.
 - Não há filas de espera bloqueantes nem wakeups; a leitura serial atual é não bloqueante.
 - A API não implementa DMA nem I/O assíncrono.
@@ -64,7 +65,7 @@ O autoteste de boot escreve uma mensagem pela API genérica, verifica Writable, 
 - O callback de escrita da UART herda o limite de timeout da implementação do driver serial.
 - O modelo de sincronização foi projetado para o kernel single-core atual; SMP exige evolução dos locks e do ciclo de vida dos dispositivos.
 
-A fase entrega um contrato comum utilizável por consumidores do kernel. Aplicações ainda não podem chamá-lo diretamente até a implementação da ABI de syscalls e do ambiente de usuário.
+A fase entrega um contrato comum utilizável por consumidores do kernel. Aplicações ainda não podem chamá-lo diretamente; isso depende da Fase 16 e da futura exposição segura dos serviços por syscalls.
 
 ## Resultado da validação
 

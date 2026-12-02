@@ -45,7 +45,7 @@ O VMM da Fase 8 fornece page tables independentes por espaço de endereço, bit 
 ## Limites conhecidos
 
 - O kernel ainda executa apenas em Ring 0. A enumeração `PrivilegeLevel::User` é metadado de identidade, não uma prova de que o modo usuário já pode executar programas.
-- Ainda não há TSS, IST, troca de stack privilegiada, entrada/saída Ring 3 nem syscalls. A execução de aplicações e a transição controlada ficam para as fases 15 e 16.
+- TSS, IST, troca de stack privilegiada e entrada/saída Ring 3 ainda não estão implementados. A Fase 15 adiciona apenas a ABI de syscalls via `int 0x80` com gate DPL 0 e validação CPL0; a entrada de usuário e a transição de privilégio segura ficam para a Fase 16.
 - Principals ainda não estão associados automaticamente às kernel threads do scheduler; a associação será feita com o modelo de processos.
 - ACLs são mantidas em memória. Persistência e permissões de arquivos no VFS/ZenithFS serão integradas em etapa posterior.
 - A proteção de drivers Ring 0 não é isolada: drivers continuam código privilegiado confiável.
@@ -70,4 +70,4 @@ O VMM da Fase 8 fornece page tables independentes por espaço de endereço, bit 
 - QEMU/OVMF: ZBL, kernel, autoteste de segurança, VFS, I/O e scheduler alcançaram os marcadores de sucesso do smoke test.
 - GDB remoto: conexão e resolução dos símbolos aprovadas.
 
-A fase entrega a política de autorização e sua integração com dispositivos I/O. Não declara execução Ring 3, TSS/IST, syscalls ou permissões persistentes de arquivos como suportados.
+A fase entrega a política de autorização e sua integração com dispositivos I/O. Não declara execução Ring 3, TSS/IST, isolamento de drivers ou permissões persistentes de arquivos como suportados.
