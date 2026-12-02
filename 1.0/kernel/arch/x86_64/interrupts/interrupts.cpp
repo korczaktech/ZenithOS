@@ -165,10 +165,8 @@ extern "C" int zenith_interrupt_self_test() {
 
     const u64 before_timer = timer_ticks;
     zenith::arch::x86_64::enable_interrupts();
-    u64 timeout = 50000000;
-    while (timer_ticks < before_timer + 3 && timeout != 0) {
-        asm volatile("pause");
-        --timeout;
+    while (timer_ticks < before_timer + 3) {
+        asm volatile("hlt");
     }
     zenith::arch::x86_64::disable_interrupts();
     return timer_ticks >= before_timer + 3 ? 0 : 2;
