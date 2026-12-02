@@ -1,6 +1,6 @@
 # Fase 6 — Interrupções e exceções
 
-**Estado:** implementação integrada; build e boot automatizados ainda precisam de confirmação na CI.
+**Estado:** concluída e validada na CI (build, CTest, QEMU/OVMF e GDB; workflow run #196).
 **Plataforma:** x86_64, UEFI, long mode, kernel higher-half.
 **Linguagens:** C++20 e NASM.
 
@@ -42,4 +42,4 @@ O contrato de integração fica em `include/zenith/arch/x86_64/interrupts.hpp`: 
 - [x] Autoteste de #BP via INT3.
 - [x] Autoteste de IRQ0 com pelo menos três ticks.
 - [x] Smoke test exige marcadores de inicialização e autoteste.
-- [ ] Build, CTest e boot QEMU/OVMF aprovados na CI.
+- [x] Build, CTest e boot QEMU/OVMF aprovados na CI.
