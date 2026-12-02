@@ -3,14 +3,23 @@ name = "ZenithOS"
 version = "0.0.1"
 architecture = "x86_64"
 firmware = "uefi"
-language = "nebula"
+language = ["c++20", "x86_64-assembly"]
 kernel = "monolithic-modular"
+status = "phase-0"
 
 [boot]
 loader = "ZBL"
+loader_format = "PE32+"
 kernel_format = "ELF64"
-firmware_format = "PE32+"
+firmware = "UEFI"
+
+[development]
+compiler_family = "LLVM"
+assembler = "NASM"
+linker = "LLD"
+build_system = "CMake"
+build_generator = "Ninja"
 
 [testing]
 emulator = "QEMU"
-disk_format = "raw"
+debugger = "GDB"

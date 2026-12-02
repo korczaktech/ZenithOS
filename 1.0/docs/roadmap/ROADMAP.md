@@ -1,0 +1,43 @@
+# Roadmap de desenvolvimento do ZenithOS
+
+O roadmap define a sequência de construção. Uma fase só é concluída quando seus entregáveis estão documentados, integrados e validados. A existência de diretórios não conta como implementação.
+
+| Fase | Nome | Resultado esperado |
+|---:|---|---|
+| 0 | Fundação e definição | Identidade, escopo, decisões técnicas, organização e critérios definidos |
+| 1 | Arquitetura geral | Contratos entre boot, kernel, plataforma e subsistemas especificados |
+| 2 | Ambiente de desenvolvimento | Toolchain cruzada, build reproduzível, QEMU e GDB funcionais |
+| 3 | Base de baixo nível | ABI interna, tipos fundamentais e integração C++/Assembly |
+| 4 | ZBL — Bootloader | Aplicação UEFI carrega kernel ELF64 e executa handoff validado |
+| 5 | Inicialização do kernel | Entry point, pilha, estado inicial e runtime mínimo do kernel |
+| 6 | Interrupções e exceções | IDT, exceções de CPU, IRQs e temporizador |
+| 7 | Memória física | Mapa de memória e alocador de páginas físicas |
+| 8 | Memória virtual | Paginação x86_64, page tables e proteção |
+| 9 | Memória do kernel | Heap, alocadores e diagnóstico de memória |
+| 10 | Núcleo de execução | Threads, scheduler, troca de contexto e sincronização |
+| 11 | Drivers e hardware | ZDF, barramentos e drivers essenciais |
+| 12 | Sistema de arquivos | VFS, ZenithFS, leitura, escrita e recuperação |
+| 13 | Entrada e saída | Interfaces uniformes de I/O para kernel e aplicações |
+| 14 | Segurança | Privilégios, isolamento e controle de acesso |
+| 15 | Syscalls | ABI de chamadas de sistema validada |
+| 16 | Ambiente de usuário | Carregador de executáveis, bibliotecas e execução em Ring 3 |
+| 17 | Interface do sistema | Zeus, shell e interface básica de usuário |
+| 18 | Recursos avançados | Rede, USB, áudio, energia e suporte ampliado |
+| 19 | Integração completa | Subsistemas integrados e testes de ponta a ponta |
+| 20 | Testes e estabilidade | Testes de estresse, segurança, compatibilidade e otimização |
+| 21 | Finalização | Documentação, instalação, recuperação e versão estável |
+
+## Regras de avanço
+
+- Cada fase deve declarar escopo, pré-requisitos, entregáveis e critérios de aceitação.
+- Não iniciar uma fase dependente de contratos ainda indefinidos.
+- Testes devem acompanhar a implementação, não ser deixados para o final.
+- Falhas conhecidas devem ser registradas e classificadas.
+- Recursos não testados não podem ser anunciados como suportados.
+- Mudanças arquiteturais devem atualizar os documentos afetados.
+
+## Critério de conclusão do projeto
+
+O ZenithOS será considerado pronto para uma versão estável quando inicializar em plataformas declaradas suportadas, executar seus subsistemas essenciais, proteger memória e processos, operar armazenamento com integridade, oferecer interfaces de usuário funcionais e passar por uma matriz documentada de testes em QEMU e hardware real.
+
+Não é tecnicamente possível provar ausência absoluta de erros em todo cenário. O objetivo verificável é não possuir defeitos conhecidos bloqueadores nos cenários de suporte declarados e manter processo contínuo de testes e correções.

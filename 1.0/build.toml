@@ -1,12 +1,25 @@
+# Registro das decisões de build da Fase 0.
+# Este arquivo ainda não é consumido por um sistema de build funcional.
+
 [build]
-target = "x86_64-unknown-none"
-bootloader = "boot/zbl"
-kernel = "kernel"
+architecture = "x86_64"
+kernel_language = "c++20"
+assembly = "NASM"
+kernel_target = "x86_64-elf"
+boot_target = "x86_64-uefi"
+build_system = "CMake"
+generator = "Ninja"
 output = "build"
 
 [artifacts]
 bootloader = "BOOTX64.EFI"
 kernel = "zenith.elf"
 
-# Este arquivo registra a configuração pretendida; o formato deverá ser
-# integrado ao build system Nebula quando a toolchain estiver especificada.
+[link]
+kernel_format = "ELF64"
+bootloader_format = "PE32+"
+linker = "LLD"
+
+[validation]
+emulator = "QEMU"
+debugger = "GDB"
