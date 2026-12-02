@@ -8,7 +8,8 @@
 - Fase 4 — ZBL: implementada e validada com boot real do kernel em QEMU/OVMF.
 - Fase 5 — Inicialização do kernel: implementada e validada pela CI, incluindo boot QEMU/OVMF.
 - Fase 6 — Interrupções e exceções: implementação integrada; correção do símbolo Assembly aplicada; aguardando validação CI/QEMU.
-- Fase 7 — Memória física: PMM buddy integrado ao kernel e ao CTest; aguardando validação CI/QEMU.\n- Fase 8 — Memória virtual: VMM x86_64 de quatro níveis integrado, com testes host-side e autoteste de boot; aguardando validação CI/QEMU.
+- Fase 7 — Memória física: PMM buddy integrado ao kernel e ao CTest; aguardando validação CI/QEMU.
+- Fase 8 — Memória virtual: VMM x86_64 de quatro níveis integrado, com testes host-side e autoteste de boot; aguardando validação CI/QEMU.
 - Próxima fase após aprovação: 9 — memória do kernel.
 - Versão: 0.0.1.
 - Plataforma: x86_64 / UEFI.
