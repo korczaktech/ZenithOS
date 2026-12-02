@@ -331,7 +331,9 @@ bool translate(const AddressSpace& space, u64 virtual_address,
 
     u64 leaf = 0;
     u64 page_offset = virtual_address & kPageMask;
-    u64 effective = e4 & e3;
+    bool effective_writable = (e4 & kWritable) && (e3 & kWritable);
+    bool effective_user = (e4 & kUser) && (e3 & kUser);
+    bool effective_nx = (e4 & kNoExecute) || (e3 & kNoExecute);
     if (e3 & kPageSizeBit) {
         leaf = e3;
         page_offset = virtual_address & ((1ULL << 30) - 1);
@@ -341,7 +343,9 @@ bool translate(const AddressSpace& space, u64 virtual_address,
         if (!pd) return false;
         const u64 e2 = pd[i2];
         if (!(e2 & kPresent)) return false;
-        effective &= e2;
+        effective_writable = effective_writable && (e2 & kWritable);
+        effective_user = effective_user && (e2 & kUser);
+        effective_nx = effective_nx || (e2 & kNoExecute);
         if (e2 & kPageSizeBit) {
             leaf = e2;
             page_offset = virtual_address & ((1ULL << 21) - 1);
@@ -351,15 +355,17 @@ bool translate(const AddressSpace& space, u64 virtual_address,
             if (!pt) return false;
             leaf = pt[i1];
             if (!(leaf & kPresent)) return false;
-            effective &= leaf;
+            effective_writable = effective_writable && (leaf & kWritable);
+            effective_user = effective_user && (leaf & kUser);
+            effective_nx = effective_nx || (leaf & kNoExecute);
             *physical_address = (leaf & kTableAddressMask) | page_offset;
         }
     }
 
     if (permissions) {
-        permissions->writable = (effective & kWritable) != 0;
-        permissions->user = (effective & kUser) != 0;
-        permissions->executable = (effective & kNoExecute) == 0;
+        permissions->writable = effective_writable;
+        permissions->user = effective_user;
+        permissions->executable = !effective_nx;
     }
     return true;
 }
