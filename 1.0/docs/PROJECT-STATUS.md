@@ -42,10 +42,10 @@
 | Spinlock | Implementado para single-core com IRQ local desabilitada | include/zenith/kernel/spinlock.hpp |
 | QEMU/OVMF | Smoke test IDT, #BP, IRQ0, PMM, VMM, heap e scheduler aprovado em QEMU/OVMF | scripts/uefi-smoke.sh |
 | GDB remoto | Smoke test de conexão e símbolos aprovado | scripts/gdb-smoke.sh |
-| Workflow de CI | Fase 10 validada: build, 8 testes CTest, boot QEMU/OVMF e GDB (workflow #257, run ID 46968802841) | .github/workflows/build.yml |
-| ZDF | Implementado; validação pendente | include/zenith/drivers/device.hpp e kernel/drivers/core/framework.cpp |
-| PCI x86_64 | Implementado; validação pendente | include/zenith/arch/x86_64/pci.hpp e kernel/arch/x86_64/pci.cpp |
-| UART 16550 COM1 | Implementado; validação pendente | include/zenith/drivers/serial.hpp e kernel/drivers/serial/uart16550.cpp |
+| Workflow de CI | Fase 11 validada: build, 10 testes CTest, boot QEMU/OVMF e GDB (workflow #276, run ID 46976653329) | .github/workflows/build.yml |
+| ZDF | Implementado e validado em CI/QEMU | include/zenith/drivers/device.hpp e kernel/drivers/core/framework.cpp |
+| PCI x86_64 | Implementado e validado em CI/QEMU | include/zenith/arch/x86_64/pci.hpp e kernel/arch/x86_64/pci.cpp |
+| UART 16550 COM1 | Implementado e validado em CI/QEMU | include/zenith/drivers/serial.hpp e kernel/drivers/serial/uart16550.cpp |
 | Outros drivers (USB, armazenamento, rede, gráficos) | Planejados | fases posteriores |
 | VFS / ZenithFS, ZIPC / ZSF | Planejados | fases posteriores |
 | User space / Zeus | Planejados | fases posteriores |
