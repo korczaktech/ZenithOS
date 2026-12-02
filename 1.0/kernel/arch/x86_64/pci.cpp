@@ -1,5 +1,9 @@
 #include <zenith/arch/x86_64/pci.hpp>
 namespace zenith::arch::x86_64::pci { namespace {
+#ifndef ZENITH_PCI_HOST_TEST
+constexpr u16 kConfigAddress = 0x0CF8;
+constexpr u16 kConfigData = 0x0CFC;
+#endif
 u16 read16(const ConfigAccess&a,u8 b,u8 s,u8 f,u16 o){u32 v=a.read32(a.context,b,s,f,static_cast<u16>(o&0xFC));return static_cast<u16>((v>>((o&2)*8))&0xFFFF);}
 Bar decode(u32 low,u32 high,bool high_valid){Bar b{};if(!low||low==0xFFFFFFFFU)return b;b.valid=true;b.io_space=(low&1U)!=0;if(b.io_space){b.base=low&~3U;return b;}u32 kind=(low>>1)&3U;b.prefetchable=(low&8U)!=0;b.is_64_bit=kind==2U&&high_valid;b.base=static_cast<u64>(low&~0xFU);if(b.is_64_bit)b.base|=static_cast<u64>(high)<<32;return b;}
 }
@@ -12,6 +16,6 @@ for(u8 i=0;i<d.bar_count;++i){u16 off=static_cast<u16>(0x10+i*4);u32 lo=a.read32
 }}
 return r;}
 #ifndef ZENITH_PCI_HOST_TEST
-u32 read_config32(u8 bus,u8 slot,u8 fn,u16 off){if(slot>=32||fn>=8||off>=256||(off&3))return 0xFFFFFFFFU;constexpr u16 addr=0xCF8,data=0xCFC;u32 a=0x80000000U|(static_cast<u32>(bus)<<16)|(static_cast<u32>(slot)<<11)|(static_cast<u32>(fn)<<8)|(off&0xFC);u64 flags;asm volatile("pushfq; popq %0; cli":"=r"(flags)::"memory");asm volatile("outl %0,%1"::"a"(a),"Nd"(addr));u32 v;asm volatile("inl %1,%0":"=a"(v):"Nd"(data));if(flags&(1ULL<<9))asm volatile("sti":::"memory");return v;}
+u32 read_config32(u8 bus,u8 slot,u8 fn,u16 off){if(slot>=32||fn>=8||off>=256||(off&3))return 0xFFFFFFFFU;u32 a=0x80000000U|(static_cast<u32>(bus)<<16)|(static_cast<u32>(slot)<<11)|(static_cast<u32>(fn)<<8)|(off&0xFC);u64 flags;asm volatile("pushfq; popq %0; cli":"=r"(flags)::"memory");asm volatile("outl %0,%1"::"a"(a),"Nd"(kConfigAddress));u32 v;asm volatile("inl %1,%0":"=a"(v):"Nd"(kConfigData));if(flags&(1ULL<<9))asm volatile("sti":::"memory");return v;}
 #endif
 }
