@@ -57,7 +57,8 @@ Status create_principal(u64 actor, u64 id, u64 group_id,
         (privilege != PrivilegeLevel::Kernel && privilege != PrivilegeLevel::User))
         return Status::InvalidArgument;
     if (!actor_can_manage(actor) ||
-        (privilege == PrivilegeLevel::Kernel && !actor_is_kernel(actor)))
+        (privilege == PrivilegeLevel::Kernel && !actor_is_kernel(actor)) ||
+        ((capabilities & (ManageSecurity | SystemAdministration)) && !actor_is_kernel(actor)))
         return Status::PermissionDenied;
     if (find(id) >= 0) return Status::AlreadyExists;
     for (u32 i = 0; i < kMaximumPrincipals; ++i) {
