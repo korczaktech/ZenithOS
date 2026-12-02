@@ -39,8 +39,8 @@ jobs:
         with:
           name: zenithos-phase-4-artifacts
           path: |
-            1.0/build/zenith.elf
-            1.0/build/BOOTX64.EFI
-            1.0/build/zenith.map
-            1.0/build/uefi-smoke.log
-            1.0/build/kernel-debug.log
+            build/zenith.elf
+            build/BOOTX64.EFI
+            build/zenith.map
+            build/uefi-smoke.log
+            build/kernel-debug.log
