@@ -90,6 +90,7 @@ Cobertura:
 - [x] API VMM e paginação x86_64 de quatro níveis integradas.
 - [x] Criação e destruição de espaços de endereço.
 - [x] Herança das regiões supervisoras do kernel e bootstrap.
+- [x] Null guard de 64 KiB, com páginas inferiores removidas da árvore de bootstrap.
 - [x] Mapear, desmapear, proteger e traduzir páginas de 4 KiB.
 - [x] Reconhecimento de traduções huge-page preexistentes de 2 MiB/1 GiB.
 - [x] Permissões user/supervisor, RW, NX e regra W^X.
