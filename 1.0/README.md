@@ -11,7 +11,8 @@ As Fases 0 e 1 definiram a fundação e os contratos arquiteturais. A Fase 2 est
 - Fase 3: implementada e validada pela CI.
 - Fase 4: ZBL implementado; boot real do kernel e validação do BootInfo aprovados em QEMU/OVMF.
 - Fase 5: inicialização do kernel implementada e validada pela CI em QEMU/OVMF.
-- Fase 6: infraestrutura de interrupções integrada; aguardando aprovação da CI/QEMU.\n- Próxima fase após aprovação: 7 — memória física.
+- Fase 6: infraestrutura de interrupções integrada; aguardando aprovação da CI/QEMU.
+- Próxima fase após aprovação: 7 — memória física.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
 - Kernel: ELF64 ET_EXEC estático, higher-half.
@@ -50,7 +51,8 @@ Consulte docs/PHASE-2.md, docs/PHASE-3.md, docs/PHASE-4.md, docs/PHASE-5.md e do
 - [Fase 2 — Ambiente de desenvolvimento](docs/PHASE-2.md)
 - [Fase 3 — Base de baixo nível](docs/PHASE-3.md)
 - [Fase 4 — Zenith Boot Loader](docs/PHASE-4.md)
-- [Fase 5 — Inicialização do kernel](docs/PHASE-5.md)\n- [Fase 6 — Interrupções e exceções](docs/PHASE-6.md)
+- [Fase 5 — Inicialização do kernel](docs/PHASE-5.md)
+- [Fase 6 — Interrupções e exceções](docs/PHASE-6.md)
 - [Arquitetura](docs/architecture/ARCHITECTURE.md)
 - [Protocolo de boot](docs/architecture/BOOT-PROTOCOL.md)
 - [Memória](docs/architecture/MEMORY-ARCHITECTURE.md)
