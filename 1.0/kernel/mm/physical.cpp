@@ -180,20 +180,15 @@ bool initialize(const abi::BootInfo* boot_info) {
         return false;
     }
 
-    // ZBL currently keeps BootInfo and its arrays in the first 4 GiB identity map.
-    // Validate complete spans before dereferencing any firmware-provided pointer.
+    // Validate span arithmetic before dereferencing firmware-provided pointers.
     u64 map_bytes = boot_info->memory_map_count * sizeof(abi::MemoryMapEntry);
     u64 map_end = 0;
     u64 segment_bytes = static_cast<u64>(boot_info->kernel_segment_count) * sizeof(abi::KernelSegment);
     u64 segment_end = 0;
     u64 boot_info_end = 0;
-    if (boot_info->memory_map_address > 0xFFFFFFFFULL ||
-        boot_info->kernel_segments_address > 0xFFFFFFFFULL ||
-        add_overflow(boot_info->memory_map_address, map_bytes, map_end) ||
+    if (add_overflow(boot_info->memory_map_address, map_bytes, map_end) ||
         add_overflow(boot_info->kernel_segments_address, segment_bytes, segment_end) ||
-        add_overflow(reinterpret_cast<u64>(boot_info), sizeof(abi::BootInfo), boot_info_end) ||
-        map_end > 0x100000000ULL || segment_end > 0x100000000ULL ||
-        boot_info_end > 0x100000000ULL) {
+        add_overflow(reinterpret_cast<u64>(boot_info), sizeof(abi::BootInfo), boot_info_end)) {
         return false;
     }
 
