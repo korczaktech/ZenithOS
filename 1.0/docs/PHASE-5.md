@@ -1,6 +1,6 @@
 # Fase 5 — Inicialização do kernel
 
-**Estado:** implementação integrada; validação final pela CI em andamento.
+**Estado:** concluída e validada pela CI em Ubuntu 24.04, QEMU e OVMF.
 **Plataforma:** x86_64 UEFI, long mode, higher-half.
 **Linguagens:** C++20 e NASM.
 
@@ -66,4 +66,4 @@ Receber o controle do ZBL, transformar o ambiente de handoff em um ambiente de e
 - [x] Panic e halt mínimos.
 - [x] Testes de runtime integrados ao CTest.
 - [x] Boot QEMU/OVMF valida todos os estágios do bootstrap.
-- [ ] CI completa aprovada.
+- [x] CI completa aprovada.
