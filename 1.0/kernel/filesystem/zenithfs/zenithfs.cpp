@@ -1,10 +1,12 @@
 #include <zenith/filesystem/zenithfs.hpp>
+#include <zenith/kernel/spinlock.hpp>
 
 namespace zenith::filesystem::zenithfs {
 namespace {
 using zenith::u8;
 using zenith::u32;
 using zenith::u64;
+using zenith::i32;
 constexpr u64 kSuperMagic=0x5A454E4954484653ULL;
 constexpr u64 kMetadataMagic=0x5A454E4954484D44ULL;
 constexpr u64 kMetadataA=2;
@@ -245,6 +247,7 @@ vfs::Status write_file(void*,const char* path,u64 offset,const void* buffer,u64 
     const i32 found=find_entry(volume.metadata,name);if(found<0)return vfs::Status::NotFound;
     const Entry old=volume.metadata.entries[static_cast<u32>(found)];
     const u64 end=offset+size;const u64 new_size=end>old.size?end:old.size;
+    if(new_size>~static_cast<u64>(0)-(kSectorSize-1))return vfs::Status::InvalidArgument;
     const u64 sectors=(new_size+kSectorSize-1)/kSectorSize;u64 new_start=0;
     if(!find_extent(sectors,&new_start))return vfs::Status::NoSpace;
     const auto* input=static_cast<const u8*>(buffer);
