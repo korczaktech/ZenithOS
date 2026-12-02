@@ -16,7 +16,7 @@ As Fases 0 e 1 definiram a fundação e os contratos arquiteturais. A Fase 2 est
 - Fase 8: VMM x86_64 implementado e validado com 6 testes CTest, QEMU/OVMF e GDB.
 - Fase 9: heap de 2 MiB implementado e validado com 7 testes CTest, QEMU/OVMF e GDB.
 - Fase 10: concluída e validada em CI (8 testes CTest, QEMU/OVMF e GDB).
-- Evidência: [workflow de validação #255](https://github.com/korczaktech/ZenithOS/actions/runs/46968209710).
+- Evidência: [workflow de validação #257](https://github.com/korczaktech/ZenithOS/actions/runs/46968802841).
 - Próxima fase: 11 — drivers e hardware.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.

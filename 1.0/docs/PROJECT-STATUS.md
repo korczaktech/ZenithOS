@@ -11,7 +11,7 @@
 - Fase 7 — Memória física: PMM buddy concluído e validado em build, CTest, QEMU/OVMF e GDB.
 - Fase 8 — Memória virtual: VMM x86_64 de quatro níveis concluído e validado em build, CTest, QEMU/OVMF e GDB.
 - Fase 9 — Memória do kernel: heap de 2 MiB integrado e validado em build, 7 testes CTest, QEMU/OVMF e GDB (run #235).
-- Fase 10 — Núcleo de execução: concluída e validada em build, 8 testes CTest, QEMU/OVMF e GDB (workflow #255).
+- Fase 10 — Núcleo de execução: concluída e validada em build, 8 testes CTest, QEMU/OVMF e GDB (workflow #257).
 - Próxima fase: 11 — Drivers e hardware.
 - Versão: 0.0.1.
 - Plataforma: x86_64 / UEFI.
@@ -42,7 +42,7 @@
 | Spinlock | Implementado para single-core com IRQ local desabilitada | include/zenith/kernel/spinlock.hpp |
 | QEMU/OVMF | Smoke test IDT, #BP, IRQ0, PMM, VMM, heap e scheduler aprovado em QEMU/OVMF | scripts/uefi-smoke.sh |
 | GDB remoto | Smoke test de conexão e símbolos aprovado | scripts/gdb-smoke.sh |
-| Workflow de CI | Fase 10 validada: build, 8 testes CTest, boot QEMU/OVMF e GDB (workflow #255, run ID 46968209710) | .github/workflows/build.yml |
+| Workflow de CI | Fase 10 validada: build, 8 testes CTest, boot QEMU/OVMF e GDB (workflow #257, run ID 46968802841) | .github/workflows/build.yml |
 | HAL / ZDF e drivers | Planejados | fases posteriores |
 | VFS / ZenithFS, ZIPC / ZSF | Planejados | fases posteriores |
 | User space / Zeus | Planejados | fases posteriores |
