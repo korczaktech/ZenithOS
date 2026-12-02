@@ -35,7 +35,7 @@ bool protect_loader_image(){
  void* raw=nullptr;if(bs->handle(handle,&guid,&raw)||!raw)return false;
  auto* image=static_cast<EFI_LOADED_IMAGE*>(raw);
  uint64_t base=reinterpret_cast<uint64_t>(image->image_base),end;
- if(!image->image_size||add_overflow(base,image->image_size,end)||end>0x100000000ULL)return false;
+ if(!image->image_size||zbl::add(base,image->image_size,end)||end>0x100000000ULL)return false;
  uint64_t first=base&zbl::mask,last=(end+4095)&zbl::mask;
  auto* root=reinterpret_cast<Table*>(cr3);auto* pdpt=reinterpret_cast<uint64_t*>(root->e[0]&0x000ffffffffff000ULL);
  for(uint64_t chunk=first&~0x1fffffULL;chunk<last;chunk+=0x200000ULL){
