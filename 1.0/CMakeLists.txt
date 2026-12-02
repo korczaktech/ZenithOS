@@ -17,12 +17,16 @@ set(KERNEL_SCHEDULER "${OUT_DIR}/kernel-scheduler.o")
 set(KERNEL_ZDF "${OUT_DIR}/kernel-zdf.o")
 set(KERNEL_PCI "${OUT_DIR}/kernel-pci.o")
 set(KERNEL_UART "${OUT_DIR}/kernel-uart16550.o")
+set(KERNEL_VFS "${OUT_DIR}/kernel-vfs.o")
+set(KERNEL_ZENITHFS "${OUT_DIR}/kernel-zenithfs.o")
 set(PMM_TEST "${OUT_DIR}/physical-memory-tests.bin")
 set(VMM_TEST "${OUT_DIR}/virtual-memory-tests.bin")
 set(HEAP_TEST "${OUT_DIR}/kernel-heap-tests.bin")
 set(SCHEDULER_TEST "${OUT_DIR}/scheduler-tests.bin")
 set(ZDF_TEST "${OUT_DIR}/zdf-tests.bin")
 set(PCI_TEST "${OUT_DIR}/pci-tests.bin")
+set(BLOCK_TEST "${OUT_DIR}/block-device-tests.bin")
+set(FILESYSTEM_TEST "${OUT_DIR}/filesystem-tests.bin")
 set(RUNTIME_TEST "${OUT_DIR}/runtime-tests.bin")
 set(KERNEL_ASM "${OUT_DIR}/entry.o")
 set(ABI_ASM "${OUT_DIR}/abi_probe.o")
@@ -34,7 +38,7 @@ set(BOOT_EFI "${OUT_DIR}/BOOTX64.EFI")
 set(KERNEL_FLAGS --target=x86_64-unknown-elf -std=c++20 -O2 -ffreestanding -fno-builtin -fno-pic -fno-pie -fno-exceptions -fno-rtti -fno-stack-protector -fno-threadsafe-statics -fno-use-cxa-atexit -fno-unwind-tables -fno-asynchronous-unwind-tables -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mcmodel=kernel -Wall -Wextra -Werror -I${CMAKE_CURRENT_SOURCE_DIR}/include)
 add_custom_command(OUTPUT "${KERNEL_CPP}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/core/kernel.cpp" -o "${KERNEL_CPP}"
- DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/core/kernel.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/physical.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/virtual.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/heap.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/scheduler.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/spinlock.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/arch/x86_64/registers.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/drivers/device.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/drivers/serial.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/arch/x86_64/pci.hpp" VERBATIM)
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/core/kernel.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/physical.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/virtual.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/heap.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/scheduler.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/spinlock.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/arch/x86_64/registers.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/drivers/device.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/drivers/serial.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/arch/x86_64/pci.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/storage/block.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/filesystem/vfs.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/filesystem/zenithfs.hpp" VERBATIM)
 add_custom_command(OUTPUT "${KERNEL_RUNTIME}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/runtime/memory.cpp" -o "${KERNEL_RUNTIME}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/runtime/memory.cpp" VERBATIM)
@@ -62,6 +66,13 @@ add_custom_command(OUTPUT "${KERNEL_PCI}"
 add_custom_command(OUTPUT "${KERNEL_UART}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/drivers/serial/uart16550.cpp" -o "${KERNEL_UART}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/drivers/serial/uart16550.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/drivers/serial.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/drivers/device.hpp" VERBATIM)
+
+add_custom_command(OUTPUT "${KERNEL_VFS}"
+ COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/filesystem/vfs/vfs.cpp" -o "${KERNEL_VFS}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/filesystem/vfs/vfs.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/filesystem/vfs.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/spinlock.hpp" VERBATIM)
+add_custom_command(OUTPUT "${KERNEL_ZENITHFS}"
+ COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/filesystem/zenithfs/zenithfs.cpp" -o "${KERNEL_ZENITHFS}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/filesystem/zenithfs/zenithfs.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/filesystem/zenithfs.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/storage/block.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/spinlock.hpp" VERBATIM)
 add_custom_command(OUTPUT "${KERNEL_INTERRUPTS_ASM}"
  COMMAND "${NASM}" -f elf64 "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.asm" -o "${KERNEL_INTERRUPTS_ASM}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.asm" VERBATIM)
@@ -76,8 +87,8 @@ add_custom_command(OUTPUT "${ABI_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/abi/abi_test.cpp" "${ABI_ASM}" VERBATIM)
 add_custom_target(abi-tests ALL DEPENDS "${ABI_TEST}")
 add_custom_command(OUTPUT "${KERNEL_ELF}"
- COMMAND "${LLD}" -m elf_x86_64 -nostdlib -static -z max-page-size=0x1000 -T "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" -Map=${OUT_DIR}/zenith.map "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_UART}" -o "${KERNEL_ELF}"
- DEPENDS "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_UART}" "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" VERBATIM)
+ COMMAND "${LLD}" -m elf_x86_64 -nostdlib -static -z max-page-size=0x1000 -T "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" -Map=${OUT_DIR}/zenith.map "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_UART}" "${KERNEL_VFS}" "${KERNEL_ZENITHFS}" -o "${KERNEL_ELF}"
+ DEPENDS "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_UART}" "${KERNEL_VFS}" "${KERNEL_ZENITHFS}" "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" VERBATIM)
 set(ZBL_FLAGS --target=x86_64-pc-windows-msvc -std=c++20 -O2 -ffreestanding -fno-builtin -fno-exceptions -fno-rtti -fno-stack-protector -fno-threadsafe-statics -fno-use-cxa-atexit -mno-red-zone -Wall -Wextra -Werror -I${CMAKE_CURRENT_SOURCE_DIR}/include -I${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/include)
 add_custom_command(OUTPUT "${ZBL_CPP}"
  COMMAND "${CLANGXX}" ${ZBL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/source/main.cpp" -o "${ZBL_CPP}"
@@ -123,6 +134,16 @@ add_custom_command(OUTPUT "${PCI_TEST}"
  COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -DZENITH_PCI_HOST_TEST -I${CMAKE_CURRENT_SOURCE_DIR}/include "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/drivers/pci_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/pci.cpp" -o "${PCI_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/drivers/pci_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/pci.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/arch/x86_64/pci.hpp" VERBATIM)
 add_custom_target(pci-tests ALL DEPENDS "${PCI_TEST}")
+
+add_custom_command(OUTPUT "${BLOCK_TEST}"
+ COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror "-I${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/filesystem/block_test.cpp" -o "${BLOCK_TEST}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/filesystem/block_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/storage/block.hpp" VERBATIM)
+add_custom_target(block-device-tests ALL DEPENDS "${BLOCK_TEST}")
+add_custom_command(OUTPUT "${FILESYSTEM_TEST}"
+ COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -DZENITH_SYNCHRONIZATION_HOST_TEST "-I${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/filesystem/filesystem_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/filesystem/vfs/vfs.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/filesystem/zenithfs/zenithfs.cpp" -o "${FILESYSTEM_TEST}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/filesystem/filesystem_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/filesystem/vfs/vfs.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/filesystem/zenithfs/zenithfs.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/filesystem/vfs.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/filesystem/zenithfs.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/storage/block.hpp" VERBATIM)
+add_custom_target(filesystem-tests ALL DEPENDS "${FILESYSTEM_TEST}")
+
 enable_testing()
 add_test(NAME abi-contract-and-call-test COMMAND "${ABI_TEST}")
 add_test(NAME elf-loader-parser-test COMMAND "${OUT_DIR}/elf-loader-tests.bin")
@@ -133,5 +154,7 @@ add_test(NAME kernel-heap-manager-test COMMAND "${HEAP_TEST}")
 add_test(NAME scheduler-and-spinlock-test COMMAND "${SCHEDULER_TEST}")
 add_test(NAME zenith-driver-framework-test COMMAND "${ZDF_TEST}")
 add_test(NAME pci-enumeration-test COMMAND "${PCI_TEST}")
+add_test(NAME block-device-contract-test COMMAND "${BLOCK_TEST}")
+add_test(NAME vfs-zenithfs-integration-test COMMAND "${FILESYSTEM_TEST}")
 add_test(NAME artifact-format-validation COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/validate-artifacts.py" "${KERNEL_ELF}" "${BOOT_EFI}")
 add_custom_target(toolchain-info COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/toolchain-info.sh" USES_TERMINAL)
