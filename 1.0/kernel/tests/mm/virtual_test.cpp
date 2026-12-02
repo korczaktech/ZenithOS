@@ -127,7 +127,7 @@ int main() {
                                         PagePermissions{true, true, true}),
           "rejects writable executable protection");
 
-    constexpr u64 supervisor_va = user_va + 4096;
+    constexpr u64 supervisor_va = 0x0000010000000000ULL;
     check(virtual_memory::map_page(first, supervisor_va, frame,
                                    PagePermissions{true, false, false}),
           "maps a supervisor-only page in the user virtual region");
