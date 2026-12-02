@@ -43,19 +43,19 @@ bool valid_ops(const Device& d) {
     return true;
 }
 struct Pinned { void* context; DeviceOps operations; u32 flags; u32 capabilities; };
-bool pin(Handle id, u32 required, Pinned* out) {
-    if (!out) return false;
+Status pin(Handle id, u32 required, Pinned* out) {
+    if (!out) return Status::InvalidArgument;
     kernel::synchronization::LockGuard guard(lock);
     const i32 index = find_handle(id);
-    if (index < 0) return false;
+    if (index < 0) return Status::NotOpen;
     auto& h = handles[index];
-    if ((h.flags & required) != required) return false;
+    if ((h.flags & required) != required) return Status::PermissionDenied;
     const auto& d = devices[h.device_index].device;
-    if ((required & Read) && !(d.capabilities & CanRead)) return false;
-    if ((required & Write) && !(d.capabilities & CanWrite)) return false;
+    if ((required & Read) && !(d.capabilities & CanRead)) return Status::PermissionDenied;
+    if ((required & Write) && !(d.capabilities & CanWrite)) return Status::PermissionDenied;
     ++h.active;
     *out = {d.context, d.operations, h.flags, d.capabilities};
-    return true;
+    return Status::Success;
 }
 void unpin(Handle id, Status result, u64 transferred, bool reading) {
     kernel::synchronization::LockGuard guard(lock);
@@ -66,10 +66,11 @@ void unpin(Handle id, Status result, u64 transferred, bool reading) {
     } else ++failed;
 }
 IoResult invoke_io(Handle id, void* buffer, u64 size, bool reading) {
-    if (size == 0) return {Status::Success, 0};
-    if (!buffer) return {Status::InvalidArgument, 0};
+    if (size && !buffer) return {Status::InvalidArgument, 0};
     Pinned p{};
-    if (!pin(id, reading ? Read : Write, &p)) return {Status::PermissionDenied, 0};
+    const Status pinned = pin(id, reading ? Read : Write, &p);
+    if (pinned != Status::Success) return {pinned, 0};
+    if (size == 0) { unpin(id, Status::Success, 0, reading); return {Status::Success, 0}; }
     u64 transferred = 0;
     const Status status = reading
         ? p.operations.read(p.context, p.flags, buffer, size, &transferred)
@@ -142,7 +143,8 @@ IoResult write(Handle id, const void* buffer, u64 size) {
 }
 Status control(Handle id, u64 request, void* argument) {
     Pinned p{};
-    if (!pin(id, 0, &p)) return Status::NotOpen;
+    const Status pinned = pin(id, 0, &p);
+    if (pinned != Status::Success) return pinned;
     if (!(p.capabilities & CanControl) || !p.operations.control) {
         unpin(id, Status::Unsupported, 0, false); return Status::Unsupported;
     }
@@ -154,7 +156,8 @@ Status poll(Handle id, u32 requested, u32* ready) {
     if (!ready || !requested || (requested & ~(Readable|Writable|Hangup|Error))) return Status::InvalidArgument;
     *ready = 0;
     Pinned p{};
-    if (!pin(id, 0, &p)) return Status::NotOpen;
+    const Status pinned = pin(id, 0, &p);
+    if (pinned != Status::Success) return pinned;
     if (!(p.capabilities & CanPoll) || !p.operations.poll) {
         unpin(id, Status::Unsupported, 0, false); return Status::Unsupported;
     }
