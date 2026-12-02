@@ -81,6 +81,17 @@ bool validate_boot_info(const zenith::abi::BootInfo* info) {
     if (!info->kernel_segments_address || info->kernel_segments_address > 0xFFFFFFFFULL ||
         info->kernel_segment_count == 0 || info->kernel_segment_count > 32) return false;
 
+    u64 map_end = 0;
+    u64 segments_end = 0;
+    u64 boot_info_end = 0;
+    if (add_overflow(info->memory_map_address,
+                     info->memory_map_count * sizeof(zenith::abi::MemoryMapEntry), map_end) ||
+        add_overflow(info->kernel_segments_address,
+                     static_cast<u64>(info->kernel_segment_count) * sizeof(zenith::abi::KernelSegment), segments_end) ||
+        add_overflow(reinterpret_cast<u64>(info), sizeof(zenith::abi::BootInfo), boot_info_end) ||
+        map_end > 0x100000000ULL || segments_end > 0x100000000ULL ||
+        boot_info_end > 0x100000000ULL) return false;
+
     auto* map = reinterpret_cast<const zenith::abi::MemoryMapEntry*>(info->memory_map_address);
     for (u64 i = 0; i < info->memory_map_count; ++i) {
         u64 end = 0;
