@@ -153,6 +153,16 @@ int main() {
           "creates a second isolated address space");
     check(first.root_physical != second.root_physical,
           "assigns independent PML4 roots");
+    const u64 forged_root = physical::allocate_frame();
+    auto* forged_entries = static_cast<u64*>(resolve_physical(forged_root));
+    if (forged_entries) {
+        for (u64 i = 0; i < 512; ++i) forged_entries[i] = 0;
+        forged_entries[510] = forged_root | 0x03ULL;
+    }
+    check(forged_root && forged_entries &&
+          !virtual_memory::activate_address_space({forged_root}),
+          "rejects a self-referential root not owned by the VMM");
+    if (forged_root) check(physical::free_frame(forged_root), "releases forged root test frame");
     auto* first_root = static_cast<u64*>(resolve_physical(first.root_physical));
     check(first_root[0] == boot_pml4[0], "inherits the supervisor identity map");
     check(first_root[511] == boot_pml4[511], "inherits the shared kernel mapping");

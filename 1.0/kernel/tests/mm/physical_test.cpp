@@ -82,6 +82,22 @@ int main() {
           "allocates a naturally aligned 64 KiB block");
     check(release(large, 4), "releases the 64 KiB block");
 
+    u64 held[2302]{};
+    u64 held_count = 0;
+    while (held_count < 2302) {
+        const u64 address = allocate_frame();
+        if (!address) break;
+        held[held_count++] = address;
+    }
+    check(held_count == 2302, "allocates all eligible frames until exhaustion");
+    check(statistics().free_frames == 0, "reports exhausted memory without underflow");
+    check(allocate_frame() == 0, "fails cleanly after physical memory exhaustion");
+    while (held_count) {
+        --held_count;
+        check(free_frame(held[held_count]), "releases frame after exhaustion");
+    }
+    check(statistics().free_frames == 2302, "restores the complete pool after stress release");
+
     BootInfo invalid = info;
     invalid.memory_map_entry_size = 1;
     check(!initialize(&invalid), "rejects an invalid descriptor size");

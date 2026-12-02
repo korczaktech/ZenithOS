@@ -1,4 +1,5 @@
 #include <zenith/mm/physical.hpp>
+#include <zenith/kernel/spinlock.hpp>
 
 namespace zenith::mm::physical {
 namespace {
@@ -20,6 +21,7 @@ u64 free_hint[kMaximumOrder + 1];
 u64 managed_frames = 0;
 u64 free_frames = 0;
 bool initialized = false;
+zenith::kernel::synchronization::Spinlock pmm_lock;
 
 constexpr u64 block_count(u8 order) {
     return kFrameCount >> order;
@@ -164,6 +166,7 @@ bool find_free_block(u8 order, u64& index) {
 }
 
 bool initialize(const abi::BootInfo* boot_info) {
+    zenith::kernel::synchronization::LockGuard guard(pmm_lock);
     clear_state();
     if (!boot_info ||
         boot_info->magic != abi::kBootInfoMagic ||
@@ -247,6 +250,7 @@ bool initialize(const abi::BootInfo* boot_info) {
 }
 
 u64 allocate(u8 requested_order) {
+    zenith::kernel::synchronization::LockGuard guard(pmm_lock);
     if (!initialized || requested_order > kMaximumOrder) return 0;
 
     u8 found_order = requested_order;
@@ -276,6 +280,7 @@ u64 allocate(u8 requested_order) {
 }
 
 bool release(u64 physical_address, u8 order) {
+    zenith::kernel::synchronization::LockGuard guard(pmm_lock);
     if (!initialized || order > kMaximumOrder ||
         physical_address == 0 ||
         (physical_address & (kPageSize - 1)) != 0 ||
@@ -320,6 +325,7 @@ bool free_frame(u64 physical_address) {
 }
 
 Statistics statistics() {
+    zenith::kernel::synchronization::LockGuard guard(pmm_lock);
     return {
         kFrameCount,
         managed_frames,
@@ -330,6 +336,7 @@ Statistics statistics() {
 }
 
 bool is_managed(u64 physical_address) {
+    zenith::kernel::synchronization::LockGuard guard(pmm_lock);
     if (!initialized || (physical_address & (kPageSize - 1)) != 0 ||
         physical_address >= kMaximumManagedAddress) {
         return false;
@@ -338,8 +345,11 @@ bool is_managed(u64 physical_address) {
 }
 
 bool is_allocated(u64 physical_address) {
-    if (!is_managed(physical_address)) return false;
-    return allocated_order[physical_address / kPageSize] != kNotAllocated;
+    zenith::kernel::synchronization::LockGuard guard(pmm_lock);
+    if (!initialized || (physical_address & (kPageSize - 1)) != 0 ||
+        physical_address >= kMaximumManagedAddress) return false;
+    const u64 frame = physical_address / kPageSize;
+    return managed(frame) && allocated_order[frame] != kNotAllocated;
 }
 
 }

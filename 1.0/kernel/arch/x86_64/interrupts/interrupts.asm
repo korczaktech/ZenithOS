@@ -34,7 +34,17 @@ zenith_isr_%1:
 %assign i i+1
 %endrep
 ISR_NOERR 48
+%assign i 49
+%rep 79
+    ISR_NOERR i
+%assign i i+1
+%endrep
 ISR_NOERR 128
+%assign i 129
+%rep 127
+    ISR_NOERR i
+%assign i i+1
+%endrep
 
 zenith_interrupt_common:
     cld
@@ -81,7 +91,7 @@ align 8
 GLOBAL zenith_isr_stub_table
 zenith_isr_stub_table:
 %assign i 0
-%rep 49
+%rep 256
     dq zenith_isr_%+i
 %assign i i+1
 %endrep

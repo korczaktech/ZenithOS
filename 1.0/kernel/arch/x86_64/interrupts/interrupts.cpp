@@ -42,7 +42,7 @@ constexpr u16 kPicSlaveData = 0xA1;
 constexpr u16 kPitCommand = 0x43;
 constexpr u16 kPitChannel0 = 0x40;
 
-extern "C" void* zenith_isr_stub_table[];
+extern "C" void* zenith_isr_stub_table[256];
 
 inline void out8(u16 port, u8 value) {
     asm volatile("outb %0,%1" :: "a"(value), "Nd"(port));
@@ -164,13 +164,15 @@ extern "C" InterruptFrame* zenith_interrupt_dispatch(InterruptFrame* frame) {
         }
         if (vector >= 40) out8(kPicSlaveCommand, 0x20);
         out8(kPicMasterCommand, 0x20);
+        return frame;
     }
-    return frame;
+    if (vector == 255) return frame; // APIC spurious vector: no EOI.
+    interrupt_panic(vector, frame->error_code);
 }
 
 extern "C" void zenith_interrupts_initialize() {
     zenith::arch::x86_64::disable_interrupts();
-    for (u32 vector = 0; vector <= 48; ++vector) {
+    for (u32 vector = 0; vector < 256; ++vector) {
         set_gate(static_cast<u8>(vector), zenith_isr_stub_table[vector]);
     }
     // DPL 0 until Phase 16 provides TSS and a trusted per-thread kernel stack.

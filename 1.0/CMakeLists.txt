@@ -126,12 +126,12 @@ add_custom_command(OUTPUT "${RUNTIME_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/core/runtime_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/runtime/memory.cpp" VERBATIM)
 add_custom_target(runtime-tests ALL DEPENDS "${RUNTIME_TEST}")
 add_custom_command(OUTPUT "${PMM_TEST}"
- COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror "-I${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/mm/physical_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/physical.cpp" -o "${PMM_TEST}"
- DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/mm/physical_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/physical.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/physical.hpp" VERBATIM)
+ COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -DZENITH_SYNCHRONIZATION_HOST_TEST "-I${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/mm/physical_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/physical.cpp" -o "${PMM_TEST}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/mm/physical_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/physical.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/physical.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/spinlock.hpp" VERBATIM)
 add_custom_target(physical-memory-tests ALL DEPENDS "${PMM_TEST}")
 add_custom_command(OUTPUT "${VMM_TEST}"
- COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -DZENITH_VMM_HOST_TEST "-I${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/mm/virtual_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/virtual.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/physical.cpp" -o "${VMM_TEST}"
- DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/mm/virtual_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/virtual.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/physical.cpp" VERBATIM)
+ COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -DZENITH_VMM_HOST_TEST -DZENITH_SYNCHRONIZATION_HOST_TEST "-I${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/mm/virtual_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/virtual.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/physical.cpp" -o "${VMM_TEST}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/mm/virtual_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/virtual.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/physical.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/spinlock.hpp" VERBATIM)
 add_custom_target(virtual-memory-tests ALL DEPENDS "${VMM_TEST}")
 add_custom_command(OUTPUT "${HEAP_TEST}"
  COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror "-I${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/mm/heap_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/heap.cpp" -o "${HEAP_TEST}"

@@ -1,6 +1,7 @@
 #include <zenith/mm/virtual.hpp>
 #include <zenith/mm/physical.hpp>
 #include <zenith/arch/x86_64/registers.hpp>
+#include <zenith/kernel/spinlock.hpp>
 
 namespace zenith::mm::virtual_memory {
 namespace {
@@ -22,6 +23,7 @@ u64 page_fault_error = 0;
 u64 page_table_frames[kMaximumTrackedPageTables]{};
 u64 page_table_frame_count = 0;
 bool ready = false;
+zenith::kernel::synchronization::Spinlock vmm_lock;
 
 void* resolve(u64 physical_address) {
     if (!address_resolver || physical_address >= kBootstrapAddressLimit ||
@@ -36,6 +38,7 @@ u64* table(u64 physical_address) {
 }
 
 bool valid_space_root(u64 root_physical) {
+    if (root_physical != kernel_root && !is_page_table_frame(root_physical)) return false;
     auto* root = table(root_physical);
     return root && (root[kRecursivePml4Index] & kPresent) &&
            (root[kRecursivePml4Index] & kTableAddressMask) == root_physical;
@@ -87,7 +90,9 @@ bool valid_user_virtual(u64 address) {
            index <= kLastUserPml4Index;
 }
 
-bool ensure_child(u64* parent, u64 index, bool user, u64*& child) {
+bool ensure_child(u64* parent, u64 index, bool user, u64*& child,
+                  u64* created_physical = nullptr) {
+    if (created_physical) *created_physical = 0;
     u64 entry = parent[index];
     if (!(entry & kPresent)) {
         const u64 physical = allocate_table();
@@ -95,6 +100,7 @@ bool ensure_child(u64* parent, u64 index, bool user, u64*& child) {
         entry = physical | kPresent | kWritable;
         if (user) entry |= kUser;
         parent[index] = entry;
+        if (created_physical) *created_physical = physical;
     } else {
         if (entry & kPageSizeBit) return false;
         if (user) {
@@ -103,6 +109,11 @@ bool ensure_child(u64* parent, u64 index, bool user, u64*& child) {
         }
     }
     child = table(entry & kTableAddressMask);
+    if (!child && created_physical && *created_physical) {
+        parent[index] = 0;
+        release_table_frame(*created_physical);
+        *created_physical = 0;
+    }
     return child != nullptr;
 }
 
@@ -204,6 +215,7 @@ bool is_user_address(u64 address) {
 }
 
 bool initialize(u64 boot_root_physical, PhysicalAddressResolver resolver) {
+    zenith::kernel::synchronization::LockGuard guard(vmm_lock);
     if (ready || !resolver || !boot_root_physical ||
         (boot_root_physical & kPageMask) ||
         boot_root_physical >= kBootstrapAddressLimit) return false;
@@ -243,6 +255,7 @@ AddressSpace kernel_address_space() {
 }
 
 bool create_address_space(AddressSpace* out_space) {
+    zenith::kernel::synchronization::LockGuard guard(vmm_lock);
     if (!ready || !out_space) return false;
     const u64 root_physical = allocate_table();
     if (!root_physical) return false;
@@ -264,6 +277,7 @@ bool create_address_space(AddressSpace* out_space) {
 }
 
 bool destroy_address_space(AddressSpace* space) {
+    zenith::kernel::synchronization::LockGuard guard(vmm_lock);
     if (!ready || !space || !space->root_physical ||
         !valid_space_root(space->root_physical) ||
         space->root_physical == kernel_root ||
@@ -286,6 +300,7 @@ bool destroy_address_space(AddressSpace* space) {
 }
 
 bool activate_address_space(const AddressSpace& space) {
+    zenith::kernel::synchronization::LockGuard guard(vmm_lock);
     if (!ready || !valid_space_root(space.root_physical)) return false;
 #ifdef ZENITH_VMM_HOST_TEST
     extern u64 zenith_vmm_test_active_root;
@@ -307,6 +322,7 @@ u64 active_root_physical() {
 
 bool map_page(const AddressSpace& space, u64 virtual_address,
               u64 physical_address, PagePermissions permissions) {
+    zenith::kernel::synchronization::LockGuard guard(vmm_lock);
     if (!ready || !valid_space_root(space.root_physical) ||
         (virtual_address & kPageMask) ||
         (physical_address & kPageMask) ||
@@ -331,9 +347,19 @@ bool map_page(const AddressSpace& space, u64 virtual_address,
     const u64 i2 = (virtual_address >> 21) & 0x1FF;
     const u64 i1 = (virtual_address >> 12) & 0x1FF;
 
-    if (!ensure_child(pml4, i4, permissions.user, pdpt) ||
-        !ensure_child(pdpt, i3, permissions.user, pd) ||
-        !ensure_child(pd, i2, permissions.user, pt)) return false;
+    u64 created_pdpt = 0;
+    u64 created_pd = 0;
+    u64 created_pt = 0;
+    if (!ensure_child(pml4, i4, permissions.user, pdpt, &created_pdpt)) return false;
+    if (!ensure_child(pdpt, i3, permissions.user, pd, &created_pd)) {
+        if (created_pdpt) { pml4[i4] = 0; release_table_frame(created_pdpt); }
+        return false;
+    }
+    if (!ensure_child(pd, i2, permissions.user, pt, &created_pt)) {
+        if (created_pd) { pdpt[i3] = 0; release_table_frame(created_pd); }
+        if (created_pdpt) { pml4[i4] = 0; release_table_frame(created_pdpt); }
+        return false;
+    }
 
     if (pt[i1] & kPresent) return false;
     u64 entry = physical_address | kPresent;
@@ -347,6 +373,7 @@ bool map_page(const AddressSpace& space, u64 virtual_address,
 
 bool unmap_page(const AddressSpace& space, u64 virtual_address,
                 u64* old_physical_address) {
+    zenith::kernel::synchronization::LockGuard guard(vmm_lock);
     if (!ready || !valid_space_root(space.root_physical) ||
         !is_canonical(virtual_address) ||
         (virtual_address & kPageMask) ||
@@ -363,6 +390,7 @@ bool unmap_page(const AddressSpace& space, u64 virtual_address,
 
 bool protect_page(const AddressSpace& space, u64 virtual_address,
                   PagePermissions permissions) {
+    zenith::kernel::synchronization::LockGuard guard(vmm_lock);
     if (!ready || !valid_space_root(space.root_physical) ||
         !valid_user_virtual(virtual_address) ||
         (virtual_address & kPageMask) || !valid_permissions(permissions)) return false;
@@ -400,6 +428,7 @@ bool protect_page(const AddressSpace& space, u64 virtual_address,
 
 bool translate(const AddressSpace& space, u64 virtual_address,
                u64* physical_address, PagePermissions* permissions) {
+    zenith::kernel::synchronization::LockGuard guard(vmm_lock);
     if (!ready || !valid_space_root(space.root_physical) ||
         !physical_address || !is_canonical(virtual_address)) return false;
     const u64 i4 = (virtual_address >> 39) & 0x1FF;
