@@ -77,4 +77,6 @@ Esses limites são intencionais e documentados. A expansão page-backed e sincro
 - [x] Estatísticas e validação estrutural.
 - [x] Testes host-side integrados ao CTest.
 - [x] Autoteste do heap integrado à inicialização do kernel.
-- [x] Build e todos os 7 testes CTest aprovados na CI.\n- [x] Boot QEMU/OVMF aprovado com os marcadores do heap.\n- [x] Smoke test GDB aprovado.
+- [x] Build e todos os 7 testes CTest aprovados na CI.
+- [x] Boot QEMU/OVMF aprovado com os marcadores do heap.
+- [x] Smoke test GDB aprovado.
