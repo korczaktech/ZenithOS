@@ -14,7 +14,7 @@ Fornecer o gerenciador de espaços de endereço e as operações básicas de pag
 - Mapeamentos criados pela API usam páginas de 4 KiB.
 - Tradução também reconhece entradas de páginas grandes de 2 MiB e 1 GiB já presentes nas tabelas.
 - PML4[510] é reservado para o mapeamento recursivo da própria PML4.
-- PML4[0] preserva o identity map supervisor de bootstrap do ZBL (janela inicial de 512 GiB); ele nunca é marcado como user-accessible.
+- PML4[0] preserva o identity map supervisor de bootstrap do ZBL (janela inicial de 512 GiB); ele nunca é marcado como user-accessible. Os primeiros 64 KiB são convertidos para PTEs e mantidos não mapeados como null guard.
 - PML4[511] mantém a imagem higher-half do kernel compartilhada entre espaços.
 - PML4[1..255] é a faixa de mapeamento de usuário, iniciando em 0x0000008000000000 (512 GiB) e terminando antes de 0x0000800000000000.
 - Espaços novos recebem cópia das entradas supervisoras PML4[0] e PML4[511], mais a entrada recursiva própria. As tabelas de usuário são independentes.
@@ -73,6 +73,7 @@ Teste host-side: kernel/tests/mm/virtual_test.cpp, integrado ao CTest com adapta
 Cobertura:
 - Inicialização única do VMM e validação de canonicality.
 - Criação de espaços independentes e herança das entradas kernel/identity.
+- Null guard de 64 KiB não mapeado e identity mapping supervisor preservado acima dele.
 - Mapeamento, tradução com offset e isolamento entre espaços.
 - Tradução de páginas huge de 2 MiB e 1 GiB herdadas, preservando offset e permissões.
 - Rejeição de operações de proteção/desmapeamento de huge pages pela API de folhas de 4 KiB.
