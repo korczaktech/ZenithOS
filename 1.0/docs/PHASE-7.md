@@ -45,7 +45,7 @@ O PMM reserva novamente os segmentos físicos do kernel mesmo que o mapa de firm
 ## Concorrência e limites
 
 - Esta fase inicializa o PMM antes de habilitar interrupções.
-- A API ainda é single-core e não possui lock; chamadas concorrentes não são suportadas até a fase de sincronização.
+- As operações públicas do PMM são serializadas por spinlock com interrupções locais desabilitadas durante a seção crítica. Isso protege contra reentrada por IRQ/preempção no alvo single-core; SMP e locks por zona continuam fora do escopo.
 - Não há alocação com restrições DMA, zonas NUMA, páginas huge, zeroing automático, scrubbing, hotplug ou reclaim dinâmico.
 - O PMM conhece endereços físicos, mas não cria mapeamentos virtuais para acessá-los. O acesso a frames fora dos mapeamentos existentes depende da Fase 8 (VMM/direct map).
 - O limite de 64 GiB é uma restrição explícita da implementação, não uma afirmação sobre a capacidade máxima do hardware.
@@ -64,6 +64,7 @@ Cobertura:
 - Contabilidade de frames livres e alocados.
 - Consulta de ownership: frames livres não são reportados como alocados.
 - Rejeição de BootInfo com tamanho de descritor inválido.
+- Teste de estresse esgota os 2302 frames elegíveis do mapa sintético, verifica falha limpa por falta de memória e libera todos os frames em ordem inversa, confirmando a recuperação da contabilidade.
 - Smoke test em QEMU exige ZENITH_PMM_READY e ZENITH_PMM_SELF_TEST_PASS.
 
 ## Critérios de aceitação
@@ -73,6 +74,8 @@ Cobertura:
 - [x] Reservas de firmware, kernel, BootInfo e low memory.
 - [x] Rejeição de liberação inválida e double free.
 - [x] Estatísticas de frames gerenciáveis, livres e alocados.
+- [x] Serialização das operações públicas contra reentrada por interrupção/preempção em single-core.
+- [x] Teste de exaustão completa e recuperação do pool.
 - [x] Testes host-side integrados ao CTest.
 - [x] Autoteste de alocação/liberação executado durante a inicialização do kernel.
 - [x] Build e CTest aprovados na CI.

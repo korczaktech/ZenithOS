@@ -30,9 +30,9 @@ O roadmap define a sequência de construção. Uma fase só é concluída quando
 ## Estado de execução
 
 - Fases 0 a 5: concluídas conforme seus critérios documentados.
-- Fase 6: interrupções e exceções implementadas e validadas.
-- Fase 7: PMM buddy implementado e validado.
-- Fase 8: VMM x86_64 de quatro níveis implementado e validado.
+- Fase 6: IDT de 256 vetores, stubs completos, PIC/PIT, filtragem de IRQs espúrias e tratamento fatal de vetores desconhecidos implementados e validados.
+- Fase 7: PMM buddy com exclusão local single-core, teste de exaustão e recuperação do pool implementados e validados.
+- Fase 8: VMM de quatro níveis com ownership de raízes, rollback de mapeamento e exclusão local single-core implementado e validado.
 - Fase 9: heap de kernel implementado e validado em build, CTest, QEMU/OVMF e GDB.
 - Fase 10: concluída e validada em build, 8 testes CTest, QEMU/OVMF e GDB (workflow #257).
 - Fase 11: ZDF, enumeração PCI e UART 16550 concluídos e validados em build, 10 testes CTest, QEMU/OVMF e GDB (workflow #276).

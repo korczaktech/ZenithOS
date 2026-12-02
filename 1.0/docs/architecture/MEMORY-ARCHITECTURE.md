@@ -67,7 +67,7 @@ Regras:
 
 ## 6. Gerenciador físico (PMM)
 
-A unidade de alocação é um frame de 4 KiB. A implementação inicial usa buddy allocator por ordens, com mapas de blocos livres e metadados estáticos reservados na imagem do kernel. O limite físico inicial é 64 GiB e poderá ser ampliado quando o formato dos metadados e a largura física da CPU forem tratados de forma dinâmica.
+A unidade de alocação é um frame de 4 KiB. A implementação inicial usa buddy allocator por ordens, com mapas de blocos livres e metadados estáticos reservados na imagem do kernel. Operações públicas são protegidas por spinlock com interrupções locais desabilitadas, adequado ao kernel single-core atual. O limite físico inicial é 64 GiB e poderá ser ampliado quando o formato dos metadados e a largura física da CPU forem tratados de forma dinâmica.
 
 Contrato conceitual:
 - allocate(order, constraints) retorna endereço físico alinhado ou erro.
@@ -82,7 +82,7 @@ O PMM nunca devolve frames de kernel, page tables ativos, ACPI NVS, MMIO, frameb
 
 A implementação inicial está em include/zenith/mm/virtual.hpp e kernel/mm/virtual.cpp. Ela cria PML4s independentes, herda PML4[0] (identity map supervisor do bootstrap) e PML4[511] (imagem higher-half do kernel), reserva PML4[510] para o slot recursivo e usa PML4[1..255] para mapeamentos privados de usuário.
 
-A API suporta mapeamento, desmapeamento, proteção e tradução de páginas de 4 KiB na faixa privada PML4[1..255], troca de CR3, invalidação TLB local via INVLPG e diagnóstico de page faults. A imagem compartilhada do kernel em PML4[511] não pode ser alterada pela API de espaços de usuário. Mapeamentos de usuário exigem frames já alocados pelo PMM e rejeitam frames livres e page tables rastreadas pelo VMM; o rastreador inicial comporta até 4096 frames de page tables. RW/US são permissões cumulativas ao longo da árvore; NX é herdado se qualquer nível o definir. W^X é imposto pela API. A tradução reconhece também páginas grandes de 2 MiB e 1 GiB herdadas do bootloader.
+A API suporta mapeamento, desmapeamento, proteção e tradução de páginas de 4 KiB na faixa privada PML4[1..255], troca de CR3, invalidação TLB local via INVLPG e diagnóstico de page faults. Operações VMM são serializadas por spinlock local com interrupções desabilitadas; raízes privadas devem pertencer ao rastreador do VMM e falhas na criação de níveis intermediários fazem rollback. A imagem compartilhada do kernel em PML4[511] não pode ser alterada pela API de espaços de usuário. Mapeamentos de usuário exigem frames já alocados pelo PMM e rejeitam frames livres e page tables rastreadas pelo VMM; o rastreador inicial comporta até 4096 frames de page tables. RW/US são permissões cumulativas ao longo da árvore; NX é herdado se qualquer nível o definir. W^X é imposto pela API. A tradução reconhece também páginas grandes de 2 MiB e 1 GiB herdadas do bootloader.
 
 Limites desta versão: o identity map supervisor continua ativo; tabelas de página alocadas pelo PMM precisam estar abaixo de 4 GiB; a API não cria huge pages nem mapeia MMIO; não existe TLB shootdown SMP, PCID, demand paging ou recuperação de page faults. A faixa de usuário começa em 512 GiB para não colidir com PML4[0]. Cada processo terá um espaço independente, com a imagem do kernel compartilhada e supervisor-only.
 

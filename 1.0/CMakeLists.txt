@@ -53,10 +53,10 @@ add_custom_command(OUTPUT "${KERNEL_INTERRUPTS}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/virtual.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/arch/x86_64/context.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/scheduler.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/arch/x86_64/registers.hpp" VERBATIM)
 add_custom_command(OUTPUT "${KERNEL_PMM}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/physical.cpp" -o "${KERNEL_PMM}"
- DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/physical.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/physical.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/abi/boot_info.hpp" VERBATIM)
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/physical.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/physical.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/abi/boot_info.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/spinlock.hpp" VERBATIM)
 add_custom_command(OUTPUT "${KERNEL_VMM}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/virtual.cpp" -o "${KERNEL_VMM}"
- DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/virtual.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/virtual.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/physical.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/arch/x86_64/registers.hpp" VERBATIM)
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/virtual.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/virtual.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/physical.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/arch/x86_64/registers.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/spinlock.hpp" VERBATIM)
 add_custom_command(OUTPUT "${KERNEL_HEAP}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/heap.cpp" -o "${KERNEL_HEAP}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/heap.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/heap.hpp" VERBATIM)

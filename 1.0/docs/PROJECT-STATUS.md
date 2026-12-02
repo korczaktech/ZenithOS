@@ -7,9 +7,9 @@
 - Fase 3 — Base de baixo nível: implementada e validada pela CI.
 - Fase 4 — ZBL: implementada e validada com boot real do kernel em QEMU/OVMF.
 - Fase 5 — Inicialização do kernel: implementada e validada pela CI, incluindo boot QEMU/OVMF.
-- Fase 6 — Interrupções e exceções: concluída e validada em build, CTest, QEMU/OVMF e GDB.
-- Fase 7 — Memória física: PMM buddy concluído e validado em build, CTest, QEMU/OVMF e GDB.
-- Fase 8 — Memória virtual: VMM x86_64 de quatro níveis concluído e validado em build, CTest, QEMU/OVMF e GDB.
+- Fase 6 — Interrupções e exceções: IDT com 256 vetores e stubs, PIC/PIT, #BP, IRQ0, tratamento de espúrias e panic para vetores não implementados; validada em build, CTest, QEMU/OVMF e GDB.
+- Fase 7 — Memória física: PMM buddy até 64 GiB, reservas, validação de ownership, spinlock single-core e teste de exaustão/recuperação; validada em build, CTest, QEMU/OVMF e GDB.
+- Fase 8 — Memória virtual: VMM x86_64 de quatro níveis, isolamento de raízes, ownership de page tables, rollback de alocação, permissões W^X, TLB local e spinlock single-core; validada em build, CTest, QEMU/OVMF e GDB.
 - Fase 9 — Memória do kernel: heap de 2 MiB integrado e validado em build, 7 testes CTest, QEMU/OVMF e GDB (run #235).
 - Fase 10 — Núcleo de execução: concluída e validada em build, 8 testes CTest, QEMU/OVMF e GDB (workflow #257).
 - Fase 11 — Drivers e hardware: ZDF, enumeração PCI e UART 16550 concluídos e validados em build, 10 testes CTest, QEMU/OVMF e GDB (workflow #276).

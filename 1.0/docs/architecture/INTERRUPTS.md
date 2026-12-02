@@ -6,7 +6,7 @@ O subsistema de interrupções recebe exceções síncronas da CPU e eventos ass
 
 ## 2. IDT e exceções
 
-O kernel instala uma IDT própria antes de habilitar interrupções. Vetores 0–31 são reservados para exceções arquiteturais. Cada stub normaliza a moldura de interrupção, incluindo a diferença entre exceções que a CPU acompanha ou não com código de erro.
+O kernel instala uma IDT própria de 256 entradas antes de habilitar interrupções. Todos os vetores têm stubs NASM dedicados, inclusive os vetores ainda sem handler funcional; vetores desconhecidos terminam em panic, evitando descritores nulos e triple fault por ausência de gate. Vetores 0–31 são reservados para exceções arquiteturais. Cada stub normaliza a moldura de interrupção, incluindo a diferença entre exceções que a CPU acompanha ou não com código de erro.
 
 Exceções críticas:
 - #DE, #UD, #GP, #PF: registradas com RIP, CS, RFLAGS, endereço de falha quando aplicável e contexto.
@@ -14,7 +14,7 @@ Exceções críticas:
 - NMI: usa stack IST dedicada.
 - #MC: usa stack IST dedicada e política de parada quando o estado não for confiável.
 
-A rotina comum de exceção não deve tentar continuar após falha irrecuperável. Page fault pode ser recuperável apenas quando uma política de memória válida reconhecer a condição.
+A rotina comum de exceção não deve tentar continuar após falha irrecuperável. Na implementação atual, somente #BP é recuperável para autoteste; #PF registra CR2 e error code e segue para panic. Page fault só poderá ser recuperável quando uma política de memória válida reconhecer a condição. O vetor 255 é reservado para spurious APIC e retorna sem EOI.
 
 ## 3. Mapa de vetores
 

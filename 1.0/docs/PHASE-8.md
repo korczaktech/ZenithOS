@@ -19,6 +19,9 @@ Fornecer o gerenciador de espaços de endereço e as operações básicas de pag
 - PML4[1..255] é a faixa de mapeamento de usuário, iniciando em 0x0000008000000000 (512 GiB) e terminando antes de 0x0000800000000000.
 - Espaços novos recebem cópia das entradas supervisoras PML4[0] e PML4[511], mais a entrada recursiva própria. As tabelas de usuário são independentes.
 - Tabelas de páginas novas são alocadas pelo PMM e zeradas antes do uso.
+- Operações VMM são serializadas por spinlock com interrupções locais desabilitadas, incluindo alterações de CR3 e da árvore de tabelas; a ordem de locks é VMM → PMM.
+- Raízes de espaços privados só são aceitas quando pertencem ao rastreador de page tables do VMM; a raiz inicial do kernel é a única exceção explícita.
+- Criação de níveis intermediários em `map_page` é transacional: se uma alocação/resolução falhar, os níveis criados naquela operação são removidos e devolvidos ao PMM.
 - O VMM rastreia até 4096 frames de page tables próprios; o limite evita expor essas estruturas em mapeamentos de usuário.
 - Nesta versão de bootstrap, as páginas de tabela precisam estar abaixo de 4 GiB, pois o kernel usa o identity map do ZBL para acessar a memória física das tabelas.
 - Endereços virtuais são verificados quanto à canonicality de 48 bits e alinhamento.
@@ -61,7 +64,7 @@ A API de mapeamento exige que frames de dados estejam alocados pelo PMM. Frames 
 - O direct physical map não é criado nesta fase.
 - Page-table frames acima de 4 GiB não são suportados enquanto o acesso físico depender do identity map inicial.
 - Apenas mapeamentos novos de 4 KiB são criados pela API. Huge pages existentes podem ser traduzidas, mas não são criadas, divididas ou removidas pela API.
-- Não há PCID, INVPCID, SMP, TLB shootdown remoto, locks, copy-on-write, demand paging, swapping ou reclaim de memória.
+- Não há PCID, INVPCID, SMP, TLB shootdown remoto, copy-on-write, demand paging, swapping ou reclaim de memória. Os locks atuais só garantem exclusão local no núcleo único.
 - A destruição de espaço libera tabelas privadas, não frames de dados mapeados.
 - Page faults são diagnosticados e terminam em panic; não há recuperação sob demanda.
 - O mapeamento de usuário inicia em 512 GiB para não colidir com o PML4[0] que contém o identity map supervisor legado.
@@ -81,6 +84,7 @@ Cobertura:
 - Rejeição de endereço não canônico, desalinhado, mapeamento duplicado, frame livre, frame de page table e W+X.
 - Promoção de permissões U/S nos níveis intermediários ao conceder acesso de usuário.
 - Troca de espaço ativo e proteção contra destruição do espaço ativo.
+- Rejeição de raiz auto-referenciada forjada que não pertença ao conjunto de page tables rastreadas pelo VMM.
 - Desmapeamento, destruição e liberação das tabelas privadas.
 - Registro de CR2/error code de page faults.
 - Smoke test QEMU exige ZENITH_VMM_READY e ZENITH_VMM_SELF_TEST_PASS.
@@ -97,6 +101,7 @@ Cobertura:
 - [x] Invalidação local de TLB e troca de CR3.
 - [x] Diagnóstico inicial de page faults.
 - [x] Validação da raiz PML4 e ownership das tabelas privadas.
+- [x] Serialização local de operações VMM e rollback de níveis intermediários em falha.
 - [x] Testes host-side integrados ao CTest.
 - [x] Autoteste de VMM durante o boot.
 - [x] Build e todos os testes CTest aprovados na CI.
