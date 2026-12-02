@@ -329,9 +329,9 @@ bool protect_page(const AddressSpace& space, u64 virtual_address,
     auto* pml4 = table(space.root_physical);
     if (!pml4 || !(pml4[i4] & kPresent)) return false;
     auto* pdpt = table(pml4[i4] & kTableAddressMask);
-    if (!pdpt || !(pdpt[i3] & kPresent)) return false;
+    if (!pdpt || !(pdpt[i3] & kPresent) || (pdpt[i3] & kPageSizeBit)) return false;
     auto* pd = table(pdpt[i3] & kTableAddressMask);
-    if (!pd || !(pd[i2] & kPresent)) return false;
+    if (!pd || !(pd[i2] & kPresent) || (pd[i2] & kPageSizeBit)) return false;
     auto* pt = table(pd[i2] & kTableAddressMask);
     if (!pt || !(pt[i1] & kPresent)) return false;
 
