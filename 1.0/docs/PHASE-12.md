@@ -1,6 +1,6 @@
 # Fase 12 — Sistema de arquivos
 
-**Estado:** concluída e validada pela CI no workflow #298 (build, 12 testes CTest, QEMU/OVMF e GDB).
+**Estado:** concluída e validada pela CI no workflow #303 (build, 12 testes CTest, QEMU/OVMF e GDB).
 
 ## Objetivo
 
@@ -16,7 +16,7 @@ Entregar a camada de armazenamento de arquivos do kernel: contrato de dispositiv
 - [x] Seleção da última geração válida no mount e preservação da geração anterior em falha de commit.
 - [x] Testes host-side para contrato de bloco, operações VFS/ZenithFS, remount e falha de escrita durante commit.
 - [x] Autoteste integrado ao boot com dispositivo de bloco RAM.
-- [x] Build, 12 testes CTest, boot QEMU/OVMF e GDB aprovados na CI (workflow #298).
+- [x] Build, 12 testes CTest, boot QEMU/OVMF e GDB aprovados na CI (workflow #303).
 
 ## Interfaces
 
@@ -63,9 +63,9 @@ A fase entrega uma infraestrutura de filesystem testável sobre qualquer backend
 
 ## Resultado da validação
 
-- Workflow: [ZenithOS Build #298](https://github.com/korczaktech/ZenithOS/actions/runs/46978590063).
+- Workflow: [ZenithOS Build #303](https://github.com/korczaktech/ZenithOS/actions/runs/46979145142).
 - Build freestanding do kernel e bootloader aprovado.
-- CTest: 12/12 testes aprovados, incluindo contrato de bloco e integração VFS/ZenithFS com recuperação após falha de commit.
+- CTest: 12/12 testes aprovados, incluindo contrato de bloco, permissões VFS, CRC de conteúdo e recuperação após falha na publicação do superbloco.
 - QEMU/OVMF: boot completo; o smoke test exigiu os marcadores de inicialização VFS e autoteste ZenithFS, cobrindo format, mount, create, write, seek, read, close e invariantes.
 - GDB remoto: conexão e resolução dos símbolos do kernel aprovadas.
 
