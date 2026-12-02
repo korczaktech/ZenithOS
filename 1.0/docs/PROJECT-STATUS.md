@@ -22,7 +22,7 @@
 | Toolchain C++20/NASM/LLVM | Build validado em CI | CMakeLists.txt |
 | Kernel ELF64 higher-half | Inicializado via ZBL em QEMU/OVMF | kernel/core/kernel.cpp e scripts/uefi-smoke.sh |
 | ZBL UEFI / ELF64 loader | Implementado e testado | boot/zbl e docs/PHASE-4.md |
-| ZenithBootInfo v1 | Entregue no handoff e validado pelo entry do kernel | include/zenith/abi/boot_info.hpp |
+| ZenithBootInfo v1 | Entregue em RDI no handoff; consumo pelo kernel fica para a Fase 5 | include/zenith/abi/boot_info.hpp e kernel/core/kernel.cpp |
 | QEMU/OVMF | Boot completo aprovado | scripts/uefi-smoke.sh |
 | GDB remoto | Smoke test de conexão e símbolos aprovado | scripts/gdb-smoke.sh |
 | Workflow de CI | Verde | .github/workflows/build.yml |
