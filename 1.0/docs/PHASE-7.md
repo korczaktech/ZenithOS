@@ -33,7 +33,7 @@ Arquivo público: include/zenith/mm/physical.hpp.
 - release(address, order): libera somente o bloco que foi alocado com a mesma ordem.
 - allocate_frame() / free_frame(address): conveniência para ordem zero.
 - statistics(): informa frames totais representáveis, gerenciáveis, livres, alocados e limite físico.
-- is_managed(address): verifica se um frame alinhado pertence à RAM elegível.
+- is_managed(address): verifica se um frame alinhado pertence à RAM elegível.\n- is_allocated(address): confirma que o frame pertence a um bloco atualmente alocado, incluindo frames interiores de blocos multi-frame.
 
 ## Reservas e ownership
 
@@ -60,7 +60,7 @@ Cobertura:
 - Alocação de ordem zero e blocos contíguos de ordens maiores.
 - Alinhamento natural dos blocos.
 - Liberação com ordem correta, rejeição de ordem incorreta e double free.
-- Contabilidade de frames livres e alocados.
+- Contabilidade de frames livres e alocados.\n- Consulta de ownership: frames livres não são reportados como alocados.
 - Rejeição de BootInfo com tamanho de descritor inválido.
 - Smoke test em QEMU exige ZENITH_PMM_READY e ZENITH_PMM_SELF_TEST_PASS.
 
