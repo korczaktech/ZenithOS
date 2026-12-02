@@ -27,7 +27,8 @@ O layout abaixo é reservado como contrato inicial para 48-bit canonical address
 | Região | Intervalo virtual | Uso |
 |---|---|---|
 | Null guard | `0x0000000000000000–0x000000000000FFFF` | sempre não mapeado |
-| Bootstrap identity map | `0x0000000000000000–0x0000007FFFFFFFFF` | janela supervisor-only herdada do ZBL; reservada nesta fase |\n| User space inicial | `0x0000008000000000–0x00007FFFFFFFFFFF` | PML4[1..255], espaços independentes por processo |
+| Bootstrap identity map | `0x0000000000000000–0x0000007FFFFFFFFF` | janela supervisor-only herdada do ZBL; reservada nesta fase |
+| User space inicial | `0x0000008000000000–0x00007FFFFFFFFFFF` | PML4[1..255], espaços independentes por processo |
 | Non-canonical gap | `0x0000800000000000–0xFFFF7FFFFFFFFFFF` | não utilizável em 4-level paging |
 | Kernel lower reservations | `0xFFFF800000000000–0xFFFF8FFFFFFFFFFF` | espaço reservado para expansão |
 | Direct physical map | `0xFFFF900000000000–0xFFFFCFFFFFFFFFFF` | janela de até 64 TiB para RAM física |
@@ -79,22 +80,15 @@ O PMM nunca devolve frames de kernel, page tables ativos, ACPI NVS, MMIO, frameb
 
 ## 7. Gerenciador virtual (VMM)
 
-Responsabilidades:
-- Criar e destruir espaços de endereço.
-- Mapear, desmapear e proteger páginas.
-- Validar alinhamento, canonicality e permissões.
-- Manter a separação user/kernel.
-- Atualizar TLB local e coordenar invalidação em outros CPUs quando SMP estiver ativo.
-- Não permitir mapeamento user de páginas físicas privilegiadas.
-- Aplicar W^X e guard pages.
+A implementação inicial está em include/zenith/mm/virtual.hpp e kernel/mm/virtual.cpp. Ela cria PML4s independentes, herda PML4[0] (identity map supervisor do bootstrap) e PML4[511] (imagem higher-half do kernel), reserva PML4[510] para o slot recursivo e usa PML4[1..255] para mapeamentos privados de usuário.
 
-Cada processo possui um espaço de usuário próprio. A região kernel é compartilhada por todos os espaços com permissões supervisor. Alterações em mapeamentos globais exigem sincronização de TLB apropriada.
+A API suporta mapeamento, desmapeamento, proteção e tradução de páginas de 4 KiB, troca de CR3, invalidação TLB local via INVLPG e diagnóstico de page faults. RW/US são permissões cumulativas ao longo da árvore; NX é herdado se qualquer nível o definir. W^X é imposto pela API. A tradução reconhece também páginas grandes de 2 MiB e 1 GiB herdadas do bootloader.
+
+Limites desta versão: o identity map supervisor continua ativo; tabelas de página alocadas pelo PMM precisam estar abaixo de 4 GiB; a API não cria huge pages nem mapeia MMIO; não existe TLB shootdown SMP, PCID, demand paging ou recuperação de page faults. A faixa de usuário começa em 512 GiB para não colidir com PML4[0]. Cada processo terá um espaço independente, com a imagem do kernel compartilhada e supervisor-only.
 
 ## 8. Boot e reclaim
 
-O ZBL fornece page tables finais e mantém temporariamente acessíveis BootInfo e arrays. O kernel copia esses dados para estruturas próprias, instala seu alocador e só então libera BootReclaimable. ACPI Reclaimable só é liberada depois da descoberta e cópia das tabelas necessárias. ACPI NVS nunca é liberada pelo fluxo comum.
-
-O kernel remove os mapeamentos de identidade do bootloader assim que não precisar deles. O acesso a RAM física depois disso ocorre pelo direct map ou por mapeamento temporário explícito.
+O ZBL fornece page tables finais, identity map de 0–4 GiB por páginas grandes e mapeamentos higher-half do kernel. O VMM preserva a entrada PML4[0] supervisor-only para manter a stack de bootstrap e os ponteiros de BootInfo acessíveis durante a transição. A remoção desse identity map exige primeiro migrar stack e dados de boot para endereços virtuais permanentes; isso permanece fora do escopo da Fase 8. O direct map ainda não é criado.
 
 ## 9. Concorrência e TLB
 
