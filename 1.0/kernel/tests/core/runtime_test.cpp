@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include <stdio.h>
 
 extern "C" void* memset(void*, int, size_t);
 extern "C" void* memcpy(void*, const void*, size_t);
@@ -7,7 +8,7 @@ extern "C" int memcmp(const void*, const void*, size_t);
 
 namespace {
 int fail(const char* message) {
-    __builtin_printf("FAIL: %s\n", message);
+    printf("FAIL: %s\n", message);
     return 1;
 }
 }
@@ -31,7 +32,7 @@ int main() {
     const unsigned char left_expected[] = {1, 2, 3, 4, 5};
     if (memcmp(target, left_expected, sizeof(left_expected)) != 0) return fail("memmove left overlap");
 
-    if (memcmp(source, left_expected, sizeof(left_expected)) >= 0) return fail("memcmp ordering");
+    if (memcmp(right_expected, source, sizeof(source)) >= 0) return fail("memcmp ordering");
     if (memcmp(source, source, sizeof(source)) != 0) return fail("memcmp equality");
 
     __builtin_printf("PASS: freestanding memory runtime\n");
