@@ -29,7 +29,7 @@ jobs:
         run: cmake --build build --parallel 2
       - name: Validate binary formats
         run: ctest --test-dir build --output-on-failure
-      - name: Execute UEFI smoke application
+      - name: Execute ZBL and kernel boot in OVMF
         run: bash scripts/uefi-smoke.sh build
       - name: Verify GDB remote debugging
         run: bash scripts/gdb-smoke.sh build
@@ -37,9 +37,10 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: zenithos-phase-2-artifacts
+          name: zenithos-phase-4-artifacts
           path: |
             1.0/build/zenith.elf
             1.0/build/BOOTX64.EFI
             1.0/build/zenith.map
             1.0/build/uefi-smoke.log
+            1.0/build/kernel-debug.log
