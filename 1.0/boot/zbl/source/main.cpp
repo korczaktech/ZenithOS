@@ -30,6 +30,25 @@ bool map(uint64_t va,uint64_t pa,uint64_t flags){auto*r=reinterpret_cast<Table*>
 bool paging(uint64_t&stack){auto*r=table();if(!r)return false;cr3=reinterpret_cast<uint64_t>(r);auto*a=next(r->e,0);if(!a)return false;
  for(uint32_t n=0;n<4;n++){auto*b=next(a,n);if(!b)return false;for(uint32_t i=0;i<512;i++)b[i]=((uint64_t(n)*512+i)*0x200000ULL)|0x83ULL;}
  uint64_t s=pages(16);if(!s)return false;stack=s+65536;return true;}
+bool protect_loader_image(){
+ EFI_GUID guid{0x5b1b31a1,0x9562,0x11d2,{0x8e,0x3f,0,0xa0,0xc9,0x69,0x72,0x3b}};
+ void* raw=nullptr;if(bs->handle(handle,&guid,&raw)||!raw)return false;
+ auto* image=static_cast<EFI_LOADED_IMAGE*>(raw);
+ uint64_t base=reinterpret_cast<uint64_t>(image->image_base),end;
+ if(!image->image_size||add_overflow(base,image->image_size,end)||end>0x100000000ULL)return false;
+ uint64_t first=base&zbl::mask,last=(end+4095)&zbl::mask;
+ auto* root=reinterpret_cast<Table*>(cr3);auto* pdpt=reinterpret_cast<uint64_t*>(root->e[0]&0x000ffffffffff000ULL);
+ for(uint64_t chunk=first&~0x1fffffULL;chunk<last;chunk+=0x200000ULL){
+  uint32_t pi=(chunk>>30)&511,di=(chunk>>21)&511;
+  auto* pd=reinterpret_cast<uint64_t*>(pdpt[pi]&0x000ffffffffff000ULL);
+  auto* pt=table();if(!pt)return false;
+  for(uint32_t i=0;i<512;i++)pt->e[i]=(chunk+uint64_t(i)*4096)|0x8000000000000003ULL;
+  uint64_t lo=first>chunk?first:chunk,hi=last<chunk+0x200000ULL?last:chunk+0x200000ULL;
+  for(uint64_t page=lo;page<hi;page+=4096)pt->e[(page>>12)&511]=page|1ULL;
+  pd[di]=reinterpret_cast<uint64_t>(pt)|3ULL;
+ }
+ return true;
+}
 bool load(const uint8_t*file,const zbl::Image&im,zenith::abi::KernelSegment*out){
  for(uint32_t i=0;i<im.count;i++){auto&s=im.segments[i];uint64_t base=s.va&zbl::mask,off=s.va-base,n=(off+s.memsz+4095)/4096,phys=pages(n);if(!phys)return false;
  auto*d=reinterpret_cast<uint8_t*>(phys);for(uint64_t j=0;j<n*4096;j++)d[j]=0;for(uint64_t j=0;j<s.filesz;j++)d[off+j]=file[s.off+j];
@@ -75,7 +94,7 @@ extern "C" EFI_STATUS efi_main(EFI_HANDLE h,EFI_SYSTEM_TABLE*s){
  for(uint64_t i=0;i<sizeof(*b);i++)reinterpret_cast<uint8_t*>(b)[i]=0;
  b->magic=zenith::abi::kBootInfoMagic;b->version_major=1;b->version_minor=0;b->header_size=sizeof(*b);b->total_size=sizeof(*b);
  b->kernel_segment_count=im.count;b->kernel_segments_address=reinterpret_cast<uint64_t>(seg);b->memory_map_address=reinterpret_cast<uint64_t>(norm);b->memory_map_entry_size=sizeof(*norm);
- uint64_t stack=0;if(!paging(stack)||!load(file,im,seg)){say("ZENITH_ZBL_ERROR_LOAD\r\n");stop();}
+ uint64_t stack=0;if(!paging(stack)||!protect_loader_image()||!load(file,im,seg)){say("ZENITH_ZBL_ERROR_LOAD\r\n");stop();}
  platform(b,s);uint64_t key=0,desc=0;if(!finish_map(b,mapbuf,128*1024,key,desc)){say("ZENITH_ZBL_ERROR_EXIT\r\n");stop();}
  say("ZENITH_ZBL_HANDOFF\r\n");zbl_handoff(cr3,im.entry,b,stack);
 }
