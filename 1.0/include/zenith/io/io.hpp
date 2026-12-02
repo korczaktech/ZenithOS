@@ -1,6 +1,7 @@
 #pragma once
 
 #include <zenith/types.hpp>
+#include <zenith/security/security.hpp>
 
 namespace zenith::io {
 
@@ -13,7 +14,7 @@ enum class Status : u32 {
     NotOpen, PermissionDenied, WouldBlock, Busy, DeviceError, Unsupported
 };
 
-enum OpenFlags : u32 { Read = 1U, Write = 2U, NonBlocking = 4U };
+enum OpenFlags : u32 { Read = 1U, Write = 2U, NonBlocking = 4U, ControlAccess = 8U };
 enum Capability : u32 { CanRead = 1U, CanWrite = 2U, CanControl = 4U, CanPoll = 8U };
 enum PollEvent : u32 { Readable = 1U, Writable = 2U, Hangup = 4U, Error = 8U };
 
@@ -29,6 +30,8 @@ struct Device {
     void* context;
     DeviceOps operations;
     u32 capabilities;
+    security::SecurityDescriptor access{security::kKernelPrincipal, 0,
+        security::Read | security::Write | security::Control, 0, 0, 0};
 };
 
 using Handle = u64;
@@ -40,6 +43,7 @@ bool initialize();
 Status register_device(const Device& device);
 Status unregister_device(const char* name);
 Status open(const char* name, u32 flags, Handle* handle);
+Status open_as(u64 principal_id, const char* name, u32 flags, Handle* handle);
 Status close(Handle handle);
 IoResult read(Handle handle, void* buffer, u64 size);
 IoResult write(Handle handle, const void* buffer, u64 size);
