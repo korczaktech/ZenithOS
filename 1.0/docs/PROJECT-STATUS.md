@@ -10,7 +10,8 @@
 - Fase 6 — Interrupções e exceções: concluída e validada em build, CTest, QEMU/OVMF e GDB.
 - Fase 7 — Memória física: PMM buddy concluído e validado em build, CTest, QEMU/OVMF e GDB.
 - Fase 8 — Memória virtual: VMM x86_64 de quatro níveis concluído e validado em build, CTest, QEMU/OVMF e GDB.
-- Fase 9 — Memória do kernel: heap de 2 MiB integrado e validado em build, 7 testes CTest, QEMU/OVMF e GDB (run #235).\n- Próxima fase após validação: 10 — núcleo de execução.
+- Fase 9 — Memória do kernel: heap de 2 MiB integrado e validado em build, 7 testes CTest, QEMU/OVMF e GDB (run #235).
+- Próxima fase após validação: 10 — núcleo de execução.
 - Versão: 0.0.1.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
