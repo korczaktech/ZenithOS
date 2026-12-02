@@ -57,14 +57,14 @@ As flags de kernel e UEFI são separadas porque os ambientes usam ABIs distintas
 ## Testes
 
 - scripts/validate-artifacts.py verifica ELF64 little-endian, ET_EXEC, EM_X86_64, higher-half, PT_LOAD e ausência de PT_DYNAMIC/PT_INTERP; também verifica PE32+ x86_64 com EFI Application subsystem.
-- scripts/uefi-smoke.sh cria uma ESP FAT32, inicia OVMF no QEMU e exige o marcador serial ZENITH_UEFI_APPLICATION_OK.
+- scripts/uefi-smoke.sh cria uma ESP FAT32, inicia OVMF no QEMU por dispositivo USB e exige o marcador serial ZENITH_UEFI_APPLICATION_OK.
 - scripts/gdb-smoke.sh inicia QEMU pausado, conecta GDB remoto e resolve símbolos do kernel.
 
 O teste GDB verifica conexão e símbolos; não afirma que o kernel está em execução. A execução real do kernel depende do ZBL e será habilitada após o handoff.
 
-## CI
+## Limitação da CI
 
-O workflow .github/workflows/build.yml instala a toolchain em Ubuntu 24.04, registra versões, configura e compila com Ninja, executa CTest, inicia a aplicação EFI em QEMU/OVMF e valida a conexão GDB.
+O GitHub Actions só descobre workflows em .github/workflows/ na raiz do repositório. Como a regra atual mantém todos os arquivos dentro de 1.0/, o arquivo 1.0/.github/workflows/build.yml é apenas uma definição versionada e não será disparado automaticamente. A organização foi preservada; nenhum arquivo foi criado fora de 1.0. Para ativar Actions será necessária autorização explícita para a exceção do diretório .github na raiz. Até lá, execute localmente scripts/run-local-validation.sh. Não declare os testes aprovados sem executar todas as etapas.
 
 ## Critérios de aceitação
 
@@ -75,8 +75,9 @@ O workflow .github/workflows/build.yml instala a toolchain em Ubuntu 24.04, regi
 - [x] Validação automática de formatos ELF e PE implementada.
 - [x] Smoke test QEMU/OVMF implementado.
 - [x] Smoke test GDB remoto implementado.
-- [x] CI de build e smoke tests adicionada.
-- [x] Procedimento de build limpo documentado.
+- [x] Sequência de validação local automatizada.
+- [ ] Build e smoke tests executados com sucesso em uma máquina de referência.
+- [ ] CI ativa e verde (bloqueada pela regra de manter tudo em 1.0).
 
 A conclusão efetiva depende de todos os passos passarem no workflow. Não considerar o workflow verde sem verificar a execução.
 

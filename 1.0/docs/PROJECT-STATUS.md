@@ -3,7 +3,7 @@
 ## Estado atual
 
 - Fases 0 e 1: concluídas documentalmente.
-- Fase 2 — Ambiente de desenvolvimento: implementação adicionada; aguarda CI verde.
+- Fase 2 — Ambiente de desenvolvimento: estrutura e scripts implementados; testes locais ainda não executados nesta sessão.
 - Próxima fase após validação: 3 — Base de baixo nível e ABI.
 - Versão: 0.0.1.
 - Plataforma: x86_64 / UEFI.
@@ -16,13 +16,13 @@
 |---|---|---|
 | Fundação | Concluída | docs/PHASE-0.md |
 | Arquitetura | Concluída documentalmente | docs/PHASE-1.md |
-| Toolchain C++20/NASM/LLVM | Implementada | CMakeLists.txt |
-| Kernel ELF64 mínimo | Experimental | kernel/core/kernel.cpp e entry.asm |
-| Aplicação UEFI PE32+ de teste | Experimental | boot/zbl/source/uefi_smoke.cpp |
+| Toolchain C++20/NASM/LLVM | Implementada, não executada aqui | CMakeLists.txt |
+| Kernel ELF64 mínimo | Experimental, build pendente | kernel/core/kernel.cpp e entry.asm |
+| Aplicação UEFI PE32+ de teste | Experimental, build pendente | boot/zbl/source/uefi_smoke.cpp |
 | Validação ELF/PE | Implementada | scripts/validate-artifacts.py |
-| QEMU/OVMF | Automatizada; aguarda CI | scripts/uefi-smoke.sh |
-| GDB remoto | Automatizado; aguarda CI | scripts/gdb-smoke.sh |
-| CI | Implementada; aguarda execução | .github/workflows/build.yml |
+| QEMU/OVMF | Script implementado, pendente de execução | scripts/uefi-smoke.sh |
+| GDB remoto | Script implementado, pendente de execução | scripts/gdb-smoke.sh |
+| Workflow de CI | Arquivo aninhado não reconhecido automaticamente | 1.0/.github/workflows/build.yml |
 | ZBL ELF loader / ZBP | Planejado | Fase 4 |
 | Inicialização real do kernel | Planejada | Fase 5 |
 | HAL / ZDF, PMM / VMM, drivers | Planejados | fases posteriores |

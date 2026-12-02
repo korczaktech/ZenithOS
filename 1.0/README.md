@@ -2,12 +2,12 @@
 
 Sistema operacional independente desenvolvido pela Korczak Technologies.
 
-As Fases 0 e 1 definiram a fundação e os contratos arquiteturais. A Fase 2 implementa a cadeia mínima de compilação C++20/NASM, geração de kernel ELF64 e aplicação UEFI PE32+, validação de formatos e testes automatizados com QEMU/OVMF e GDB. A execução da CI é a evidência final de aceitação desta fase.
+As Fases 0 e 1 definiram a fundação e os contratos arquiteturais. A Fase 2 implementa a cadeia mínima de compilação C++20/NASM, geração de kernel ELF64 e aplicação UEFI PE32+, validação de formatos e testes automatizados com QEMU/OVMF e GDB. Os testes precisam ser executados em uma máquina com a toolchain instalada.
 
 ## Estado atual
 
 - Fases 0 e 1: concluídas documentalmente.
-- Fase 2: ambiente implementado; aguardando confirmação verde da CI.
+- Fase 2: implementação adicionada; validação local pendente.
 - Próxima fase: 3 — Base de baixo nível e ABI.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
