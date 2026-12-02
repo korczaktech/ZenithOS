@@ -25,6 +25,8 @@ u64 page_table_frame_count = 0;
 bool ready = false;
 zenith::kernel::synchronization::Spinlock vmm_lock;
 
+bool is_page_table_frame(u64 physical_address);
+
 void* resolve(u64 physical_address) {
     if (!address_resolver || physical_address >= kBootstrapAddressLimit ||
         (physical_address & kPageMask) != 0) {
