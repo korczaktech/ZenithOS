@@ -66,7 +66,8 @@ void unpin(Handle id, Status result, u64 transferred, bool reading) {
     } else ++failed;
 }
 IoResult invoke_io(Handle id, void* buffer, u64 size, bool reading) {
-    if (size && !buffer) return {Status::InvalidArgument, 0};
+    if (size == 0) return {Status::Success, 0};
+    if (!buffer) return {Status::InvalidArgument, 0};
     Pinned p{};
     if (!pin(id, reading ? Read : Write, &p)) return {Status::PermissionDenied, 0};
     u64 transferred = 0;
