@@ -32,7 +32,7 @@ O ambiente de referência documentado é Ubuntu 24.04. As versões mínimas são
 - linker/x86_64.ld: ELF ET_EXEC higher-half, com segmentos separados por permissões.
 - boot/zbl/source/uefi_smoke.cpp: aplicação EFI de teste.
 - scripts/: diagnóstico, ESP, QEMU/OVMF, GDB e validação ELF/PE.
-- ../.github/workflows/build.yml: pipeline ativo e executado pelo GitHub Actions.
+- ../../.github/workflows/build.yml: pipeline ativo e executado pelo GitHub Actions.
 
 A aplicação EFI desta fase é somente um smoke test, não é o ZBL funcional. Confirma compilação PE32+ e execução pelo firmware OVMF. O carregador ELF, ZBP v1 e handoff pertencem às fases posteriores.
 
@@ -64,7 +64,7 @@ O teste GDB verifica conexão e símbolos; não afirma que o kernel está em exe
 
 ## Integração contínua
 
-O workflow ativo está em ../.github/workflows/build.yml, no caminho padrão reconhecido pelo GitHub Actions. Ele executa em Ubuntu 24.04, instala a toolchain, compila os artefatos, valida ELF/PE, inicia a aplicação UEFI em QEMU/OVMF e verifica a conexão GDB. O workflow é acionado em pushes para main, pull requests e manualmente. A execução deve ser conferida na aba Actions; a existência do workflow não equivale a testes aprovados.
+O workflow ativo está em ../.github/workflows/build.yml, no caminho padrão reconhecido pelo GitHub Actions. Ele executa em Ubuntu 24.04, instala a toolchain, compila os artefatos, valida ELF/PE, inicia a aplicação UEFI em QEMU/OVMF e verifica a conexão GDB. O workflow é acionado em pushes para main, pull requests e manualmente. A execução de referência foi concluída com sucesso; a aba Actions mantém o histórico das execuções.
 
 ## Critérios de aceitação
 
