@@ -8,6 +8,7 @@ zbl_handoff:
     cld
     mov r10, rdx
     mov r11, r8
+    mov r12, rcx
 
     ; The new page tables contain NX entries: enable EFER.NXE first.
     mov ecx, 0xC0000080
@@ -30,7 +31,7 @@ zbl_handoff:
     lgdt [rsp]
     add rsp, 16
 
-    mov cr3, rcx
+    mov cr3, r12
 
     push qword 0x08
     lea rax, [rel .reload_cs]
