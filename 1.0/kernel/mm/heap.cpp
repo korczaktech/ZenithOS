@@ -58,8 +58,9 @@ u64 align_up(u64 value, u64 alignment) {
     return (value + alignment - 1) & ~(alignment - 1);
 }
 
-u64 header_magic(const Block* block, u64 size) {
-    return kHeaderMagic ^ reinterpret_cast<u64>(block) ^ size;
+u64 header_magic(const Block* block) {
+    return kHeaderMagic ^ reinterpret_cast<u64>(block) ^
+        block->size_flags ^ block->previous_size ^ block->requested_size;
 }
 
 void set_header(Block* block, u64 size, u64 previous_size,
@@ -67,9 +68,9 @@ void set_header(Block* block, u64 size, u64 previous_size,
     block->size_flags = size | (allocated ? kAllocated : 0);
     block->previous_size = previous_size;
     block->requested_size = requested_size;
-    block->magic = header_magic(block, size);
     block->previous_free = nullptr;
     block->next_free = nullptr;
+    block->magic = header_magic(block);
 }
 
 bool valid_header(const Block* block) {
@@ -79,7 +80,13 @@ bool valid_header(const Block* block) {
     const u64 size = block_size(block);
     if (size < kHeaderSize + 16 || (size & 0xFULL) != 0 ||
         size > heap_end() - address) return false;
-    return block->magic == header_magic(block, size);
+    if (is_allocated(block)) {
+        if (block->requested_size == 0 ||
+            block->requested_size > size - kHeaderSize - kGuardSize) return false;
+    } else if (block->requested_size != 0) {
+        return false;
+    }
+    return block->magic == header_magic(block);
 }
 
 Block* next_block(Block* block) {
@@ -89,7 +96,10 @@ Block* next_block(Block* block) {
 
 void update_next_previous(Block* block) {
     Block* next = next_block(block);
-    if (next) next->previous_size = block_size(block);
+    if (next) {
+        next->previous_size = block_size(block);
+        next->magic = header_magic(next);
+    }
 }
 
 void insert_free(Block* block) {
@@ -340,6 +350,7 @@ void* reallocate(void* address, u64 new_size) {
     const u64 old_size = block->requested_size;
     if (new_size <= old_size) {
         block->requested_size = new_size;
+        block->magic = header_magic(block);
         used_bytes -= old_size - new_size;
         write_guard(block);
         return address;
