@@ -33,6 +33,7 @@ zenith_isr_%1:
     ISR_NOERR i
 %assign i i+1
 %endrep
+ISR_NOERR 48
 
 zenith_interrupt_common:
     cld
@@ -55,7 +56,7 @@ zenith_interrupt_common:
     mov rdi, rsp
     and rsp, -16
     call zenith_interrupt_dispatch
-    mov rsp, r12
+    mov rsp, rax
     pop r15
     pop r14
     pop r13
@@ -79,7 +80,7 @@ align 8
 GLOBAL zenith_isr_stub_table
 zenith_isr_stub_table:
 %assign i 0
-%rep 48
+%rep 49
     dq zenith_isr_%+i
 %assign i i+1
 %endrep

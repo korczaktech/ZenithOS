@@ -11,7 +11,8 @@
 - Fase 7 — Memória física: PMM buddy concluído e validado em build, CTest, QEMU/OVMF e GDB.
 - Fase 8 — Memória virtual: VMM x86_64 de quatro níveis concluído e validado em build, CTest, QEMU/OVMF e GDB.
 - Fase 9 — Memória do kernel: heap de 2 MiB integrado e validado em build, 7 testes CTest, QEMU/OVMF e GDB (run #235).
-- Próxima fase: 10 — núcleo de execução.
+- Fase 10 — Núcleo de execução: implementação integrada; validação CI/QEMU pendente.
+- Próxima fase após validação: 11 — Drivers e hardware.
 - Versão: 0.0.1.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
@@ -36,9 +37,12 @@
 | PMM buddy | Implementado e validado | include/zenith/mm/physical.hpp, kernel/mm/physical.cpp e kernel/tests/mm/physical_test.cpp |
 | VMM | Implementado e validado | include/zenith/mm/virtual.hpp, kernel/mm/virtual.cpp e kernel/tests/mm/virtual_test.cpp |
 | Heap do kernel | Implementado e validado (2 MiB, canários, realloc e coalescência) | include/zenith/mm/heap.hpp, kernel/mm/heap.cpp e kernel/tests/mm/heap_test.cpp |
-| QEMU/OVMF | Smoke test IDT, #BP, IRQ0, PMM, VMM e heap aprovado | scripts/uefi-smoke.sh |
+| Threads e scheduler | Implementados; validação CI/QEMU pendente | include/zenith/kernel/scheduler.hpp, kernel/scheduler/scheduler.cpp e kernel/tests/scheduler |
+| Troca de contexto | Integrada ao frame de IRQ0 e int 0x30; validação pendente | include/zenith/arch/x86_64/context.hpp e kernel/arch/x86_64/interrupts |
+| Spinlock | Implementado para single-core com IRQ local desabilitada | include/zenith/kernel/spinlock.hpp |
+| QEMU/OVMF | Smoke test IDT, #BP, IRQ0, PMM, VMM, heap e scheduler pendente de CI | scripts/uefi-smoke.sh |
 | GDB remoto | Smoke test de conexão e símbolos aprovado | scripts/gdb-smoke.sh |
-| Workflow de CI | Build, 7 testes CTest, boot QEMU/OVMF e GDB aprovados (run #235) | .github/workflows/build.yml |
+| Workflow de CI | Última validação da fase 9: build, 7 testes CTest, boot QEMU/OVMF e GDB (run #235); fase 10 pendente | .github/workflows/build.yml |
 | HAL / ZDF e drivers | Planejados | fases posteriores |
 | VFS / ZenithFS, ZIPC / ZSF | Planejados | fases posteriores |
 | User space / Zeus | Planejados | fases posteriores |

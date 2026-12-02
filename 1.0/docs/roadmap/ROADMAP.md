@@ -34,7 +34,8 @@ O roadmap define a sequência de construção. Uma fase só é concluída quando
 - Fase 7: PMM buddy implementado e validado.
 - Fase 8: VMM x86_64 de quatro níveis implementado e validado.
 - Fase 9: heap de kernel implementado e validado em build, CTest, QEMU/OVMF e GDB.
-- Próxima fase: 10 — Núcleo de execução.
+- Fase 10: implementação integrada; aguardando validação automatizada de build, testes e boot.
+- Próxima fase após validação: 11 — Drivers e hardware.
 
 ## Regras de avanço
 

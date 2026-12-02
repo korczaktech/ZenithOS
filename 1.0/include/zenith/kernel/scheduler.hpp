@@ -1,0 +1,20 @@
+#pragma once
+#include <zenith/arch/x86_64/context.hpp>
+#include <zenith/types.hpp>
+namespace zenith::kernel::scheduler {
+inline constexpr u64 kMaximumThreads = 16;
+inline constexpr u64 kKernelStackSize = 16 * 1024;
+enum class ThreadState : u8 { Unused, Ready, Running, Terminated };
+using ThreadEntry = void (*)(void*);
+struct ThreadInfo { u64 id; ThreadState state; u64 context_switches; bool valid; };
+bool initialize();
+u64 create_thread(ThreadEntry entry, void* argument = nullptr);
+bool start();
+void yield();
+[[noreturn]] void exit_current();
+arch::x86_64::InterruptFrame* on_interrupt(arch::x86_64::InterruptFrame* frame);
+ThreadInfo current_thread();
+u64 created_threads();
+u64 completed_threads();
+bool is_initialized();
+}

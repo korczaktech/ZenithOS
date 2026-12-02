@@ -3,6 +3,8 @@
 #include <zenith/mm/physical.hpp>
 #include <zenith/mm/virtual.hpp>
 #include <zenith/mm/heap.hpp>
+#include <zenith/kernel/scheduler.hpp>
+#include <zenith/kernel/spinlock.hpp>
 #include <zenith/abi/boot_info.hpp>
 #include <zenith/types.hpp>
 
@@ -249,6 +251,43 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     debugcon_write("ZENITH_IDT_PIC_PIT_READY\n");
     if (zenith::arch::x86_64::zenith_interrupt_self_test() != 0) panic("INTERRUPT_SELF_TEST_FAILED");
     debugcon_write("ZENITH_INTERRUPT_TEST_PASS\n");
+
+    using zenith::kernel::scheduler::create_thread;
+    using zenith::kernel::scheduler::start;
+    using zenith::kernel::scheduler::yield;
+    static volatile u64 worker_a_count = 0;
+    static volatile u64 worker_b_count = 0;
+    auto worker_a = [](void*) {
+        for (u64 i = 0; i < 128; ++i) {
+            worker_a_count = worker_a_count + 1;
+            yield();
+        }
+    };
+    auto worker_b = [](void*) {
+        for (u64 i = 0; i < 128; ++i) {
+            worker_b_count = worker_b_count + 1;
+            yield();
+        }
+    };
+    if (!zenith::kernel::scheduler::initialize()) panic("SCHEDULER_INITIALIZATION_FAILED");
+    const u64 worker_a_id = create_thread(worker_a);
+    const u64 worker_b_id = create_thread(worker_b);
+    if (!worker_a_id || !worker_b_id || worker_a_id == worker_b_id)
+        panic("SCHEDULER_THREAD_CREATION_FAILED");
+
+    zenith::kernel::synchronization::Spinlock scheduler_test_lock;
+    const u64 lock_flags = scheduler_test_lock.lock();
+    if (!scheduler_test_lock.is_locked()) panic("SPINLOCK_ACQUIRE_FAILED");
+    scheduler_test_lock.unlock(lock_flags);
+    if (scheduler_test_lock.is_locked()) panic("SPINLOCK_RELEASE_FAILED");
+
+    debugcon_write("ZENITH_SCHEDULER_READY\n");
+    if (!start()) panic("SCHEDULER_START_FAILED");
+    if (worker_a_count != 128 || worker_b_count != 128 ||
+        zenith::kernel::scheduler::completed_threads() != 2) {
+        panic("SCHEDULER_SELF_TEST_FAILED");
+    }
+    debugcon_write("ZENITH_SCHEDULER_SELF_TEST_PASS\n");
     debugcon_write("ZENITH_KERNEL_ENTRY_READY\n");
     halt();
 }

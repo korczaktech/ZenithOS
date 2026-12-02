@@ -1,6 +1,8 @@
 #include <zenith/types.hpp>
 #include <zenith/arch/x86_64/registers.hpp>
 #include <zenith/mm/virtual.hpp>
+#include <zenith/arch/x86_64/context.hpp>
+#include <zenith/kernel/scheduler.hpp>
 
 namespace {
 using zenith::u8;
@@ -25,11 +27,7 @@ struct Idtr {
 } __attribute__((packed));
 static_assert(sizeof(Idtr) == 10);
 
-struct InterruptFrame {
-    u64 r15, r14, r13, r12, r11, r10, r9, r8;
-    u64 rdi, rsi, rbp, rdx, rcx, rbx, rax;
-    u64 vector, error_code, rip, cs, rflags;
-};
+using InterruptFrame = zenith::arch::x86_64::InterruptFrame;
 
 alignas(16) IdtGate idt[256];
 volatile u64 timer_ticks = 0;
@@ -124,12 +122,12 @@ void configure_pit(u32 frequency) {
 }
 }
 
-extern "C" void zenith_interrupt_dispatch(InterruptFrame* frame) {
+extern "C" InterruptFrame* zenith_interrupt_dispatch(InterruptFrame* frame) {
     const u64 vector = frame->vector;
     if (vector < 32) {
         if (vector == 3) {
             breakpoint_count = breakpoint_count + 1;
-            return;
+            return frame;
         }
         if (vector == 14) {
             zenith::mm::virtual_memory::record_page_fault(
@@ -137,27 +135,35 @@ extern "C" void zenith_interrupt_dispatch(InterruptFrame* frame) {
         }
         interrupt_panic(vector, frame->error_code);
     }
-    if (vector >= 32 && vector <= 47) {
-        if (vector == 32) timer_ticks = timer_ticks + 1;
+    if (vector == 48) {
+        return zenith::kernel::scheduler::on_interrupt(frame);
+    }
+    if (vector == 32) {
+        timer_ticks = timer_ticks + 1;
+        out8(kPicMasterCommand, 0x20);
+        return zenith::kernel::scheduler::on_interrupt(frame);
+    }
+    if (vector >= 33 && vector <= 47) {
         if (vector == 39) {
             out8(kPicMasterCommand, 0x0B);
-            if ((in8(kPicMasterCommand) & 0x80) == 0) return;
+            if ((in8(kPicMasterCommand) & 0x80) == 0) return frame;
         }
         if (vector == 47) {
             out8(kPicSlaveCommand, 0x0B);
             if ((in8(kPicSlaveCommand) & 0x80) == 0) {
                 out8(kPicMasterCommand, 0x20);
-                return;
+                return frame;
             }
         }
         if (vector >= 40) out8(kPicSlaveCommand, 0x20);
         out8(kPicMasterCommand, 0x20);
     }
+    return frame;
 }
 
 extern "C" void zenith_interrupts_initialize() {
     zenith::arch::x86_64::disable_interrupts();
-    for (u32 vector = 0; vector < 48; ++vector) {
+    for (u32 vector = 0; vector <= 48; ++vector) {
         set_gate(static_cast<u8>(vector), zenith_isr_stub_table[vector]);
     }
     load_idt();
