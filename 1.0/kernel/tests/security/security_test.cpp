@@ -32,6 +32,8 @@ int main() {
           "kernel revokes delegated administrator identity");
     check(create_principal(kKernelPrincipal, 103, 7, PrivilegeLevel::Kernel, 0) == Status::Success,
           "kernel can create a kernel principal");
+    check(create_principal(kSystemPrincipal, 107, 7, PrivilegeLevel::Kernel, 0) == Status::PermissionDenied,
+          "system service cannot mint a kernel principal");
     check(create_principal(100, 104, 7, PrivilegeLevel::Kernel, 0) == Status::PermissionDenied,
           "user cannot create a Ring 0 principal");
     check(grant_capability(100, 101, SystemAdministration) == Status::PermissionDenied,
