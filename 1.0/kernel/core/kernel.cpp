@@ -6,6 +6,9 @@
 #include <zenith/kernel/scheduler.hpp>
 #include <zenith/kernel/spinlock.hpp>
 #include <zenith/abi/boot_info.hpp>
+#include <zenith/drivers/device.hpp>
+#include <zenith/drivers/serial.hpp>
+#include <zenith/arch/x86_64/pci.hpp>
 #include <zenith/types.hpp>
 
 using InitFunction = void (*)();
@@ -20,6 +23,7 @@ namespace {
 using zenith::u64;
 using zenith::u32;
 using zenith::u16;
+using zenith::u8;
 
 volatile u64 bss_probe;
 volatile u64 data_probe = 0x5A454E4954484441ULL;
@@ -112,6 +116,33 @@ bool validate_boot_info(const zenith::abi::BootInfo* info) {
         if ((segments[i].flags & 0x3U) == 0x3U) return false;
     }
     return true;
+}
+
+
+bool register_pci_device(void*, const zenith::arch::x86_64::pci::DeviceInfo& info) {
+    using namespace zenith::drivers;
+    Device device{};
+    device.name = "pci-device";
+    device.bus = BusType::Pci;
+    device.bus_number = info.bus;
+    device.slot = info.slot;
+    device.function = info.function;
+    device.vendor_id = info.vendor_id;
+    device.device_id = info.device_id;
+    device.class_code = info.class_code;
+    device.subclass = info.subclass;
+    device.programming_interface = info.programming_interface;
+    device.revision = info.revision;
+    for (u8 i = 0; i < info.bar_count && device.resource_count < kMaximumResources; ++i) {
+        const auto& bar = info.bars[i];
+        if (!bar.valid || !bar.base) continue;
+        auto& resource = device.resources[device.resource_count++];
+        resource.type = bar.io_space ? ResourceType::IoPort : ResourceType::Mmio;
+        resource.base = bar.base;
+        resource.length = 0;
+        resource.prefetchable = bar.prefetchable;
+    }
+    return zenith::abi::succeeded(register_device(device));
 }
 
 void run_array(InitFunction* begin, InitFunction* end) {
@@ -251,6 +282,42 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     debugcon_write("ZENITH_IDT_PIC_PIT_READY\n");
     if (zenith::arch::x86_64::zenith_interrupt_self_test() != 0) panic("INTERRUPT_SELF_TEST_FAILED");
     debugcon_write("ZENITH_INTERRUPT_TEST_PASS\n");
+
+    if (!zenith::drivers::initialize()) panic("ZDF_INITIALIZATION_FAILED");
+    if (!zenith::abi::succeeded(
+            zenith::drivers::register_driver(zenith::drivers::serial::driver()))) {
+        panic("UART_DRIVER_REGISTRATION_FAILED");
+    }
+    zenith::drivers::Device serial_device{};
+    serial_device.name = "COM1";
+    serial_device.bus = zenith::drivers::BusType::Platform;
+    serial_device.vendor_id = 0xFFFF;
+    serial_device.device_id = 0x03F8;
+    serial_device.resource_count = 1;
+    serial_device.resources[0] = {
+        zenith::drivers::ResourceType::IoPort, 0x3F8, 8, false
+    };
+    if (!zenith::abi::succeeded(zenith::drivers::register_device(serial_device)) ||
+        !zenith::drivers::serial::ready()) {
+        panic("UART_INITIALIZATION_FAILED");
+    }
+    zenith::drivers::serial::write("ZENITH_UART_16550_READY\r\n");
+    debugcon_write("ZENITH_UART_READY\n");
+    zenith::arch::x86_64::pci::ConfigAccess pci_access{
+        [](void*, u8 bus, u8 slot, u8 function, u16 offset) -> u32 {
+            return zenith::arch::x86_64::pci::read_config32(bus, slot, function, offset);
+        }, nullptr
+    };
+    const auto pci_result = zenith::arch::x86_64::pci::enumerate(
+        pci_access, register_pci_device, nullptr, zenith::drivers::kMaximumDevices);
+    if (pci_result.discovered == 0 || pci_result.delivered == 0)
+        panic("PCI_ENUMERATION_FAILED");
+    if (!zenith::drivers::validate()) panic("ZDF_INVARIANT_FAILED");
+    debugcon_write("ZENITH_ZDF_READY\n");
+    debugcon_write("ZENITH_PCI_ENUMERATION_PASS\n");
+    zenith::drivers::serial::write("ZenithOS: PCI devices discovered\r\n");
+    debugcon_write("ZENITH_DRIVER_FRAMEWORK_PASS\n");
+
 
     using zenith::kernel::scheduler::create_thread;
     using zenith::kernel::scheduler::start;
