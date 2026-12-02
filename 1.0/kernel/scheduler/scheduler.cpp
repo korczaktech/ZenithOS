@@ -18,8 +18,8 @@ u64 created_count = 0;
 u64 completed_count = 0;
 bool initialized = false;
 bool started = false;
-#if !defined(ZENITH_SCHEDULER_HOST_TEST)
 u64 trace_events = 0;
+#if !defined(ZENITH_SCHEDULER_HOST_TEST)
 void trace(char value) {
     asm volatile("outb %0,%1" :: "a"(value), "Nd"(static_cast<u16>(0xE9)));
 }
