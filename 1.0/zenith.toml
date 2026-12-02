@@ -5,13 +5,26 @@ architecture = "x86_64"
 firmware = "uefi"
 language = ["c++20", "x86_64-assembly"]
 kernel = "monolithic-modular"
-status = "phase-1"
+status = "phase-2"
 
 [boot]
 loader = "ZBL"
 loader_format = "PE32+"
 kernel_format = "ELF64"
+kernel_type = "ET_EXEC-static"
+boot_protocol = "ZBP-v1"
 firmware = "UEFI"
+
+[memory]
+paging = "x86_64-four-level"
+base_page_size = 4096
+virtual_address_bits = 48
+kernel_higher_half = true
+
+[abi]
+uefi = "Microsoft-x64"
+kernel = "System-V-AMD64"
+syscall = "SYSCALL"
 
 [development]
 compiler_family = "LLVM"
@@ -22,4 +35,5 @@ build_generator = "Ninja"
 
 [testing]
 emulator = "QEMU"
+firmware = "OVMF"
 debugger = "GDB"

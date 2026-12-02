@@ -2,63 +2,61 @@
 
 Sistema operacional independente desenvolvido pela Korczak Technologies.
 
-O ZenithOS está em fase de arquitetura e fundação. Este repositório contém a documentação de projeto e a estrutura inicial; a existência de diretórios ou especificações não significa que seus componentes estejam implementados.
+O ZenithOS está em fase de preparação do ambiente de desenvolvimento. As Fases 0 e 1 foram concluídas documentalmente: identidade, escopo, decisões técnicas e contratos arquiteturais estão registrados. Ainda não há kernel ou bootloader funcional declarado.
 
 ## Estado atual
 
-- Fase: 0 — Fundação e definição do projeto.
-- Versão do projeto: 0.0.1 (identificador inicial do repositório, não uma versão operacional).
-- Arquitetura inicial: x86_64.
-- Firmware de inicialização: UEFI.
-- Linguagens de implementação: C++20 e Assembly x86_64.
-- Formato do kernel: ELF64.
-- Modelo do kernel: monolítico modular.
-- Emulador de referência: QEMU.
+- Fases concluídas: 0 — Fundação; 1 — Arquitetura geral.
+- Próxima fase: 2 — Ambiente de desenvolvimento.
+- Versão registrada: 0.0.1 (identificador inicial do repositório, não versão operacional).
+- Arquitetura: x86_64.
+- Firmware: UEFI.
+- Linguagens: C++20 e Assembly x86_64.
+- Kernel: monolítico modular.
+- Bootloader: ZBL, UEFI PE32+.
+- Kernel: ELF64 ET_EXEC estático, higher-half.
+- Emulação e depuração: QEMU e GDB.
 
 ## Objetivo
 
-Construir um sistema operacional próprio, inicializável diretamente em hardware compatível, com kernel, gerenciamento de memória e execução, drivers, sistema de arquivos, segurança, serviços e ambiente de usuário próprios.
+Construir um sistema operacional próprio, inicializável em hardware compatível, com kernel, gerenciamento de memória e execução, drivers, sistema de arquivos, segurança, serviços e ambiente de usuário próprios.
 
-## Arquitetura principal
+## Arquitetura
 
-- **ZBL — Zenith Boot Loader:** aplicação UEFI responsável por preparar e carregar o kernel.
-- **ZK — Zenith Kernel:** núcleo monolítico modular.
-- **HAL — Hardware Abstraction Layer:** separação entre interfaces genéricas e particularidades da plataforma.
-- **ZDF — Zenith Driver Framework:** estrutura de gerenciamento de drivers.
-- **ZenithFS:** sistema de arquivos nativo.
-- **ZIPC — Zenith Interprocess Communication:** comunicação entre processos.
-- **ZSF — Zenith Security Framework:** políticas e mecanismos de segurança.
-- **Zeus:** terminal do sistema.
+- **ZBL:** carrega o kernel e transfere o controle conforme o Zenith Boot Protocol.
+- **ZK:** kernel monolítico modular.
+- **HAL:** abstração controlada dos recursos de hardware.
+- **ZDF:** framework de drivers.
+- **VFS / ZenithFS:** interface e sistema de arquivos nativo.
+- **ZIPC:** comunicação entre processos.
+- **ZSF:** segurança, permissões e capabilities.
+- **Zeus:** terminal de usuário.
 
-## Decisões técnicas iniciais
+## Documentação principal
 
-O alvo inicial é x86_64 com firmware UEFI. O ZBL será carregado pelo firmware como aplicação UEFI PE32+. O kernel será carregado como ELF64 e receberá uma estrutura de informações de inicialização definida pelo projeto.
-
-C++20 será a linguagem principal para os componentes de sistema. Assembly x86_64 será restrito às partes que exigem controle direto da CPU, como entrada inicial, interrupções, troca de contexto e operações privilegiadas. O código de baixo nível será freestanding e não dependerá de um sistema operacional hospedeiro durante a execução.
-
-A toolchain de referência será baseada em Clang/LLVM, NASM, LLD, CMake, Ninja, QEMU e GDB. As versões exatas e os comandos reproduzíveis serão fechados na Fase 2.
-
-## Estrutura
-
-Todo o conteúdo versionado do projeto fica em `1.0/`. A estrutura é organizada por subsistema: `boot/`, `kernel/`, `platforms/`, `drivers/`, `filesystem/`, `security/`, `network/`, `tests/`, `tools/` e `docs/`, entre outros.
-
-## Documentação de fundação
-
-- [Definição da Fase 0](docs/PHASE-0.md)
-- [Arquitetura geral](docs/architecture/ARCHITECTURE.md)
-- [Toolchain e ambiente](docs/development/TOOLCHAIN.md)
+- [Fase 0 — Fundação](docs/PHASE-0.md)
+- [Fase 1 — Arquitetura geral](docs/PHASE-1.md)
+- [Arquitetura](docs/architecture/ARCHITECTURE.md)
+- [Protocolo de boot](docs/architecture/BOOT-PROTOCOL.md)
+- [Arquitetura de memória](docs/architecture/MEMORY-ARCHITECTURE.md)
+- [CPU e ABI](docs/architecture/CPU-ABI.md)
+- [Interrupções](docs/architecture/INTERRUPTS.md)
+- [Contratos dos subsistemas](docs/architecture/SUBSYSTEM-CONTRACTS.md)
+- [Segurança e erros](docs/architecture/SECURITY-AND-ERRORS.md)
+- [Decisões arquiteturais](docs/architecture/DECISIONS.md)
+- [Toolchain](docs/development/TOOLCHAIN.md)
 - [Roadmap](docs/roadmap/ROADMAP.md)
-- [Estado e critérios de qualidade](docs/PROJECT-STATUS.md)
+- [Estado do projeto](docs/PROJECT-STATUS.md)
 
-## Estado de implementação
+## Regras de implementação
 
-Cada recurso deve ser classificado como **Planejado**, **Em desenvolvimento**, **Experimental** ou **Implementado**. Um recurso só poderá ser marcado como implementado quando o código estiver integrado e os testes correspondentes passarem.
+Um componente não é considerado implementado por possuir diretório ou especificação. Cada recurso deve ter código integrado, testes aprovados e limitações documentadas. Recursos opcionais de CPU/hardware devem ser detectados e não presumidos.
 
-A meta do projeto é alcançar estabilidade e não manter erros conhecidos nos cenários oficialmente suportados. Ausência absoluta de erros não pode ser garantida; por isso, testes, revisão e documentação de limitações são requisitos permanentes.
+A meta é estabilidade nos cenários oficialmente suportados, sem defeitos conhecidos bloqueadores. Ausência absoluta de erros não pode ser garantida.
 
-## Escopo fora da primeira plataforma
+## Escopo inicial
 
-A primeira versão não terá como requisito inicial suporte a BIOS legado, ARM64, execução de binários de outros sistemas operacionais ou compatibilidade universal com dispositivos. Essas possibilidades só entram no escopo após a base x86_64 estar funcional e testada.
+A primeira plataforma é PC x86_64 com UEFI. BIOS legado, ARM64, compatibilidade binária com outros sistemas e suporte universal a dispositivos não fazem parte do primeiro alvo.
 
 ---
 

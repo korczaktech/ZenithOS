@@ -1,22 +1,25 @@
 # Visão geral da arquitetura
 
+A arquitetura normativa está documentada em [ARCHITECTURE.md](ARCHITECTURE.md) e nos contratos específicos de [BOOT](BOOT-PROTOCOL.md), [memória](MEMORY-ARCHITECTURE.md), [CPU/ABI](CPU-ABI.md), [interrupções](INTERRUPTS.md), [subsistemas](SUBSYSTEM-CONTRACTS.md) e [segurança](SECURITY-AND-ERRORS.md).
+
 ## Plataforma
 
-- Arquitetura inicial: x86_64.
-- Firmware: UEFI.
-- Kernel: monolítico modular.
-- Níveis de privilégio: Ring 0 e Ring 3.
-- Imagem de disco de desenvolvimento: RAW.
-- Ambiente inicial de validação: QEMU.
+- x86_64, firmware UEFI.
+- ZBL como aplicação UEFI PE32+.
+- Kernel ELF64 ET_EXEC estático, higher-half.
+- C++20 e Assembly x86_64.
+- Kernel monolítico modular.
+- Ring 0 para kernel e drivers iniciais; Ring 3 para processos de usuário.
+- QEMU como ambiente inicial de validação.
 
-## Componentes principais
+## Componentes
 
-ZBL, Zenith Kernel, ZMM, ZScheduler, ZPM, ZIM, ZTS, ZIPC, ZenithFS, ZDF, ZSF, Zenith Network Stack, Zenith Desktop e Zenith System API.
+ZBL, Zenith Kernel, HAL, ZDF, VFS, ZenithFS, ZIPC, ZSF, serviços e ambiente de usuário.
 
 ## Princípios
 
-Implementar componentes próprios quando houver viabilidade técnica e benefício justificável. Interfaces de hardware e protocolos deverão seguir suas especificações oficiais. Desempenho e segurança serão demonstrados por testes, não presumidos.
+Implementar componentes próprios quando houver benefício técnico. Interfaces de hardware e protocolos devem respeitar suas especificações. Desempenho e segurança são demonstrados por testes, não presumidos.
 
-## Dependência da linguagem
+## Linguagens
 
-O compilador Nebula precisa suportar compilação freestanding para x86_64, geração de executáveis UEFI PE32+ e kernel ELF64, ABI, intrínsecas, atomics e operações privilegiadas.
+A linguagem de implementação atual é C++20, com Assembly x86_64 para operações específicas de CPU. Documentos antigos que mencionem Nebula são históricos e não definem a arquitetura atual.

@@ -1,4 +1,4 @@
-# Registro das decisões de build da Fase 0.
+# Registro arquitetural para orientar a Fase 2.
 # Este arquivo ainda não é consumido por um sistema de build funcional.
 
 [build]
@@ -15,11 +15,28 @@ output = "build"
 bootloader = "BOOTX64.EFI"
 kernel = "zenith.elf"
 
+[boot]
+firmware = "UEFI"
+protocol = "ZBP-v1"
+kernel_format = "ELF64"
+kernel_type = "ET_EXEC"
+kernel_link_address = "0xFFFFFFFF80000000"
+
 [link]
 kernel_format = "ELF64"
 bootloader_format = "PE32+"
 linker = "LLD"
+kernel_static = true
+kernel_dynamic_linking = false
+
+[architecture]
+paging_levels = 4
+base_page_size = 4096
+virtual_address_bits = 48
+kernel_abi = "System-V-AMD64"
+uefi_abi = "Microsoft-x64"
 
 [validation]
 emulator = "QEMU"
+firmware = "OVMF"
 debugger = "GDB"

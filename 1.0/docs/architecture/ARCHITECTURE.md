@@ -1,152 +1,102 @@
 # Arquitetura geral do ZenithOS
 
-**Estado:** arquitetura de alto nível aprovada para orientar a Fase 1.  
-**Plataforma inicial:** x86_64 + UEFI.  
+**Estado:** arquitetura geral e contratos críticos definidos na Fase 1.  
+**Plataforma:** x86_64 + UEFI.  
 **Kernel:** monolítico modular.  
 **Implementação:** C++20 e Assembly x86_64.
 
 ## 1. Visão em camadas
 
 ```text
-                 Aplicações de usuário
-                          |
-                 Bibliotecas de usuário
-                          |
-                  ABI de sistema / Syscalls
-                          |
-+---------------------------------------------------+
-|                  ZENITH KERNEL                    |
-|                                                   |
-|  Processos e threads       Escalonador            |
-|  Memória física/virtual    Interrupções/exceções  |
-|  VFS / ZenithFS            ZIPC                   |
-|  Segurança (ZSF)           Gerência de recursos   |
-|  Subsistemas de dispositivos e drivers (ZDF)      |
-|                                                   |
-+--------------------------+------------------------+
-                           |
-                 HAL / código de arquitetura
-                           |
-                 Hardware x86_64
+                  Aplicações Ring 3
+                         |
+              Bibliotecas de user space
+                         |
+                Syscall ABI / SYSCALL
+                         |
++------------------------------------------------------+
+|                    ZENITH KERNEL                     |
+|                                                      |
+| Processos / Threads / Scheduler / Sincronização      |
+| Memória física / virtual / proteção                  |
+| Exceções / interrupções / timers                     |
+| VFS / ZenithFS / I/O / ZIPC / ZSF                    |
+| ZDF / drivers / gerenciamento de dispositivos        |
++---------------------------+--------------------------+
+                            |
+                   HAL / x86_64 arch
+                            |
+                      Hardware PC
 ```
 
-O ZBL executa antes do kernel. Ele prepara o ambiente de boot e entrega o controle ao ponto de entrada do kernel. Não é uma camada de serviços em execução contínua.
+O ZBL executa antes do kernel e encerra sua participação após o handoff. Ele não é um serviço residente.
 
-## 2. Componentes
+## 2. Componentes e fronteiras
 
-### ZBL — Zenith Boot Loader
+- **ZBL — Zenith Boot Loader:** aplicação UEFI PE32+; valida e carrega o ELF64, prepara memória e CPU e transfere controle pelo ZBP.
+- **ZK — Zenith Kernel:** núcleo monolítico modular em Ring 0.
+- **HAL:** interfaces para CPU, controladores, timers, barramentos, MMIO e DMA.
+- **ZDF:** descoberta, ciclo de vida, recursos e integração dos drivers.
+- **VFS:** interface genérica de arquivos, mounts e descritores.
+- **ZenithFS:** implementação de filesystem nativo sobre VFS e dispositivos de bloco.
+- **ZIPC:** mensagens, eventos e memória compartilhada explícita entre processos.
+- **ZSF:** identidade, capabilities, permissões e auditoria.
+- **Zeus:** terminal de usuário, não parte do kernel.
 
-Aplicação UEFI no formato PE32+. Responsabilidades previstas:
+## 3. Documentos normativos
 
-- Ser carregado pelo firmware UEFI.
-- Validar os artefatos de boot.
-- Obter mapa de memória e informações de plataforma.
-- Carregar o kernel ELF64 e seus segmentos.
-- Preparar a estrutura de informações de boot.
-- Definir os requisitos de estado da CPU para a transferência.
-- Encerrar serviços de boot UEFI no momento correto.
-- Transferir o controle ao entry point do kernel.
+| Documento | Define |
+|---|---|
+| [BOOT-PROTOCOL.md](BOOT-PROTOCOL.md) | ELF, ZenithBootInfo, estado da CPU e handoff |
+| [MEMORY-ARCHITECTURE.md](MEMORY-ARCHITECTURE.md) | mapa virtual/físico, PMM, VMM e permissões |
+| [CPU-ABI.md](CPU-ABI.md) | ABI UEFI, ABI kernel, syscalls e context switch |
+| [INTERRUPTS.md](INTERRUPTS.md) | IDT, exceções, APIC, vetores e IPI |
+| [SUBSYSTEM-CONTRACTS.md](SUBSYSTEM-CONTRACTS.md) | HAL, ZDF, VFS, ZenithFS, ZIPC e scheduler |
+| [SECURITY-AND-ERRORS.md](SECURITY-AND-ERRORS.md) | Ring 0/3, proteção, erros, panic e logging |
+| [DECISIONS.md](DECISIONS.md) | registro de decisões arquiteturais |
+| [../PHASE-1.md](../PHASE-1.md) | escopo e critérios de conclusão da Fase 1 |
 
-O protocolo de handoff será especificado na Fase 1 antes de qualquer implementação.
+## 4. Fluxo de inicialização
 
-### ZK — Zenith Kernel
+1. Firmware UEFI inicia o ZBL.
+2. ZBL valida plataforma e kernel ELF64 ET_EXEC estático.
+3. ZBL aloca backing pages e mapeia segmentos em seus endereços virtuais higher-half.
+4. ZBL coleta mapa de memória e informações de plataforma.
+5. ZBL prepara stack, BootInfo e page tables de quatro níveis.
+6. ZBL chama ExitBootServices com o mapa final.
+7. ZBL ativa as page tables e salta para `_start`.
+8. Kernel valida e copia BootInfo, inicializa seu ambiente e remove o identity map temporário.
 
-Kernel monolítico modular. Os subsistemas essenciais compartilham o espaço privilegiado do kernel, mas mantêm limites de responsabilidade e interfaces internas explícitas.
+O contrato completo está em [BOOT-PROTOCOL.md](BOOT-PROTOCOL.md).
 
-Responsabilidades previstas:
+## 5. Memória e CPU
 
-- Inicialização da CPU e do ambiente de execução.
-- Tratamento de exceções e interrupções.
-- Gerenciamento de memória física e virtual.
-- Alocação de memória do kernel.
-- Threads, processos e escalonamento.
-- Syscalls e transição entre níveis de privilégio.
-- Sincronização e IPC.
-- Gerenciamento de dispositivos.
-- VFS e armazenamento.
-- Segurança e auditoria.
+A primeira plataforma usa 48-bit canonical addressing, paginação de quatro níveis e páginas base de 4 KiB. O kernel é ligado na região higher-half; o ZBL escolhe backing pages físicos livres. NX, W^X e CR0.WP fazem parte do contrato. Páginas grandes e recursos adicionais de CPU são opcionais.
 
-### HAL — Hardware Abstraction Layer
+O kernel usa ABI System V AMD64. O ZBL respeita ABI Microsoft x64 ao chamar serviços UEFI. A syscall ABI usa SYSCALL com validação completa dos argumentos user.
 
-Conjunto de interfaces que separa subsistemas genéricos de mecanismos específicos de x86_64. A HAL não deve esconder diferenças que afetem correção ou segurança.
+## 6. Execução e drivers
 
-### ZDF — Zenith Driver Framework
+O kernel executa em Ring 0. Processos futuros executam em Ring 3, cada um com espaço de endereço próprio. O scheduler será preemptivo, organizado por prioridade e round-robin dentro de cada fila. Drivers iniciais são kernel-space e integrados pelo ZDF. IPC por mensagens é o padrão; shared memory requer autorização explícita.
 
-Define descoberta, registro, inicialização, interrupções, ciclo de vida, recursos e comunicação dos drivers com o kernel.
-
-### ZenithFS e VFS
-
-O VFS define a interface comum de arquivos. ZenithFS implementa o formato nativo. O formato em disco e as regras de recuperação serão especificados antes da implementação.
-
-### ZIPC
-
-Define mecanismos de comunicação e sincronização entre processos. O desenho deverá diferenciar mensagens, eventos e memória compartilhada.
-
-### ZSF
-
-Define identidade, permissões, isolamento, controle de acesso e auditoria.
-
-## 3. Fronteiras de privilégio
-
-O kernel executa em Ring 0. Aplicações e serviços isoláveis deverão executar em Ring 3 quando o subsistema de processos estiver disponível.
-
-Acesso a hardware, memória de kernel e operações privilegiadas deve ocorrer por interfaces controladas. Aplicações não recebem acesso irrestrito a portas de I/O, registradores de controle ou memória física.
-
-## 4. Fluxo de inicialização previsto
-
-1. Firmware UEFI seleciona e inicia o ZBL.
-2. ZBL valida e carrega o kernel ELF64.
-3. ZBL constrói as informações de boot definidas pelo projeto.
-4. ZBL prepara o estado de CPU exigido pelo contrato de entrada.
-5. ZBL encerra serviços UEFI quando necessário.
-6. ZBL transfere controle ao entry point do ZK.
-7. ZK inicializa estruturas mínimas, memória, exceções e subsistemas em ordem controlada.
-8. O kernel inicia os primeiros serviços e, em fases posteriores, o ambiente de usuário.
-
-O fluxo é uma sequência arquitetural planejada, não uma funcionalidade existente.
-
-## 5. Contratos que a Fase 1 deve especificar
-
-- ABI de entrada do kernel e estrutura de boot.
-- Layout de memória física e virtual.
-- Convenções de chamada entre Assembly e C++.
-- Tratamento de exceções e interrupções.
-- Interface da HAL.
-- Ownership e ciclo de vida de recursos.
-- Contratos de alocação e liberação.
-- Modelo de threads e sincronização.
-- ABI de syscalls.
-- Interfaces do VFS, ZDF, ZIPC e ZSF.
-- Política de erros e logging.
-
-## 6. Organização dos diretórios
+## 7. Organização do repositório
 
 | Diretório | Responsabilidade |
 |---|---|
-| `boot/` | ZBL e artefatos de inicialização |
-| `kernel/` | núcleo e subsistemas do ZK |
-| `platforms/x86_64/` | código específico da plataforma inicial |
-| `drivers/` | framework e drivers |
-| `filesystem/` | VFS, ZenithFS e formatos adicionais |
+| `boot/zbl/` | implementação e testes do ZBL |
+| `kernel/` | núcleo e subsistemas genéricos |
+| `kernel/arch/x86_64/` | ABI, CPU, boot, contexto e interrupções específicas |
+| `platforms/x86_64/` | suporte e configuração da plataforma |
+| `drivers/` | ZDF e drivers |
+| `filesystem/` | VFS e filesystems |
 | `ipc/` | ZIPC |
 | `security/` | ZSF |
-| `network/` | interfaces e protocolos de rede |
-| `power/` | energia e estados de plataforma |
-| `graphics/` | renderização e compositor |
-| `desktop/` | ambiente de usuário gráfico |
-| `ui/` | componentes de interface |
-| `services/` | serviços de sistema |
-| `applications/` | aplicativos nativos |
-| `app_manager/` | instalação e ciclo de vida de aplicativos |
-| `runtime/` | suporte de execução em espaço de usuário |
-| `libraries/` | bibliotecas compartilhadas |
-| `sdk/` | APIs e ferramentas para desenvolvimento |
-| `tools/` | ferramentas auxiliares do projeto |
-| `tests/` | testes automatizados |
-| `benchmarks/` | medições reproduzíveis |
-| `configuration/` | configurações de build e execução |
-| `docs/` | documentação técnica |
-| `packaging/` | imagens, pacotes e instalação |
-| `assets/` | recursos visuais e fontes |
+| `network/`, `power/` | rede e energia |
+| `services/` | serviços de sistema em user space quando possível |
+| `runtime/`, `libraries/`, `sdk/` | runtime e APIs para programas |
+| `applications/`, `desktop/`, `graphics/`, `ui/` | ambiente de usuário |
+| `tests/`, `benchmarks/` | validação e medições |
+| `tools/`, `configuration/`, `packaging/` | ferramentas, configuração e imagens |
+| `docs/` | especificações e documentação |
 
-A organização poderá ser refinada na Fase 1, mas alterações devem manter uma única responsabilidade clara por diretório.
+A árvore representa organização planejada. Pastas e documentos não comprovam implementação.
