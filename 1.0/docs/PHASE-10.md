@@ -1,6 +1,6 @@
 # Fase 10 — Núcleo de execução
 
-**Estado:** implementação integrada; validação automatizada pendente até a CI executar build, testes e boot QEMU/OVMF.
+**Estado:** concluída e validada pela CI no workflow #255 (build, 8 testes CTest, QEMU/OVMF e GDB).
 **Plataforma:** x86_64, kernel higher-half, C++20 freestanding.
 **Dependências:** fases 6 (IRQ0/IDT), 7 (PMM), 8 (VMM) e 9 (heap).
 
@@ -72,4 +72,12 @@ Autoteste QEMU/OVMF:
 - [x] Spinlock IRQ-safe e LockGuard.
 - [x] Teste host-side do scheduler e sincronização.
 - [x] Autoteste de duas threads no boot QEMU/OVMF.
-- [ ] Build, CTest, boot QEMU/OVMF e GDB aprovados na CI.
+- [x] Build, 8 testes CTest, boot QEMU/OVMF e GDB aprovados na CI (workflow #255).
+
+## Resultado da validação
+
+- Workflow: [ZenithOS Build #255](https://github.com/korczaktech/ZenithOS/actions/runs/46968209710).
+- Build freestanding e validação dos formatos ELF/PE aprovados.
+- CTest: 8/8 testes aprovados, incluindo scheduler e spinlock.
+- QEMU/OVMF: ZBL, handoff, inicialização do kernel, duas threads, yields, encerramento e retorno à thread de boot aprovados pelo smoke test.
+- GDB remoto: conexão e resolução dos símbolos do kernel aprovadas.

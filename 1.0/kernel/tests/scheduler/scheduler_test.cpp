@@ -22,6 +22,8 @@ int main() {
     InterruptFrame boot_frame{};
     auto* first_frame = on_interrupt(&boot_frame);
     ok &= expect(first_frame && first_frame != &boot_frame, "boot context switches to first ready thread");
+    ok &= expect(first_frame && (first_frame->rsp & 0xFULL) == 8, "initial thread stack follows SysV alignment");
+    ok &= expect(first_frame && first_frame->ss != 0, "initial thread preserves SS selector");
     auto first = current_thread();
     ok &= expect(first.id == first_id && first.state == ThreadState::Running, "first thread becomes running");
     auto* second_frame = on_interrupt(first_frame);
