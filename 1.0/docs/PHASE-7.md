@@ -1,6 +1,6 @@
 # Fase 7 — Gerenciamento de memória física (PMM)
 
-**Estado:** implementação integrada; validação automatizada e boot QEMU/OVMF pendentes.
+**Estado:** concluída e validada na CI (build, 6 testes CTest, QEMU/OVMF e GDB; workflow run #196).
 **Plataforma:** x86_64, UEFI, kernel higher-half.
 **Linguagens:** C++20.
 **Dependências:** ZBP v1, ZenithBootInfo v1 e mapa de memória final obtido antes de ExitBootServices.
@@ -75,5 +75,5 @@ Cobertura:
 - [x] Estatísticas de frames gerenciáveis, livres e alocados.
 - [x] Testes host-side integrados ao CTest.
 - [x] Autoteste de alocação/liberação executado durante a inicialização do kernel.
-- [ ] Build e CTest aprovados na CI.
-- [ ] Boot QEMU/OVMF aprovado com marcadores do PMM.
+- [x] Build e CTest aprovados na CI.
+- [x] Boot QEMU/OVMF aprovado com marcadores do PMM.
