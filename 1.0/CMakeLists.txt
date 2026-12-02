@@ -25,7 +25,13 @@ add_custom_command(OUTPUT "${KERNEL_CPP}"
 add_custom_command(OUTPUT "${KERNEL_RUNTIME}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/runtime/memory.cpp" -o "${KERNEL_RUNTIME}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/runtime/memory.cpp" VERBATIM)
-add_custom_command(OUTPUT "${KERNEL_INTERRUPTS}"\n COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.cpp" -o "${KERNEL_INTERRUPTS}"\n DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.cpp" VERBATIM)\nadd_custom_command(OUTPUT "${KERNEL_INTERRUPTS_ASM}"\n COMMAND "${NASM}" -f elf64 "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.asm" -o "${KERNEL_INTERRUPTS_ASM}"\n DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.asm" VERBATIM)\nadd_custom_command(OUTPUT "${KERNEL_ASM}"
+add_custom_command(OUTPUT "${KERNEL_INTERRUPTS}"
+ COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.cpp" -o "${KERNEL_INTERRUPTS}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.cpp" VERBATIM)
+add_custom_command(OUTPUT "${KERNEL_INTERRUPTS_ASM}"
+ COMMAND "${NASM}" -f elf64 "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.asm" -o "${KERNEL_INTERRUPTS_ASM}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.asm" VERBATIM)
+add_custom_command(OUTPUT "${KERNEL_ASM}"
  COMMAND "${NASM}" -f elf64 "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/boot/entry.asm" -o "${KERNEL_ASM}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/boot/entry.asm" VERBATIM)
 add_custom_command(OUTPUT "${ABI_ASM}"
