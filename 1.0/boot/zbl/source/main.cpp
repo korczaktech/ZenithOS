@@ -3,6 +3,7 @@
 #include "../include/uefi.hpp"
 #include "../include/elf_loader.hpp"
 #include <zenith/abi/boot_info.hpp>
+extern "C" void* memset(void* destination,int value,size_t count){volatile uint8_t* p=static_cast<volatile uint8_t*>(destination);while(count--)*p++=static_cast<uint8_t>(value);return destination;}
 namespace {
 constexpr EFI_GUID fs_guid{0x964e5b22,0x6459,0x11d2,{0x8e,0x39,0,0xa0,0xc9,0x69,0x72,0x3b}};
 constexpr EFI_GUID info_guid{0x09576e92,0x6d3f,0x11d2,{0x8e,0x39,0,0xa0,0xc9,0x69,0x72,0x3b}};
