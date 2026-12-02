@@ -66,7 +66,7 @@ Regras:
 
 ## 6. Gerenciador físico (PMM)
 
-A unidade de alocação é um frame de 4 KiB. O desenho final usa buddy allocator por ordens para alocar blocos contíguos com custo previsível; metadados do alocador são reservados antes de liberar as páginas utilizáveis. Um bitmap simples pode ser usado somente como mecanismo temporário de bootstrap se a implementação demonstrar necessidade.
+A unidade de alocação é um frame de 4 KiB. A implementação inicial usa buddy allocator por ordens, com mapas de blocos livres e metadados estáticos reservados na imagem do kernel. O limite físico inicial é 64 GiB e poderá ser ampliado quando o formato dos metadados e a largura física da CPU forem tratados de forma dinâmica.
 
 Contrato conceitual:
 - allocate(order, constraints) retorna endereço físico alinhado ou erro.
