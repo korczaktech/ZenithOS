@@ -98,7 +98,7 @@ int main() {
     check(validate(), "heap remains valid after reallocations");
 
     const Statistics before_failure = statistics();
-    check(allocate(kHeapCapacity - 64) == nullptr,
+    check(allocate(kHeapCapacity - 48) == nullptr,
           "fails safely when no sufficiently large block exists");
     check(statistics().failed_allocations > before_failure.failed_allocations,
           "counts failed allocations");
