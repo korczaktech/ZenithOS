@@ -42,7 +42,7 @@ A rotina `_start` não é uma função C++ comum. Ela estabelece o ambiente e en
 
 ## 4. Estado inicial de FPU/SIMD
 
-O kernel não presume estado de FPU/SIMD inicializado pelo firmware. A inicialização de CPU prepara x87/SSE e, quando suportado e habilitado, XSAVE. Código executado antes dessa inicialização deve ser compilado sem depender de instruções SIMD/FPU. O estado por thread será salvo/restaurado conforme os recursos efetivamente habilitados.
+O kernel não presume estado de FPU/SIMD inicializado pelo firmware. No bootstrap inicial, CR0.EM e CR0.TS são limpos, CR0.MP e CR0.NE são definidos, CR4.OSFXSR e CR4.OSXMMEXCPT são habilitados, FNINIT prepara x87 e MXCSR recebe 0x1F80. CR4.OSXSAVE permanece desligado. Código do bootstrap é compilado sem geração automática de MMX/SSE/SSE2; o estado por thread e XSAVE serão definidos nas fases de CPU/scheduler.
 
 SSE2 é requisito da plataforma inicial. AVX, AVX2 e extensões posteriores são opcionais e só podem ser usadas após verificar CPUID e habilitar o estado correspondente em XCR0.
 
@@ -88,7 +88,7 @@ Operações concorrentes usam atomics C++ com ordenação explícita. `volatile`
 
 Os contratos básicos estão implementados em include/zenith/abi/ e include/zenith/arch/x86_64/. Tipos compartilhados têm largura fixa e as estruturas ZBP v1 possuem static_assert de tamanho e offsets. A rotina zenith_abi_self_test em NASM chama uma função C++ externa, valida argumentos/retorno e verifica preservação de RBX, RBP e R12–R15. O teste nativo é executado pelo CTest e a mesma rotina é incluída no kernel.
 
-O entry point _start limpa DF, mantém IF desabilitado e alinha RSP a 16 bytes antes de chamar C++. Isso valida a fronteira de chamada, mas não substitui o ZBL nem prova um boot real do kernel.
+O entry point _start preserva o BootInfo, limpa BSS, prepara CR0/CR4 e x87/SSE, mantém IF=0 e DF=0 e alinha RSP a 16 bytes antes de chamar C++. O kernel executa .preinit_array e .init_array; as primitivas freestanding de memória estão em kernel/runtime/memory.cpp. O fluxo completo é validado por QEMU/OVMF.
 
 ## 9. Compilação
 
