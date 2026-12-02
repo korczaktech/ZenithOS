@@ -16,9 +16,10 @@ As Fases 0 e 1 definiram a fundação e os contratos arquiteturais. A Fase 2 est
 - Fase 8: VMM x86_64 implementado e validado com 6 testes CTest, QEMU/OVMF e GDB.
 - Fase 9: heap de 2 MiB implementado e validado com 7 testes CTest, QEMU/OVMF e GDB.
 - Fase 10: concluída e validada em CI (8 testes CTest, QEMU/OVMF e GDB).
-- Fase 11: ZDF, PCI e UART 16550 implementados; validação CI/QEMU pendente.
-- Evidência: [workflow de validação #257](https://github.com/korczaktech/ZenithOS/actions/runs/46968802841).
-- Próxima fase: 11 — drivers e hardware.
+- Fase 11: concluída e validada em CI (10 testes CTest, QEMU/OVMF e GDB).
+- Evidência da Fase 10: [workflow #257](https://github.com/korczaktech/ZenithOS/actions/runs/46968802841).
+- Evidência da Fase 11: [workflow #276](https://github.com/korczaktech/ZenithOS/actions/runs/46976653329).
+- Próxima fase: 12 — sistema de arquivos.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
 - Kernel: ELF64 ET_EXEC estático, higher-half.
@@ -63,10 +64,13 @@ Consulte docs/PHASE-2.md, docs/PHASE-3.md, docs/PHASE-4.md, docs/PHASE-5.md e do
 - [Fase 8 — Gerenciamento de memória virtual](docs/PHASE-8.md)
 - [Fase 9 — Memória do kernel](docs/PHASE-9.md)
 - [Fase 10 — Núcleo de execução](docs/PHASE-10.md)
+- [Fase 11 — Drivers e hardware](docs/PHASE-11.md)
 - [Arquitetura](docs/architecture/ARCHITECTURE.md)
 - [Protocolo de boot](docs/architecture/BOOT-PROTOCOL.md)
 - [Memória](docs/architecture/MEMORY-ARCHITECTURE.md)
 - [CPU e ABI](docs/architecture/CPU-ABI.md)
+- [ZDF — Framework de drivers](docs/architecture/DRIVER-FRAMEWORK.md)
+- [Barramento PCI](docs/architecture/PCI.md)
 - [Toolchain](docs/development/TOOLCHAIN.md)
 - [Roadmap](docs/roadmap/ROADMAP.md)
 - [Estado do projeto](docs/PROJECT-STATUS.md)
