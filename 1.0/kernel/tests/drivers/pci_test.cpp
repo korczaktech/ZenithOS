@@ -1,6 +1,6 @@
 #include <zenith/arch/x86_64/pci.hpp>
 #include <cstdio>
-using namespace zenith::arch::x86_64::pci;static u32 cfg[256][32][8][64];static bool bar_seen=false;
+using namespace zenith::arch::x86_64::pci;using zenith::u8;using zenith::u16;using zenith::u32;static u32 cfg[256][32][8][64];static bool bar_seen=false;
 static u32 rd(void*,u8 b,u8 s,u8 f,u16 o){return cfg[b][s][f][o>>2];}
 static void set(u8 b,u8 s,u8 f,u16 v,u16 d,u8 c,u8 sub,u8 pi,u8 h){cfg[b][s][f][0]=(static_cast<u32>(d)<<16)|v;cfg[b][s][f][2]=(static_cast<u32>(c)<<24)|(static_cast<u32>(sub)<<16)|(static_cast<u32>(pi)<<8);cfg[b][s][f][3]=static_cast<u32>(h)<<16;}
 static bool collect(void*x,const DeviceInfo&d){++*static_cast<u32*>(x);if(d.bus==0&&d.slot==1&&d.function==0)bar_seen=d.bars[0].valid&&d.bars[0].io_space&&d.bars[0].base==0xC000;return d.vendor_id!=0xFFFF;}
