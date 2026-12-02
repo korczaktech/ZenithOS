@@ -166,6 +166,9 @@ int main() {
           "enforces W^X");
     check(!virtual_memory::map_page(first, 0x1000, frame, rw_user_nx),
           "does not replace the low identity map");
+    check(!virtual_memory::map_page(first, 0xFFFFFFFF80000000ULL, frame,
+                                    PagePermissions{false, false, false}),
+          "does not modify the shared higher-half kernel mapping");
 
     check(virtual_memory::protect_page(first, user_va,
                                        PagePermissions{false, true, false}),
