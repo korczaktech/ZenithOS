@@ -116,13 +116,13 @@ extern "C" void zenith_interrupt_dispatch(InterruptFrame* frame) {
     const u64 vector = frame->vector;
     if (vector < 32) {
         if (vector == 3) {
-            ++breakpoint_count;
+            breakpoint_count = breakpoint_count + 1;
             return;
         }
         interrupt_panic(vector, frame->error_code);
     }
     if (vector >= 32 && vector <= 47) {
-        if (vector == 32) ++timer_ticks;
+        if (vector == 32) timer_ticks = timer_ticks + 1;
         if (vector == 39) {
             out8(kPicMasterCommand, 0x0B);
             if ((in8(kPicMasterCommand) & 0x80) == 0) return;
