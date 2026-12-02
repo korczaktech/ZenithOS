@@ -1,0 +1,172 @@
+#include <zenith/types.hpp>
+#include <zenith/arch/x86_64/registers.hpp>
+
+namespace {
+using zenith::u8;
+using zenith::u16;
+using zenith::u32;
+using zenith::u64;
+
+struct IdtGate {
+    u16 offset_low;
+    u16 selector;
+    u8 ist;
+    u8 attributes;
+    u16 offset_middle;
+    u32 offset_high;
+    u32 reserved;
+};
+static_assert(sizeof(IdtGate) == 16);
+
+struct Idtr {
+    u16 limit;
+    u64 base;
+} __attribute__((packed));
+static_assert(sizeof(Idtr) == 10);
+
+struct InterruptFrame {
+    u64 r15, r14, r13, r12, r11, r10, r9, r8;
+    u64 rdi, rsi, rbp, rdx, rcx, rbx, rax;
+    u64 vector, error_code, rip, cs, rflags;
+};
+
+alignas(16) IdtGate idt[256];
+volatile u64 timer_ticks = 0;
+volatile u64 breakpoint_count = 0;
+constexpr u16 kPicMasterCommand = 0x20;
+constexpr u16 kPicMasterData = 0x21;
+constexpr u16 kPicSlaveCommand = 0xA0;
+constexpr u16 kPicSlaveData = 0xA1;
+constexpr u16 kPitCommand = 0x43;
+constexpr u16 kPitChannel0 = 0x40;
+
+extern "C" void* zenith_isr_stub_table[];
+
+inline void out8(u16 port, u8 value) {
+    asm volatile("outb %0,%1" :: "a"(value), "Nd"(port));
+}
+inline u8 in8(u16 port) {
+    u8 value;
+    asm volatile("inb %1,%0" : "=a"(value) : "Nd"(port));
+    return value;
+}
+void debug_write(const char* value) {
+    while (*value) {
+        const char c = *value++;
+        asm volatile("outb %0,%1" :: "a"(c), "Nd"(static_cast<u16>(0xE9)));
+    }
+}
+[[noreturn]] void interrupt_panic(u64 vector, u64 error) {
+    debug_write("ZENITH_EXCEPTION vector=");
+    const char digits[] = "0123456789ABCDEF";
+    for (int shift = 60; shift >= 0; shift -= 4) {
+        const char c = digits[(vector >> shift) & 0xF];
+        asm volatile("outb %0,%1" :: "a"(c), "Nd"(static_cast<u16>(0xE9)));
+    }
+    debug_write(" error=");
+    for (int shift = 60; shift >= 0; shift -= 4) {
+        const char c = digits[(error >> shift) & 0xF];
+        asm volatile("outb %0,%1" :: "a"(c), "Nd"(static_cast<u16>(0xE9)));
+    }
+    debug_write("\n");
+    zenith::arch::x86_64::halt_forever();
+}
+void set_gate(u8 vector, void* handler, u8 attributes = 0x8E) {
+    const u64 address = reinterpret_cast<u64>(handler);
+    idt[vector] = {
+        static_cast<u16>(address & 0xFFFF),
+        0x08,
+        0,
+        attributes,
+        static_cast<u16>((address >> 16) & 0xFFFF),
+        static_cast<u32>(address >> 32),
+        0
+    };
+}
+void load_idt() {
+    const Idtr descriptor{static_cast<u16>(sizeof(idt) - 1), reinterpret_cast<u64>(&idt[0])};
+    asm volatile("lidt %0" :: "m"(descriptor) : "memory");
+}
+void remap_pic() {
+    const u8 master_mask = in8(kPicMasterData);
+    const u8 slave_mask = in8(kPicSlaveData);
+    out8(kPicMasterCommand, 0x11);
+    out8(kPicSlaveCommand, 0x11);
+    out8(kPicMasterData, 0x20);
+    out8(kPicSlaveData, 0x28);
+    out8(kPicMasterData, 0x04);
+    out8(kPicSlaveData, 0x02);
+    out8(kPicMasterData, 0x01);
+    out8(kPicSlaveData, 0x01);
+    out8(kPicMasterData, master_mask);
+    out8(kPicSlaveData, slave_mask);
+}
+void configure_pit(u32 frequency) {
+    constexpr u32 input_hz = 1193182;
+    u32 divisor = input_hz / frequency;
+    if (divisor < 1) divisor = 1;
+    if (divisor > 65535) divisor = 65535;
+    out8(kPitCommand, 0x36);
+    out8(kPitChannel0, static_cast<u8>(divisor & 0xFF));
+    out8(kPitChannel0, static_cast<u8>((divisor >> 8) & 0xFF));
+}
+}
+
+extern "C" void zenith_interrupt_dispatch(InterruptFrame* frame) {
+    const u64 vector = frame->vector;
+    if (vector < 32) {
+        if (vector == 3) {
+            ++breakpoint_count;
+            return;
+        }
+        interrupt_panic(vector, frame->error_code);
+    }
+    if (vector >= 32 && vector <= 47) {
+        if (vector == 32) ++timer_ticks;
+        if (vector == 39) {
+            out8(kPicMasterCommand, 0x0B);
+            if ((in8(kPicMasterCommand) & 0x80) == 0) return;
+        }
+        if (vector == 47) {
+            out8(kPicSlaveCommand, 0x0B);
+            if ((in8(kPicSlaveCommand) & 0x80) == 0) {
+                out8(kPicMasterCommand, 0x20);
+                return;
+            }
+        }
+        if (vector >= 40) out8(kPicSlaveCommand, 0x20);
+        out8(kPicMasterCommand, 0x20);
+    }
+}
+
+extern "C" void zenith_interrupts_initialize() {
+    zenith::arch::x86_64::disable_interrupts();
+    for (u32 vector = 0; vector < 48; ++vector) {
+        set_gate(static_cast<u8>(vector), zenith_isr_stub_table[vector]);
+    }
+    load_idt();
+    remap_pic();
+    // Only the PIT IRQ0 is unmasked. Other hardware IRQs remain disabled
+    // until their device drivers register handlers in a later phase.
+    out8(kPicMasterData, 0xFE);
+    out8(kPicSlaveData, 0xFF);
+    configure_pit(100);
+}
+
+extern "C" u64 zenith_interrupt_timer_ticks() { return timer_ticks; }
+
+extern "C" int zenith_interrupt_self_test() {
+    const u64 before_breakpoint = breakpoint_count;
+    asm volatile("int3");
+    if (breakpoint_count != before_breakpoint + 1) return 1;
+
+    const u64 before_timer = timer_ticks;
+    zenith::arch::x86_64::enable_interrupts();
+    u64 timeout = 50000000;
+    while (timer_ticks < before_timer + 3 && timeout != 0) {
+        asm volatile("pause");
+        --timeout;
+    }
+    zenith::arch::x86_64::disable_interrupts();
+    return timer_ticks >= before_timer + 3 ? 0 : 2;
+}
