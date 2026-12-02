@@ -2,6 +2,7 @@
 #include <zenith/arch/x86_64/interrupts.hpp>
 #include <zenith/mm/physical.hpp>
 #include <zenith/mm/virtual.hpp>
+#include <zenith/mm/heap.hpp>
 #include <zenith/abi/boot_info.hpp>
 #include <zenith/types.hpp>
 
@@ -215,6 +216,34 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     }
     debugcon_write("ZENITH_VMM_READY\n");
     debugcon_write("ZENITH_VMM_SELF_TEST_PASS\n");
+
+    using zenith::mm::heap::allocate;
+    using zenith::mm::heap::allocate_zeroed;
+    using zenith::mm::heap::deallocate;
+    using zenith::mm::heap::reallocate;
+    if (!zenith::mm::heap::initialize()) panic("HEAP_INITIALIZATION_FAILED");
+    auto* heap_probe = static_cast<zenith::u8*>(allocate(128, 64));
+    auto* heap_zeroed = static_cast<zenith::u8*>(allocate_zeroed(16, 8));
+    if (!heap_probe || !heap_zeroed ||
+        (reinterpret_cast<u64>(heap_probe) & 63ULL) != 0) {
+        panic("HEAP_ALLOCATION_FAILED");
+    }
+    for (u64 i = 0; i < 128; ++i) heap_probe[i] = 0x5A;
+    for (u64 i = 0; i < 128; ++i)
+        if (heap_zeroed[i] != 0) panic("HEAP_ZEROED_ALLOCATION_FAILED");
+    auto* heap_grown = static_cast<zenith::u8*>(reallocate(heap_probe, 256));
+    if (!heap_grown) panic("HEAP_REALLOCATION_FAILED");
+    for (u64 i = 0; i < 128; ++i)
+        if (heap_grown[i] != 0x5A) panic("HEAP_REALLOCATION_CONTENT_FAILED");
+    if (!deallocate(heap_grown) || !deallocate(heap_zeroed) ||
+        !zenith::mm::heap::validate()) {
+        panic("HEAP_INTEGRITY_FAILED");
+    }
+    const auto heap_stats = zenith::mm::heap::statistics();
+    if (heap_stats.allocation_count != 0 || heap_stats.used_bytes != 0)
+        panic("HEAP_ACCOUNTING_FAILED");
+    debugcon_write("ZENITH_HEAP_READY\n");
+    debugcon_write("ZENITH_HEAP_SELF_TEST_PASS\n");
 
     zenith::arch::x86_64::zenith_interrupts_initialize();
     debugcon_write("ZENITH_IDT_PIC_PIT_READY\n");
