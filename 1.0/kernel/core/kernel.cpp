@@ -1,5 +1,6 @@
 #include <zenith/arch/x86_64/registers.hpp>
 #include <zenith/arch/x86_64/interrupts.hpp>
+#include <zenith/mm/physical.hpp>
 #include <zenith/abi/boot_info.hpp>
 #include <zenith/types.hpp>
 
