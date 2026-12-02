@@ -13,7 +13,7 @@ set(ABI_TEST "${OUT_DIR}/abi-tests.bin")
 set(KERNEL_ELF "${OUT_DIR}/zenith.elf")
 set(BOOT_OBJ "${OUT_DIR}/uefi-smoke.obj")
 set(BOOT_EFI "${OUT_DIR}/BOOTX64.EFI")
-set(KERNEL_FLAGS --target=x86_64-unknown-elf -std=c++20 -O2 -ffreestanding -fno-builtin -fno-pic -fno-pie -fno-exceptions -fno-rtti -fno-stack-protector -fno-threadsafe-statics -fno-use-cxa-atexit -fno-unwind-tables -fno-asynchronous-unwind-tables -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mcmodel=kernel -Wall -Wextra -Werror -I"${CMAKE_CURRENT_SOURCE_DIR}/include")
+set(KERNEL_FLAGS --target=x86_64-unknown-elf -std=c++20 -O2 -ffreestanding -fno-builtin -fno-pic -fno-pie -fno-exceptions -fno-rtti -fno-stack-protector -fno-threadsafe-statics -fno-use-cxa-atexit -fno-unwind-tables -fno-asynchronous-unwind-tables -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mcmodel=kernel -Wall -Wextra -Werror -I${CMAKE_CURRENT_SOURCE_DIR}/include)
 add_custom_command(OUTPUT "${KERNEL_CPP}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/core/kernel.cpp" -o "${KERNEL_CPP}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/core/kernel.cpp" VERBATIM)
