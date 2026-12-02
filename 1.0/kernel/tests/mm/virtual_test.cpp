@@ -65,6 +65,7 @@ int main() {
     auto* huge_pd = static_cast<u64*>(resolve_physical(huge_pd_physical));
     check(huge_pdpt_physical && huge_pd_physical && huge_pdpt && huge_pd,
           "allocates synthetic huge-page tables");
+    if (!huge_pdpt_physical || !huge_pd_physical || !huge_pdpt || !huge_pd) return 1;
     for (u64 i = 0; i < 512; ++i) {
         huge_pdpt[i] = 0;
         huge_pd[i] = 0;
