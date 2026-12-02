@@ -12,12 +12,15 @@ constexpr u64 kPageSizeBit = 1ULL << 7;
 constexpr u64 kTableAddressMask = 0x000FFFFFFFFFF000ULL;
 constexpr u64 kBootstrapAddressLimit = 0x100000000ULL;
 constexpr u64 kKernelPml4Index = 511;
+constexpr u64 kMaximumTrackedPageTables = 4096;
 
 PhysicalAddressResolver address_resolver = nullptr;
 u64 kernel_root = 0;
 u64 page_fault_count = 0;
 u64 page_fault_address = 0;
 u64 page_fault_error = 0;
+u64 page_table_frames[kMaximumTrackedPageTables]{};
+u64 page_table_frame_count = 0;
 bool ready = false;
 
 void* resolve(u64 physical_address) {
@@ -32,19 +35,38 @@ u64* table(u64 physical_address) {
     return static_cast<u64*>(resolve(physical_address));
 }
 
+bool is_page_table_frame(u64 physical_address) {
+    for (u64 i = 0; i < page_table_frame_count; ++i) {
+        if (page_table_frames[i] == physical_address) return true;
+    }
+    return false;
+}
+
+bool release_table_frame(u64 physical_address) {
+    for (u64 i = 0; i < page_table_frame_count; ++i) {
+        if (page_table_frames[i] == physical_address) {
+            page_table_frames[i] = page_table_frames[page_table_frame_count - 1];
+            --page_table_frame_count;
+            return physical::free_frame(physical_address);
+        }
+    }
+    return false;
+}
+
 u64 allocate_table() {
-    const u64 physical = physical::allocate_frame();
-    if (!physical || physical >= kBootstrapAddressLimit) {
-        if (physical) physical::free_frame(physical);
+    const u64 physical_address = physical::allocate_frame();
+    if (!physical_address || physical_address >= kBootstrapAddressLimit) {
+        if (physical_address) physical::free_frame(physical_address);
         return 0;
     }
-    auto* entries = table(physical);
-    if (!entries) {
-        physical::free_frame(physical);
+    auto* entries = table(physical_address);
+    if (!entries || page_table_frame_count == kMaximumTrackedPageTables) {
+        physical::free_frame(physical_address);
         return 0;
     }
     for (u64 i = 0; i < 512; ++i) entries[i] = 0;
-    return physical;
+    page_table_frames[page_table_frame_count++] = physical_address;
+    return physical_address;
 }
 
 bool valid_permissions(PagePermissions permissions) {
@@ -214,7 +236,7 @@ bool destroy_address_space(AddressSpace* space) {
 
     const u64 root_physical = space->root_physical;
     space->root_physical = 0;
-    return physical::free_frame(root_physical);
+    return release_table_frame(root_physical);
 }
 
 bool activate_address_space(const AddressSpace& space) {
@@ -247,7 +269,7 @@ bool map_page(const AddressSpace& space, u64 virtual_address,
         (physical_address & ~kPhysicalAddressMask) ||
         !is_canonical(virtual_address) ||
         !valid_permissions(permissions) ||
-        !physical::is_managed(physical_address)) return false;
+        !physical::is_allocated(physical_address) ||\n        (permissions.user && is_page_table_frame(physical_address))) return false;
 
     const u64 pml4_index = (virtual_address >> 39) & 0x1FF;
     if (pml4_index == 0 || pml4_index == kRecursivePml4Index ||
