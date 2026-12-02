@@ -3,7 +3,7 @@
 #include <stddef.h>
 namespace zbl {
 constexpr uint64_t page=4096, mask=~(page-1);
-struct Header{uint8_t id[16];uint16_t type,machine;uint32_t version;uint64_t entry,phoff,shoff,flags;uint16_t ehsize,phentsize,phnum,shentsize,shnum,shstrndx;};
+struct Header{uint8_t id[16];uint16_t type,machine;uint32_t version;uint64_t entry,phoff,shoff;uint32_t flags;uint16_t ehsize,phentsize,phnum,shentsize,shnum,shstrndx;};
 struct Program{uint32_t type,flags;uint64_t offset,vaddr,paddr,filesz,memsz,align;};
 struct Segment{uint64_t va,off,filesz,memsz,align;uint32_t flags;};
 struct Image{uint64_t entry;Segment segments[32];uint32_t count;};
