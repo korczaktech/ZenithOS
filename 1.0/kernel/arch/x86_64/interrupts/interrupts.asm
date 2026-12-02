@@ -2,6 +2,7 @@ BITS 64
 DEFAULT REL
 
 SECTION .text
+EXTERN zenith_interrupt_dispatch
 %macro ISR_NOERR 1
 GLOBAL zenith_isr_%1
 zenith_isr_%1:
