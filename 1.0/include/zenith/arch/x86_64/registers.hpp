@@ -1,6 +1,7 @@
 #pragma once
 #include <zenith/types.hpp>
 namespace zenith::arch::x86_64 {
+[[gnu::always_inline]] inline u16 read_ss(){u16 v;asm volatile("mov %%ss,%0":"=r"(v));return v;}
 [[gnu::always_inline]] inline u64 read_rflags(){u64 v;asm volatile("pushfq; popq %0":"=r"(v)::"memory");return v;}
 [[gnu::always_inline]] inline u64 read_cr0(){u64 v;asm volatile("mov %%cr0,%0":"=r"(v));return v;}
 [[gnu::always_inline]] inline u64 read_cr2(){u64 v;asm volatile("mov %%cr2,%0":"=r"(v));return v;}
