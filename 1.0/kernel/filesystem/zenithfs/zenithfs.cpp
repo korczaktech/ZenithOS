@@ -196,6 +196,7 @@ bool compute_extent_crc(u64 start,u64 size,u32* result) {
     *result=~crc;return true;
 }
 vfs::Status lookup(void*,const char* path,vfs::FileInfo* info) {
+    kernel::synchronization::LockGuard guard(lock);
     if(!volume.mounted||!path||!info)return vfs::Status::InvalidArgument;
     if(equal(path,"/")){zero(info,sizeof(*info));info->name[0]='/';info->type=vfs::NodeType::Directory;info->id=1;info->size=volume.metadata.header.entry_count;return vfs::Status::Success;}
     char name[vfs::kMaximumNameLength]{};if(!parse_path(path,name))return vfs::Status::InvalidPath;
@@ -205,6 +206,7 @@ vfs::Status lookup(void*,const char* path,vfs::FileInfo* info) {
     return vfs::Status::Success;
 }
 vfs::Status create_file(void*,const char* path) {
+    kernel::synchronization::LockGuard guard(lock);
     if(!volume.mounted)return vfs::Status::NotMounted;
     char name[vfs::kMaximumNameLength]{};if(!parse_path(path,name))return vfs::Status::InvalidPath;
     if(find_entry(volume.metadata,name)>=0)return vfs::Status::AlreadyExists;
@@ -214,6 +216,7 @@ vfs::Status create_file(void*,const char* path) {
     return commit(volume.candidate)?vfs::Status::Success:vfs::Status::IoError;
 }
 vfs::Status remove_file(void*,const char* path) {
+    kernel::synchronization::LockGuard guard(lock);
     if(!volume.mounted)return vfs::Status::NotMounted;
     char name[vfs::kMaximumNameLength]{};if(!parse_path(path,name))return vfs::Status::InvalidPath;
     const i32 found=find_entry(volume.metadata,name);if(found<0)return vfs::Status::NotFound;
@@ -224,6 +227,7 @@ vfs::Status remove_file(void*,const char* path) {
     return commit(volume.candidate)?vfs::Status::Success:vfs::Status::IoError;
 }
 vfs::Status read_file(void*,const char* path,u64 offset,void* buffer,u64 size,u64* bytes_read) {
+    kernel::synchronization::LockGuard guard(lock);
     if(!volume.mounted||!bytes_read||(!buffer&&size))return vfs::Status::InvalidArgument;*bytes_read=0;
     char name[vfs::kMaximumNameLength]{};if(!parse_path(path,name))return vfs::Status::InvalidPath;
     const i32 found=find_entry(volume.metadata,name);if(found<0)return vfs::Status::NotFound;
@@ -240,6 +244,7 @@ vfs::Status read_file(void*,const char* path,u64 offset,void* buffer,u64 size,u6
     *bytes_read=done;++volume.reads;return vfs::Status::Success;
 }
 vfs::Status write_file(void*,const char* path,u64 offset,const void* buffer,u64 size,u64* bytes_written) {
+    kernel::synchronization::LockGuard guard(lock);
     if(!volume.mounted||!bytes_written||(!buffer&&size))return vfs::Status::InvalidArgument;*bytes_written=0;
     if(size==0)return vfs::Status::Success;
     if(offset>~static_cast<u64>(0)-size)return vfs::Status::InvalidArgument;
@@ -268,6 +273,7 @@ vfs::Status write_file(void*,const char* path,u64 offset,const void* buffer,u64 
     *bytes_written=size;++volume.writes;return vfs::Status::Success;
 }
 vfs::Status list_directory(void*,const char* path,u32 index,vfs::FileInfo* info) {
+    kernel::synchronization::LockGuard guard(lock);
     if(!volume.mounted||!path||!info)return vfs::Status::InvalidArgument;
     if(!equal(path,"/"))return vfs::Status::NotDirectory;
     if(index>=volume.metadata.header.entry_count)return vfs::Status::NotFound;
