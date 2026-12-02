@@ -52,12 +52,14 @@ int main() {
     check(!is_managed(0x1000000000ULL), "respects the 64 GiB physical-address ceiling");
     check(is_managed(0x00100000), "manages a complete usable frame");
     check(!is_managed(0x00100001), "rejects unaligned physical addresses");
+    check(!is_allocated(0x00100000), "does not report free frames as allocated");
 
     const u64 first = allocate_frame();
-    check(first != 0 && is_managed(first), "allocates an eligible physical frame");
+    check(first != 0 && is_managed(first) && is_allocated(first), "allocates an eligible physical frame");
     check(statistics().free_frames == 2301, "decrements the free-frame count");
     check(!release(first, 1), "rejects a release with the wrong buddy order");
     check(free_frame(first), "releases an allocated frame");
+    check(!is_allocated(first), "clears frame ownership after release");
     check(!free_frame(first), "rejects a double free");
     check(!free_frame(0x00300000), "rejects release of reserved memory");
     check(!free_frame(0x00100001), "rejects unaligned releases");
