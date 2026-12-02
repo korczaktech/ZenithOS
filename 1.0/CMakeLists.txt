@@ -12,8 +12,10 @@ set(KERNEL_INTERRUPTS "${OUT_DIR}/interrupts.o")
 set(KERNEL_INTERRUPTS_ASM "${OUT_DIR}/interrupts-stubs.o")
 set(KERNEL_PMM "${OUT_DIR}/physical-memory.o")
 set(KERNEL_VMM "${OUT_DIR}/virtual-memory.o")
+set(KERNEL_HEAP "${OUT_DIR}/kernel-heap.o")
 set(PMM_TEST "${OUT_DIR}/physical-memory-tests.bin")
 set(VMM_TEST "${OUT_DIR}/virtual-memory-tests.bin")
+set(HEAP_TEST "${OUT_DIR}/kernel-heap-tests.bin")
 set(RUNTIME_TEST "${OUT_DIR}/runtime-tests.bin")
 set(KERNEL_ASM "${OUT_DIR}/entry.o")
 set(ABI_ASM "${OUT_DIR}/abi_probe.o")
@@ -38,6 +40,9 @@ add_custom_command(OUTPUT "${KERNEL_PMM}"
 add_custom_command(OUTPUT "${KERNEL_VMM}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/virtual.cpp" -o "${KERNEL_VMM}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/virtual.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/virtual.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/physical.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/arch/x86_64/registers.hpp" VERBATIM)
+add_custom_command(OUTPUT "${KERNEL_HEAP}"
+ COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/heap.cpp" -o "${KERNEL_HEAP}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/heap.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/heap.hpp" VERBATIM)
 add_custom_command(OUTPUT "${KERNEL_INTERRUPTS_ASM}"
  COMMAND "${NASM}" -f elf64 "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.asm" -o "${KERNEL_INTERRUPTS_ASM}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.asm" VERBATIM)
@@ -52,8 +57,8 @@ add_custom_command(OUTPUT "${ABI_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/abi/abi_test.cpp" "${ABI_ASM}" VERBATIM)
 add_custom_target(abi-tests ALL DEPENDS "${ABI_TEST}")
 add_custom_command(OUTPUT "${KERNEL_ELF}"
- COMMAND "${LLD}" -m elf_x86_64 -nostdlib -static -z max-page-size=0x1000 -T "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" -Map=${OUT_DIR}/zenith.map "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" -o "${KERNEL_ELF}"
- DEPENDS "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" VERBATIM)
+ COMMAND "${LLD}" -m elf_x86_64 -nostdlib -static -z max-page-size=0x1000 -T "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" -Map=${OUT_DIR}/zenith.map "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" -o "${KERNEL_ELF}"
+ DEPENDS "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" VERBATIM)
 set(ZBL_FLAGS --target=x86_64-pc-windows-msvc -std=c++20 -O2 -ffreestanding -fno-builtin -fno-exceptions -fno-rtti -fno-stack-protector -fno-threadsafe-statics -fno-use-cxa-atexit -mno-red-zone -Wall -Wextra -Werror -I${CMAKE_CURRENT_SOURCE_DIR}/include -I${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/include)
 add_custom_command(OUTPUT "${ZBL_CPP}"
  COMMAND "${CLANGXX}" ${ZBL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/source/main.cpp" -o "${ZBL_CPP}"
@@ -83,11 +88,16 @@ add_custom_command(OUTPUT "${VMM_TEST}"
  COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -DZENITH_VMM_HOST_TEST "-I${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/mm/virtual_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/virtual.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/physical.cpp" -o "${VMM_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/mm/virtual_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/virtual.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/physical.cpp" VERBATIM)
 add_custom_target(virtual-memory-tests ALL DEPENDS "${VMM_TEST}")
+add_custom_command(OUTPUT "${HEAP_TEST}"
+ COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror "-I${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/mm/heap_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/heap.cpp" -o "${HEAP_TEST}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/mm/heap_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/heap.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/heap.hpp" VERBATIM)
+add_custom_target(kernel-heap-tests ALL DEPENDS "${HEAP_TEST}")
 enable_testing()
 add_test(NAME abi-contract-and-call-test COMMAND "${ABI_TEST}")
 add_test(NAME elf-loader-parser-test COMMAND "${OUT_DIR}/elf-loader-tests.bin")
 add_test(NAME freestanding-runtime-memory-test COMMAND "${RUNTIME_TEST}")
 add_test(NAME physical-memory-manager-test COMMAND "${PMM_TEST}")
 add_test(NAME virtual-memory-manager-test COMMAND "${VMM_TEST}")
+add_test(NAME kernel-heap-manager-test COMMAND "${HEAP_TEST}")
 add_test(NAME artifact-format-validation COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/validate-artifacts.py" "${KERNEL_ELF}" "${BOOT_EFI}")
 add_custom_target(toolchain-info COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/toolchain-info.sh" USES_TERMINAL)
