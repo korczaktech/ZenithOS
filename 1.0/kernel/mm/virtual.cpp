@@ -165,7 +165,7 @@ bool free_table_tree(u64 physical_address, u8 level) {
 bool install_null_guard(u64* pml4) {
     if (!(pml4[0] & kPresent)) return true;
     auto* pdpt = table(pml4[0] & kTableAddressMask);
-    if (!pdpt || !(pdpt[0] & kPresent)) return false;
+    if (!pdpt || !(pdpt[0] & kPresent) || (pdpt[0] & kPageSizeBit)) return false;
     auto* pd = table(pdpt[0] & kTableAddressMask);
     if (!pd || !(pd[0] & kPresent)) return false;
 
