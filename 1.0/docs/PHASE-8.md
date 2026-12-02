@@ -37,7 +37,7 @@ Header público: include/zenith/mm/virtual.hpp.
 - create_address_space(out): cria uma PML4 independente e herda apenas as regiões de bootstrap/kernel compartilhadas.
 - destroy_address_space(space): libera tabelas de página privadas do espaço, mas não libera os frames de dados mapeados.
 - activate_address_space(space): carrega o endereço físico da PML4 em CR3.
-- map_page(space, virtual, physical, permissions): cria níveis intermediários sob demanda e instala um mapeamento de 4 KiB.
+- map_page(space, virtual, physical, permissions): cria níveis intermediários sob demanda e instala um mapeamento de 4 KiB somente em PML4[1..255]; páginas supervisor-only nessa faixa podem ser usadas como guard mappings. A região kernel PML4[511] permanece herdada e imutável por esta API.
 - unmap_page(space, virtual, old_physical): remove uma folha de 4 KiB e opcionalmente retorna o frame.
 - protect_page(space, virtual, permissions): altera RW/US/NX de uma folha existente.
 - translate(space, virtual, physical, permissions): percorre a árvore e calcula o endereço físico, incluindo offsets de páginas de 4 KiB, 2 MiB e 1 GiB.
