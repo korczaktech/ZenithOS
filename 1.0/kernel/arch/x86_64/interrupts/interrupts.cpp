@@ -72,6 +72,14 @@ void debug_write(const char* value) {
         const char c = digits[(error >> shift) & 0xF];
         asm volatile("outb %0,%1" :: "a"(c), "Nd"(static_cast<u16>(0xE9)));
     }
+    if (vector == 14) {
+        const u64 address = zenith::arch::x86_64::read_cr2();
+        debug_write(" address=");
+        for (int shift = 60; shift >= 0; shift -= 4) {
+            const char c = digits[(address >> shift) & 0xF];
+            asm volatile("outb %0,%1" :: "a"(c), "Nd"(static_cast<u16>(0xE9)));
+        }
+    }
     debug_write("\n");
     zenith::arch::x86_64::halt_forever();
 }
