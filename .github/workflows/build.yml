@@ -37,7 +37,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: zenithos-phase-4-artifacts
+          name: zenithos-phase-6-artifacts
           path: |
             1.0/build/zenith.elf
             1.0/build/BOOTX64.EFI
