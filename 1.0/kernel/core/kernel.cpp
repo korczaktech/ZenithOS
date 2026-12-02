@@ -2,6 +2,14 @@
 #include <zenith/abi/boot_info.hpp>
 #include <zenith/types.hpp>
 
+using InitFunction = void (*)();
+extern "C" {
+extern InitFunction __preinit_array_start[];
+extern InitFunction __preinit_array_end[];
+extern InitFunction __init_array_start[];
+extern InitFunction __init_array_end[];
+}
+
 namespace {
 using zenith::u64;
 using zenith::u32;
@@ -71,12 +79,6 @@ bool validate_boot_info(const zenith::abi::BootInfo* info) {
     }
     return true;
 }
-
-using InitFunction = void (*)();
-extern "C" InitFunction __preinit_array_start[];
-extern "C" InitFunction __preinit_array_end[];
-extern "C" InitFunction __init_array_start[];
-extern "C" InitFunction __init_array_end[];
 
 void run_array(InitFunction* begin, InitFunction* end) {
     for (auto* current = begin; current < end; ++current) {
