@@ -41,6 +41,8 @@ grep -q ZENITH_IO_READY "$DEBUG" || { echo "Subsistema de I/O não foi inicializ
 grep -q ZENITH_IO_SELF_TEST_PASS "$DEBUG" || { echo "Autoteste de I/O falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_SECURITY_READY "$DEBUG" || { echo "Subsistema de segurança não foi inicializado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_SECURITY_SELF_TEST_PASS "$DEBUG" || { echo "Autoteste de segurança falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q ZENITH_SYSCALL_READY "$DEBUG" || { echo "ABI de syscalls não foi inicializada:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q ZENITH_SYSCALL_SELF_TEST_PASS "$DEBUG" || { echo "Autoteste de syscalls falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_VFS_READY "$DEBUG" || { echo "VFS não foi inicializado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_ZENITHFS_SELF_TEST_PASS "$DEBUG" || { echo "Autoteste do ZenithFS falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_UART_16550_READY "$SERIAL" || { echo "Saída serial COM1 ausente:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
