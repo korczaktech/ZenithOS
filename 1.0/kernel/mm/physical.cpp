@@ -4,32 +4,60 @@ namespace zenith::mm::physical {
 namespace {
 
 constexpr u64 kFrameCount = kMaximumManagedAddress / kPageSize;
-constexpr u64 kWordsPerBitmap = kFrameCount / 64;
+constexpr u64 kManagedWords = kFrameCount / 64;
+constexpr u64 kFreeBitmapBits = 2 * kFrameCount - 1;
+constexpr u64 kFreeBitmapWords = (kFreeBitmapBits + 63) / 64;
 constexpr u64 kMaximumMemoryMapEntries = 4096;
 constexpr u64 kMaximumKernelSegments = 32;
+constexpr u8 kNotAllocated = 0xFF;
+constexpr u8 kAllocatedInterior = 0xFE;
 
-alignas(64) u64 managed_bitmap[kWordsPerBitmap];
-alignas(64) u64 allocated_bitmap[kWordsPerBitmap];
+alignas(64) u64 managed_bitmap[kManagedWords];
+alignas(64) u64 free_bitmap[kFreeBitmapWords];
+alignas(64) u8 allocated_order[kFrameCount];
 
+u64 free_hint[kMaximumOrder + 1];
 u64 managed_frames = 0;
 u64 free_frames = 0;
-u64 allocation_hint = 0;
 bool initialized = false;
 
-bool bit_is_set(const u64* bitmap, u64 index) {
-    return (bitmap[index / 64] & (1ULL << (index % 64))) != 0;
+constexpr u64 block_count(u8 order) {
+    return kFrameCount >> order;
 }
 
-void set_bit(u64* bitmap, u64 index) {
-    bitmap[index / 64] |= 1ULL << (index % 64);
+constexpr u64 bitmap_offset(u8 order) {
+    u64 offset = 0;
+    for (u8 i = 0; i < order; ++i) offset += block_count(i);
+    return offset;
 }
 
-void clear_bit(u64* bitmap, u64 index) {
-    bitmap[index / 64] &= ~(1ULL << (index % 64));
+bool bit_is_set(const u64* bitmap, u64 bit) {
+    return (bitmap[bit / 64] & (1ULL << (bit % 64))) != 0;
 }
 
-u64 minimum(u64 left, u64 right) {
-    return left < right ? left : right;
+void set_bit(u64* bitmap, u64 bit) {
+    bitmap[bit / 64] |= 1ULL << (bit % 64);
+}
+
+void clear_bit(u64* bitmap, u64 bit) {
+    bitmap[bit / 64] &= ~(1ULL << (bit % 64));
+}
+
+bool managed(u64 frame) {
+    return bit_is_set(managed_bitmap, frame);
+}
+
+bool free_block(u8 order, u64 index) {
+    return bit_is_set(free_bitmap, bitmap_offset(order) + index);
+}
+
+void set_free_block(u8 order, u64 index) {
+    set_bit(free_bitmap, bitmap_offset(order) + index);
+    if (index < free_hint[order]) free_hint[order] = index;
+}
+
+void clear_free_block(u8 order, u64 index) {
+    clear_bit(free_bitmap, bitmap_offset(order) + index);
 }
 
 bool add_overflow(u64 left, u64 right, u64& result) {
@@ -37,19 +65,20 @@ bool add_overflow(u64 left, u64 right, u64& result) {
     return result < left;
 }
 
-// Excludes every frame touched by [base, base + length). This deliberately
-// rounds outward so a partially covered page can never enter the allocator.
+u64 minimum(u64 left, u64 right) {
+    return left < right ? left : right;
+}
+
 void exclude_range(u64 base, u64 length) {
-    if (length == 0) return;
+    if (length == 0 || base >= kMaximumManagedAddress) return;
     u64 end = 0;
     if (add_overflow(base, length, end)) end = ~0ULL;
-    if (base >= kMaximumManagedAddress) return;
     end = minimum(end, kMaximumManagedAddress);
 
     const u64 first = base / kPageSize;
-    const u64 last = (end + (kPageSize - 1)) / kPageSize;
+    const u64 last = (end + kPageSize - 1) / kPageSize;
     for (u64 frame = first; frame < last; ++frame) {
-        if (bit_is_set(managed_bitmap, frame)) {
+        if (managed(frame)) {
             clear_bit(managed_bitmap, frame);
             --managed_frames;
         }
@@ -57,32 +86,79 @@ void exclude_range(u64 base, u64 length) {
 }
 
 void include_usable_range(u64 base, u64 length) {
-    if (length == 0) return;
+    if (length == 0 || base >= kMaximumManagedAddress) return;
     u64 end = 0;
     if (add_overflow(base, length, end)) return;
-    if (base >= kMaximumManagedAddress) return;
     end = minimum(end, kMaximumManagedAddress);
 
-    // Only complete pages wholly contained in a usable descriptor are eligible.
-    const u64 first = (base + (kPageSize - 1)) / kPageSize;
+    const u64 first = (base + kPageSize - 1) / kPageSize;
     const u64 last = end / kPageSize;
     for (u64 frame = first; frame < last; ++frame) {
-        if (!bit_is_set(managed_bitmap, frame)) {
+        if (!managed(frame)) {
             set_bit(managed_bitmap, frame);
             ++managed_frames;
         }
     }
 }
 
-void clear_state() {
-    for (u64 i = 0; i < kWordsPerBitmap; ++i) {
-        managed_bitmap[i] = 0;
-        allocated_bitmap[i] = 0;
+bool range_is_managed(u64 first, u64 count) {
+    for (u64 i = 0; i < count; ++i) {
+        if (!managed(first + i)) return false;
     }
+    return true;
+}
+
+void clear_state() {
+    for (u64 i = 0; i < kManagedWords; ++i) managed_bitmap[i] = 0;
+    for (u64 i = 0; i < kFreeBitmapWords; ++i) free_bitmap[i] = 0;
+    for (u64 i = 0; i < kFrameCount; ++i) allocated_order[i] = kNotAllocated;
+    for (u8 i = 0; i <= kMaximumOrder; ++i) free_hint[i] = block_count(i);
     managed_frames = 0;
     free_frames = 0;
-    allocation_hint = 0;
     initialized = false;
+}
+
+void build_free_blocks() {
+    u64 frame = 0;
+    while (frame < kFrameCount) {
+        if (!managed(frame)) {
+            ++frame;
+            continue;
+        }
+
+        u8 order = kMaximumOrder;
+        while (order > 0) {
+            const u64 count = 1ULL << order;
+            if ((frame & (count - 1)) == 0 &&
+                frame + count <= kFrameCount &&
+                range_is_managed(frame, count)) {
+                break;
+            }
+            --order;
+        }
+
+        set_free_block(order, frame >> order);
+        frame += 1ULL << order;
+    }
+    free_frames = managed_frames;
+}
+
+bool find_free_block(u8 order, u64& index) {
+    const u64 count = block_count(order);
+    const u64 start = free_hint[order] < count ? free_hint[order] : 0;
+    for (u64 i = start; i < count; ++i) {
+        if (free_block(order, i)) {
+            index = i;
+            return true;
+        }
+    }
+    for (u64 i = 0; i < start; ++i) {
+        if (free_block(order, i)) {
+            index = i;
+            return true;
+        }
+    }
+    return false;
 }
 
 }
@@ -109,7 +185,7 @@ bool initialize(const abi::BootInfo* boot_info) {
     const auto* segments = reinterpret_cast<const abi::KernelSegment*>(
         boot_info->kernel_segments_address);
 
-    // Pass one admits only UEFI-conventional RAM.
+    // First admit only UEFI-conventional RAM.
     for (u64 i = 0; i < boot_info->memory_map_count; ++i) {
         const auto& entry = entries[i];
         u64 end = 0;
@@ -124,8 +200,7 @@ bool initialize(const abi::BootInfo* boot_info) {
         }
     }
 
-    // Pass two gives every non-usable descriptor precedence if firmware
-    // descriptors overlap or are malformed. No reserved page can be freed.
+    // Reserved descriptors win over usable descriptors in any overlap.
     for (u64 i = 0; i < boot_info->memory_map_count; ++i) {
         const auto& entry = entries[i];
         if (entry.type != abi::MemoryType::Usable) {
@@ -133,11 +208,11 @@ bool initialize(const abi::BootInfo* boot_info) {
         }
     }
 
-    // Physical address zero and the legacy low-memory area are never allocated.
+    // Low memory is never returned to the kernel.
     exclude_range(0, 1024 * 1024);
 
-    // Explicitly reserve all kernel backing pages even if a broken firmware map
-    // classifies one of them as conventional memory.
+    // Explicit reservations protect kernel backing pages even if the firmware
+    // map incorrectly reports them as conventional memory.
     for (u32 i = 0; i < boot_info->kernel_segment_count; ++i) {
         const auto& segment = segments[i];
         if (segment.mapped_size == 0) {
@@ -147,51 +222,89 @@ bool initialize(const abi::BootInfo* boot_info) {
         exclude_range(segment.physical_address, segment.mapped_size);
     }
 
-    // The BootInfo object and its arrays must remain reserved for the kernel.
+    // Keep BootInfo and the arrays it references unavailable to the allocator.
     exclude_range(reinterpret_cast<u64>(boot_info), sizeof(abi::BootInfo));
     exclude_range(boot_info->memory_map_address,
                   boot_info->memory_map_count * sizeof(abi::MemoryMapEntry));
     exclude_range(boot_info->kernel_segments_address,
                   boot_info->kernel_segment_count * sizeof(abi::KernelSegment));
 
-    free_frames = managed_frames;
+    build_free_blocks();
     initialized = true;
     return true;
 }
 
-u64 allocate_frame() {
-    if (!initialized || free_frames == 0) return 0;
+u64 allocate(u8 requested_order) {
+    if (!initialized || requested_order > kMaximumOrder) return 0;
 
-    for (u64 offset = 0; offset < kFrameCount; ++offset) {
-        const u64 index = (allocation_hint + offset) % kFrameCount;
-        if (bit_is_set(managed_bitmap, index) &&
-            !bit_is_set(allocated_bitmap, index)) {
-            set_bit(allocated_bitmap, index);
-            --free_frames;
-            allocation_hint = (index + 1) % kFrameCount;
-            return index * kPageSize;
-        }
+    u8 found_order = requested_order;
+    u64 index = 0;
+    while (found_order <= kMaximumOrder && !find_free_block(found_order, index)) {
+        ++found_order;
     }
-    return 0;
+    if (found_order > kMaximumOrder) return 0;
+
+    clear_free_block(found_order, index);
+    free_hint[found_order] = (index + 1) % block_count(found_order);
+
+    while (found_order > requested_order) {
+        --found_order;
+        index *= 2;
+        set_free_block(found_order, index + 1);
+    }
+
+    const u64 first_frame = index << requested_order;
+    const u64 frame_count = 1ULL << requested_order;
+    allocated_order[first_frame] = requested_order;
+    for (u64 i = 1; i < frame_count; ++i) {
+        allocated_order[first_frame + i] = kAllocatedInterior;
+    }
+    free_frames -= frame_count;
+    return first_frame * kPageSize;
 }
 
-bool free_frame(u64 physical_address) {
-    if (!initialized || physical_address == 0 ||
+bool release(u64 physical_address, u8 order) {
+    if (!initialized || order > kMaximumOrder ||
+        physical_address == 0 ||
         (physical_address & (kPageSize - 1)) != 0 ||
         physical_address >= kMaximumManagedAddress) {
         return false;
     }
 
-    const u64 index = physical_address / kPageSize;
-    if (!bit_is_set(managed_bitmap, index) ||
-        !bit_is_set(allocated_bitmap, index)) {
+    const u64 frame_count = 1ULL << order;
+    const u64 first_frame = physical_address / kPageSize;
+    if ((first_frame & (frame_count - 1)) != 0 ||
+        first_frame + frame_count > kFrameCount ||
+        allocated_order[first_frame] != order) {
         return false;
     }
+    for (u64 i = 1; i < frame_count; ++i) {
+        if (allocated_order[first_frame + i] != kAllocatedInterior) return false;
+    }
 
-    clear_bit(allocated_bitmap, index);
-    ++free_frames;
-    if (index < allocation_hint) allocation_hint = index;
+    for (u64 i = 0; i < frame_count; ++i) {
+        allocated_order[first_frame + i] = kNotAllocated;
+    }
+    free_frames += frame_count;
+
+    u64 index = first_frame >> order;
+    while (order < kMaximumOrder) {
+        const u64 buddy = index ^ 1ULL;
+        if (!free_block(order, buddy)) break;
+        clear_free_block(order, buddy);
+        index >>= 1;
+        ++order;
+    }
+    set_free_block(order, index);
     return true;
+}
+
+u64 allocate_frame() {
+    return allocate(0);
+}
+
+bool free_frame(u64 physical_address) {
+    return release(physical_address, 0);
 }
 
 Statistics statistics() {
@@ -209,7 +322,7 @@ bool is_managed(u64 physical_address) {
         physical_address >= kMaximumManagedAddress) {
         return false;
     }
-    return bit_is_set(managed_bitmap, physical_address / kPageSize);
+    return managed(physical_address / kPageSize);
 }
 
 }
