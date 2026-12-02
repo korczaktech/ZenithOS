@@ -8,11 +8,11 @@ O subsistema de interrupções recebe exceções síncronas da CPU e eventos ass
 
 O kernel instala uma IDT própria de 256 entradas antes de habilitar interrupções. Todos os vetores têm stubs NASM dedicados, inclusive os vetores ainda sem handler funcional; vetores desconhecidos terminam em panic, evitando descritores nulos e triple fault por ausência de gate. Vetores 0–31 são reservados para exceções arquiteturais. Cada stub normaliza a moldura de interrupção, incluindo a diferença entre exceções que a CPU acompanha ou não com código de erro.
 
-Exceções críticas:
-- #DE, #UD, #GP, #PF: registradas com RIP, CS, RFLAGS, endereço de falha quando aplicável e contexto.
-- #DF: usa stack IST dedicada.
-- NMI: usa stack IST dedicada.
-- #MC: usa stack IST dedicada e política de parada quando o estado não for confiável.
+Estado implementado nesta fase:
+- Todas as exceções 0–31 possuem stubs com normalização do frame e código de erro conforme a arquitetura.
+- #BP é recuperável para autoteste; exceções fatais seguem para panic com vetor e error code.
+- #PF registra CR2 e error code antes do panic.
+- TSS e IST para #DF, NMI e #MC ainda não estão configuradas. Stacks IST dedicadas são um requisito futuro e não devem ser consideradas disponíveis nesta versão.
 
 A rotina comum de exceção não deve tentar continuar após falha irrecuperável. Na implementação atual, somente #BP é recuperável para autoteste; #PF registra CR2 e error code e segue para panic. Page fault só poderá ser recuperável quando uma política de memória válida reconhecer a condição. O vetor 255 é reservado para spurious APIC e retorna sem EOI.
 

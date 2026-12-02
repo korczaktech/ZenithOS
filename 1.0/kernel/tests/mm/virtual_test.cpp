@@ -260,6 +260,34 @@ int main() {
           "destroys the second address space");
     check(!virtual_memory::destroy_address_space(&second),
           "rejects a second destruction");
+
+    const u64 free_before_pressure = physical::statistics().free_frames;
+    u64 pressure_frames[2048]{};
+    u64 pressure_count = 0;
+    while (pressure_count + 1 < free_before_pressure && pressure_count < 2048) {
+        const u64 address = physical::allocate_frame();
+        if (!address) break;
+        pressure_frames[pressure_count++] = address;
+    }
+    check(physical::statistics().free_frames == 1,
+          "leaves one frame to force a partial page-table allocation failure");
+    constexpr u64 rollback_va = 0x0000018000000000ULL;
+    check(!virtual_memory::map_page(virtual_memory::kernel_address_space(), rollback_va,
+                                    frame, PagePermissions{true, true, false}),
+          "fails a mapping when intermediate page-table allocation runs out of memory");
+    check(physical::statistics().free_frames == 1,
+          "rolls back newly allocated intermediate tables after failure");
+    u64 rollback_translation = 0;
+    check(!virtual_memory::translate(virtual_memory::kernel_address_space(), rollback_va,
+                                    &rollback_translation),
+          "does not leave a partial mapping after allocation failure");
+    while (pressure_count) {
+        --pressure_count;
+        check(physical::free_frame(pressure_frames[pressure_count]),
+              "releases memory-pressure frame after rollback test");
+    }
+    check(physical::statistics().free_frames == free_before_pressure,
+          "restores PMM accounting after VMM rollback test");
     check(physical::free_frame(boot_root), "releases the synthetic boot root");
     boot_pml4[3] = 0;
     check(physical::free_frame(huge_pd_physical), "releases synthetic 2 MiB page table");

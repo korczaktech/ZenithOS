@@ -85,6 +85,7 @@ Cobertura:
 - Promoção de permissões U/S nos níveis intermediários ao conceder acesso de usuário.
 - Troca de espaço ativo e proteção contra destruição do espaço ativo.
 - Rejeição de raiz auto-referenciada forjada que não pertença ao conjunto de page tables rastreadas pelo VMM.
+- Falha induzida por exaustão de frames durante a criação de níveis intermediários, confirmando rollback, ausência de mapeamento parcial e recuperação da contabilidade PMM.
 - Desmapeamento, destruição e liberação das tabelas privadas.
 - Registro de CR2/error code de page faults.
 - Smoke test QEMU exige ZENITH_VMM_READY e ZENITH_VMM_SELF_TEST_PASS.
@@ -101,7 +102,7 @@ Cobertura:
 - [x] Invalidação local de TLB e troca de CR3.
 - [x] Diagnóstico inicial de page faults.
 - [x] Validação da raiz PML4 e ownership das tabelas privadas.
-- [x] Serialização local de operações VMM e rollback de níveis intermediários em falha.
+- [x] Serialização local de operações VMM e rollback de níveis intermediários em falha, exercitados por teste de pressão de memória.
 - [x] Testes host-side integrados ao CTest.
 - [x] Autoteste de VMM durante o boot.
 - [x] Build e todos os testes CTest aprovados na CI.
