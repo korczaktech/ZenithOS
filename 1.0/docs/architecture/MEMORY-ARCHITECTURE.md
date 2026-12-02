@@ -90,11 +90,11 @@ Limites desta versão: o identity map supervisor continua ativo; tabelas de pág
 
 O ZBL fornece page tables finais, identity map de 0–4 GiB por páginas grandes e mapeamentos higher-half do kernel. O VMM preserva a entrada PML4[0] supervisor-only para manter a stack de bootstrap e os ponteiros de BootInfo acessíveis durante a transição, mas divide o primeiro bloco de 2 MiB em páginas de 4 KiB e deixa os primeiros 64 KiB não mapeados como null guard. A remoção desse identity map exige primeiro migrar stack e dados de boot para endereços virtuais permanentes; isso permanece fora do escopo da Fase 8. O direct map ainda não é criado.
 
-## 9. Concorrência e TLB
+## 9. Heap do kernel\n\nA Fase 9 fornece uma arena estática de 2 MiB, alinhada a 4 KiB e armazenada na BSS do kernel. O allocator usa cabeçalhos com boundary tags e lista de blocos livres, divide blocos sob demanda e coalesce vizinhos na liberação. A API explícita em include/zenith/mm/heap.hpp oferece allocate, allocate_zeroed, deallocate, reallocate, owns, validate e statistics. O alinhamento permitido vai de 16 a 4096 bytes; canários de fim de bloco e magic dos cabeçalhos permitem detectar algumas classes de corrupção.\n\nA arena não cresce nem devolve páginas ao PMM nesta versão. O heap é single-core, sem locks e sem integração automática com malloc/free ou new/delete. A capacidade é fixa em 2 MiB; o limite e os padrões de falha estão descritos em docs/PHASE-9.md.\n\n## 10. Concorrência e TLB
 
 Alocadores e estruturas de página devem definir suas regras de lock. A invalidação TLB em SMP usa IPI de shootdown e confirmação dos CPUs participantes. Não se libera uma página enquanto outro CPU puder manter tradução válida para ela.
 
-## 10. Critérios de validação futura
+## 11. Critérios de validação futura
 
 - Mapa de memória sem overflow, sobreposição ou regiões indevidamente livres.
 - Alocação/liberação sem vazamento ou double free.
