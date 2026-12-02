@@ -37,7 +37,8 @@ O roadmap define a sequência de construção. Uma fase só é concluída quando
 - Fase 10: concluída e validada em build, 8 testes CTest, QEMU/OVMF e GDB (workflow #257).
 - Fase 11: ZDF, enumeração PCI e UART 16550 concluídos e validados em build, 10 testes CTest, QEMU/OVMF e GDB (workflow #276).
 - Fase 12: VFS, interface de bloco e ZenithFS v1 concluídos e validados em build, 12 testes CTest, QEMU/OVMF e GDB (workflow #304).
-- Próxima fase: 13 — Entrada e saída.
+- Fase 13: I/O genérico, handles, permissões, read/write/poll/control e UART serial0 concluídos e validados em build, 13 testes CTest, QEMU/OVMF e GDB (workflow #318).
+- Próxima fase: 14 — Segurança.
 
 ## Regras de avanço
 

@@ -56,6 +56,7 @@ O ZBL executa antes do kernel e encerra sua participação após o handoff. Ele 
 | [PCI.md](PCI.md) | Enumeração PCI x86_64 e limites de suporte |
 | [VFS.md](VFS.md) | Mounts, paths, handles e contrato de operações de arquivos |
 | [ZENITHFS-FORMAT.md](ZENITHFS-FORMAT.md) | Layout em disco, CRC32, commit e recuperação ZenithFS v1 |
+| [IO-SUBSYSTEM.md](IO-SUBSYSTEM.md) | Registro de dispositivos, handles, read/write/poll/control e integração serial |
 | [SECURITY-AND-ERRORS.md](SECURITY-AND-ERRORS.md) | Ring 0/3, proteção, erros, panic e logging |
 | [DECISIONS.md](DECISIONS.md) | registro de decisões arquiteturais |
 | [../PHASE-1.md](../PHASE-1.md) | escopo e critérios de conclusão da Fase 1 |
