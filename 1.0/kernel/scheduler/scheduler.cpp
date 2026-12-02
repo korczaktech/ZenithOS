@@ -18,6 +18,14 @@ u64 created_count = 0;
 u64 completed_count = 0;
 bool initialized = false;
 bool started = false;
+#if !defined(ZENITH_SCHEDULER_HOST_TEST)
+u64 trace_events = 0;
+void trace(char value) {
+    asm volatile("outb %0,%1" :: "a"(value), "Nd"(static_cast<u16>(0xE9)));
+}
+#else
+void trace(char) {}
+#endif
 u64 next_ready_thread(u64 after) {
     for (u64 offset = 1; offset <= kMaximumThreads; ++offset) {
         const u64 index = (after + offset) % kMaximumThreads;
@@ -26,9 +34,11 @@ u64 next_ready_thread(u64 after) {
     return kMaximumThreads;
 }
 [[noreturn]] void thread_bootstrap() {
+    trace('B');
     ThreadEntry entry = threads[current_index].entry;
     void* argument = threads[current_index].argument;
     if (entry) entry(argument);
+    trace('R');
     exit_current();
 }
 }
@@ -95,6 +105,7 @@ void yield() {
 #if !defined(ZENITH_SCHEDULER_HOST_TEST)
     arch::x86_64::disable_interrupts();
 #endif
+    trace('X');
     threads[current_index].state = ThreadState::Terminated;
     ++completed_count;
 #if !defined(ZENITH_SCHEDULER_HOST_TEST)
@@ -104,6 +115,7 @@ void yield() {
 }
 arch::x86_64::InterruptFrame* on_interrupt(arch::x86_64::InterruptFrame* frame) {
     if (!initialized || !started || !frame) return frame;
+    if (trace_events < 32) { trace('D'); ++trace_events; }
     threads[current_index].frame = frame;
     if (threads[current_index].state == ThreadState::Running)
         threads[current_index].state = ThreadState::Ready;
@@ -114,6 +126,7 @@ arch::x86_64::InterruptFrame* on_interrupt(arch::x86_64::InterruptFrame* frame) 
         return frame;
     }
     current_index = next;
+    if (trace_events < 32) trace('C');
     threads[current_index].state = ThreadState::Running;
     ++threads[current_index].context_switches;
     return threads[current_index].frame;
