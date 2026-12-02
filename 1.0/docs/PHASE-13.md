@@ -1,6 +1,6 @@
 # Fase 13 — Entrada e saída (I/O)
 
-**Estado:** concluída e validada pela CI no workflow #318 (build, 13 testes CTest, QEMU/OVMF e GDB).
+**Estado:** concluída e validada pela CI no workflow #323 (build, 13 testes CTest, QEMU/OVMF e GDB).
 
 ## Objetivo
 
@@ -16,8 +16,8 @@ Fornecer uma interface uniforme de I/O para o kernel e servir como contrato de b
 - [x] Contagem de bytes, handles ativos e falhas.
 - [x] Adaptação da UART 16550 existente como dispositivo serial0.
 - [x] Autoteste no boot: open, write, poll, leitura não bloqueante sem dados, close e validação de invariantes.
-- [x] Testes host-side de registro, duplicidade, permissões, ciclo de vida, leitura/escrita, poll, control, WouldBlock e estatísticas.
-- [x] Build, 13 testes CTest, boot QEMU/OVMF e GDB aprovados na CI (workflow #318).
+- [x] Testes host-side de registro, duplicidade, permissões, handles inválidos, ciclo de vida, leitura/escrita, poll, control, WouldBlock e estatísticas.
+- [x] Build, 13 testes CTest, boot QEMU/OVMF e GDB aprovados na CI (workflow #323).
 
 ## API pública
 
@@ -68,7 +68,7 @@ A fase entrega um contrato comum utilizável por consumidores do kernel. Aplica�
 
 ## Resultado da validação
 
-- Workflow: [ZenithOS Build #318](https://github.com/korczaktech/ZenithOS/actions/runs/46980340323).
+- Workflow: [ZenithOS Build #323](https://github.com/korczaktech/ZenithOS/actions/runs/46980749852).
 - Build freestanding do kernel e bootloader aprovado.
 - CTest: 13/13 testes aprovados, incluindo generic-io-subsystem-test.
 - QEMU/OVMF: boot completo; smoke test exigiu ZENITH_IO_READY e ZENITH_IO_SELF_TEST_PASS, validando a integração serial0.

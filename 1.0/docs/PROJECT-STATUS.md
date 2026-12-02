@@ -14,7 +14,7 @@
 - Fase 10 — Núcleo de execução: concluída e validada em build, 8 testes CTest, QEMU/OVMF e GDB (workflow #257).
 - Fase 11 — Drivers e hardware: ZDF, enumeração PCI e UART 16550 concluídos e validados em build, 10 testes CTest, QEMU/OVMF e GDB (workflow #276).
 - Fase 12 — Sistema de arquivos: VFS, contrato de bloco e ZenithFS v1 concluídos e validados em build, 12 testes CTest, QEMU/OVMF e GDB (workflow #304).
-- Fase 13 — Entrada e saída: API genérica de dispositivos, handles, read/write/poll/control e integração UART serial0 concluídas e validadas em build, 13 testes CTest, QEMU/OVMF e GDB (workflow #318, run ID 46980340323).
+- Fase 13 — Entrada e saída: API genérica de dispositivos, handles, read/write/poll/control e integração UART serial0 concluídas e validadas em build, 13 testes CTest, QEMU/OVMF e GDB (workflow #323, run ID 46980749852).
 - Próxima fase: 14 — Segurança.
 - Versão: 0.0.1.
 - Plataforma: x86_64 / UEFI.
@@ -45,7 +45,7 @@
 | Spinlock | Implementado para single-core com IRQ local desabilitada | include/zenith/kernel/spinlock.hpp |
 | QEMU/OVMF | Smoke test IDT, #BP, IRQ0, PMM, VMM, heap, scheduler, VFS, ZenithFS e I/O genérico aprovado em QEMU/OVMF | scripts/uefi-smoke.sh |
 | GDB remoto | Smoke test de conexão e símbolos aprovado | scripts/gdb-smoke.sh |
-| Workflow de CI | Fase 13 validada: build, 13 testes CTest, boot QEMU/OVMF e GDB (workflow #318, run ID 46980340323) | .github/workflows/build.yml |
+| Workflow de CI | Fase 13 validada: build, 13 testes CTest, boot QEMU/OVMF e GDB (workflow #323, run ID 46980749852) | .github/workflows/build.yml |
 | ZDF | Implementado e validado em CI/QEMU | include/zenith/drivers/device.hpp e kernel/drivers/core/framework.cpp |
 | PCI x86_64 | Implementado e validado em CI/QEMU | include/zenith/arch/x86_64/pci.hpp e kernel/arch/x86_64/pci.cpp |
 | UART 16550 COM1 | Implementado e validado em CI/QEMU | include/zenith/drivers/serial.hpp e kernel/drivers/serial/uart16550.cpp |

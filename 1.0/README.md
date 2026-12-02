@@ -22,7 +22,7 @@ As Fases 0 e 1 definiram a fundação e os contratos arquiteturais. A Fase 2 est
 - Evidência da Fase 10: [workflow #257](https://github.com/korczaktech/ZenithOS/actions/runs/46968802841).
 - Evidência da Fase 11: [workflow #276](https://github.com/korczaktech/ZenithOS/actions/runs/46976653329).
 - Evidência da Fase 12: [workflow #304](https://github.com/korczaktech/ZenithOS/actions/runs/46979173867).
-- Evidência da Fase 13: [workflow #318](https://github.com/korczaktech/ZenithOS/actions/runs/46980340323).
+- Evidência da Fase 13: [workflow #323](https://github.com/korczaktech/ZenithOS/actions/runs/46980749852).
 - Próxima fase: 14 — segurança.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
