@@ -30,8 +30,9 @@ O roadmap define a sequência de construção. Uma fase só é concluída quando
 ## Estado de execução
 
 - Fases 0 a 5: concluídas conforme seus critérios documentados.
-- Fase 6: implementação integrada; validação automatizada em andamento.
-- Próxima fase após aprovação: 7 — Memória física.
+- Fase 6: implementação integrada; validação automatizada pendente.
+- Fase 7: PMM buddy integrado; validação automatizada pendente.
+- Próxima fase após aprovação: 8 — Memória virtual.
 
 ## Regras de avanço
 
