@@ -10,7 +10,7 @@ As Fases 0 e 1 definiram a fundação e os contratos arquiteturais. A Fase 2 est
 - Fase 2: implementada e validada pela CI.
 - Fase 3: implementada e validada pela CI.
 - Fase 4: ZBL implementado; boot real do kernel e validação do BootInfo aprovados em QEMU/OVMF.
-- Fase 5: inicialização do kernel implementada; validação final pela CI em andamento.
+- Fase 5: inicialização do kernel implementada e validada pela CI em QEMU/OVMF.
 - Próxima fase: 6 — interrupções e exceções.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
