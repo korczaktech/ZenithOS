@@ -17,7 +17,8 @@
 - Fase 13 — Entrada e saída: API genérica de dispositivos, handles, read/write/poll/control e integração UART serial0 concluídas e validadas em build, 13 testes CTest, QEMU/OVMF e GDB (workflow #323, run ID 46980749852).
 - Fase 14 — Segurança: principals, ACLs, capabilities e autorização aplicada a handles de I/O concluídos e validados em build, 14 testes CTest, QEMU/OVMF e GDB (workflow #347, run ID 46982777805).
 - Fase 15 — Syscalls: ABI x86_64 v1.0 via int 0x80, despacho, validação CPL0 e integração com scheduler/temporizador implementados e validados em build, 15 testes CTest, QEMU/OVMF e GDB (workflow #352, run ID 46984954998).
-- Próxima fase: 16 — Ambiente de usuário.
+- Fase 16 — Ambiente de usuário: implementação integrada de GDT/TSS, RSP0 por thread, processos com principals User, ELF64 estático, espaços de endereço independentes, execução Ring 3, syscalls CPL3 v1.1, wrappers de usuário e isolamento/reap de falhas; validação final pendente da CI deste commit.
+- Próxima fase após validação: 17 — Interface do sistema.
 - Versão: 0.0.1.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
@@ -43,9 +44,9 @@
 | VMM | Implementado e validado | include/zenith/mm/virtual.hpp, kernel/mm/virtual.cpp e kernel/tests/mm/virtual_test.cpp |
 | Heap do kernel | Implementado e validado (2 MiB, canários, realloc e coalescência) | include/zenith/mm/heap.hpp, kernel/mm/heap.cpp e kernel/tests/mm/heap_test.cpp |
 | Threads e scheduler | Implementados e validados em CI/QEMU | include/zenith/kernel/scheduler.hpp, kernel/scheduler/scheduler.cpp e kernel/tests/scheduler |
-| Troca de contexto | Integrada ao frame long-mode completo (RSP/SS), IRQ0 e int 0x30; validada em QEMU/OVMF | include/zenith/arch/x86_64/context.hpp e kernel/arch/x86_64/interrupts |
+| Troca de contexto | Integrada ao frame long-mode completo (RSP/SS), IRQ0, int 0x30, alternância CR3 e contextos Ring 3; validação da Fase 16 pendente | include/zenith/arch/x86_64/context.hpp e kernel/arch/x86_64/interrupts |
 | Spinlock | Implementado para single-core com IRQ local desabilitada | include/zenith/kernel/spinlock.hpp |
-| QEMU/OVMF | Smoke test IDT, #BP, IRQ0, PMM, VMM, heap, scheduler, segurança, syscalls, VFS, ZenithFS e I/O genérico aprovado em QEMU/OVMF | scripts/uefi-smoke.sh |
+| QEMU/OVMF | Smoke test anterior aprovado; novo smoke inclui execução ELF64 em Ring 3, syscalls de usuário e isolamento de UD2; aguardando CI da Fase 16 | scripts/uefi-smoke.sh |
 | GDB remoto | Smoke test de conexão e símbolos aprovado | scripts/gdb-smoke.sh |
 | Workflow de CI | Fases 6–8 e integração atual validadas: build, 15 testes CTest, boot QEMU/OVMF e GDB (workflow #360, run ID 46988611789) | .github/workflows/build.yml |
 | ZDF | Implementado e validado em CI/QEMU | include/zenith/drivers/device.hpp e kernel/drivers/core/framework.cpp |
@@ -53,7 +54,7 @@
 | UART 16550 COM1 | Implementado e validado em CI/QEMU | include/zenith/drivers/serial.hpp e kernel/drivers/serial/uart16550.cpp |
 | I/O genérico | Implementado e validado: registry, handles, ACL por principal, read/write/poll/control e estatísticas | include/zenith/io/io.hpp e kernel/io/io.cpp |
 | Segurança | Implementada e validada: principals, níveis de privilégio, ACL owner/group/other, capabilities e prevenção de elevação | include/zenith/security/security.hpp e kernel/security/security.cpp |
-| Syscalls | ABI v1.0 via int 0x80, despachante CPL0, GetThreadId/GetUptimeTicks/Yield/GetAbiVersion, 15/15 CTest e QEMU/OVMF | include/zenith/syscall/syscall.hpp e kernel/syscall/syscall.cpp |
+| Syscalls | ABI v1.1 via int 0x80, gate DPL3 condicionado a processo válido, GetThreadId/GetUptimeTicks/Yield/GetAbiVersion/Exit/GetProcessId; validação final pendente | include/zenith/syscall/syscall.hpp e kernel/syscall/syscall.cpp |
 | Autorização de dispositivos | ACL aplicada em open_as e revalidada em read/write/control/poll | include/zenith/io/io.hpp e kernel/io/io.cpp |
 | Outros drivers (USB, armazenamento, rede, gráficos) | Planejados | fases posteriores |
 | Interface de bloco | Implementada e testada; backend físico ainda não disponível | include/zenith/storage/block.hpp |
@@ -61,7 +62,12 @@
 | ZenithFS v1 | Implementado e validado: metadados redundantes, CRC32, copy-on-write e recuperação de geração | include/zenith/filesystem/zenithfs.hpp e kernel/filesystem/zenithfs/zenithfs.cpp |
 | Drivers físicos de armazenamento | Planejados | AHCI, NVMe, virtio-blk e USB mass storage |
 | ZIPC / ZSF | Planejados | fases posteriores |
-| User space / Zeus | Planejados | fases posteriores |
+| GDT e TSS | GDT própria, TSS x86_64, seletor TSS e RSP0 por thread implementados; validação QEMU pendente | kernel/arch/x86_64/interrupts/interrupts.cpp e interrupts.asm |
+| Processos | Até 8 processos, principal User por processo, estados e reap de memória/principal implementados | include/zenith/process/process.hpp e kernel/process/process.cpp |
+| Carregador de usuário | Parser ELF64 ET_EXEC estático, validação de segmentos e mapeamento W^X; sem linker dinâmico | include/zenith/process/elf.hpp e kernel/process/elf.cpp |
+| Biblioteca de syscalls de usuário | Wrappers freestanding para syscalls ABI v1.1 | include/zenith/user/syscall.hpp |
+| User space | GDT/TSS, processos, carregador ELF64 estático, memória isolada, Ring 3, syscalls CPL3 e wrappers mínimos; validação final pendente | docs/PHASE-16.md e kernel/process |
+| Zeus / interface do sistema | Planejados | Fase 17 |
 
 ## Classificação
 

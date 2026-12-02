@@ -9,6 +9,7 @@ using ThreadEntry = void (*)(void*);
 struct ThreadInfo { u64 id; ThreadState state; u64 context_switches; bool valid; };
 bool initialize();
 u64 create_thread(ThreadEntry entry, void* argument = nullptr);
+u64 create_user_thread(u64 entry_point, u64 user_stack, u64 address_space_root);
 bool start();
 void yield();
 [[noreturn]] void exit_current();

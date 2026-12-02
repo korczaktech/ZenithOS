@@ -20,7 +20,7 @@ O roadmap define a sequência de construção. Uma fase só é concluída quando
 | 13 | Entrada e saída | Interfaces uniformes de I/O para kernel e aplicações |
 | 14 | Segurança | Privilégios, isolamento e controle de acesso |
 | 15 | Syscalls | ABI de chamadas de sistema validada |
-| 16 | Ambiente de usuário | Carregador de executáveis, bibliotecas e execução em Ring 3 |
+| 16 | Ambiente de usuário | Carregador ELF64 estático, wrappers de syscalls, processos isolados e execução em Ring 3 |
 | 17 | Interface do sistema | Zeus, shell e interface básica de usuário |
 | 18 | Recursos avançados | Rede, USB, áudio, energia e suporte ampliado |
 | 19 | Integração completa | Subsistemas integrados e testes de ponta a ponta |
@@ -40,7 +40,8 @@ O roadmap define a sequência de construção. Uma fase só é concluída quando
 - Fase 13: I/O genérico, handles, permissões, read/write/poll/control e UART serial0 concluídos e validados em build, 13 testes CTest, QEMU/OVMF e GDB (workflow #323).
 - Fase 14: principals, ACLs, capabilities e autorização de dispositivos I/O concluídos e validados em build, 14 testes CTest, QEMU/OVMF e GDB (workflow #347).
 - Fase 15: ABI de syscalls v1.0 via int 0x80 e integração com scheduler/temporizador implementadas e validadas em build, 15 testes CTest, QEMU/OVMF e GDB (workflow #352, run ID 46984954998).
-- Próxima fase: 16 — Ambiente de usuário.
+- Fase 16: GDT/TSS, RSP0 por thread, processos com principals User, parser/carregador ELF64 estático, espaços de endereço por processo, execução Ring 3, syscalls CPL3 sem ponteiros, biblioteca mínima de syscalls e isolamento/reap de falhas implementados; validação final pendente da CI do commit desta fase.
+- Próxima fase: 17 — Interface do sistema.
 
 ## Regras de avanço
 

@@ -4,6 +4,9 @@
 #include <zenith/mm/virtual.hpp>
 #include <zenith/mm/heap.hpp>
 #include <zenith/kernel/scheduler.hpp>
+#include <zenith/process/process.hpp>
+#include <zenith/arch/x86_64/interrupts.hpp>
+#include "../tests/process/user_smoke_elf.hpp"
 #include <zenith/kernel/spinlock.hpp>
 #include <zenith/abi/boot_info.hpp>
 #include <zenith/drivers/device.hpp>
@@ -534,6 +537,48 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     asm volatile("int $0x80" : "+a"(syscall_result) :: "rcx", "r11", "memory");
     if (syscall_result != 0) panic("SYSCALL_YIELD_FAILED");
     debugcon_write("ZENITH_SYSCALL_SELF_TEST_PASS\\n");
+    if (!zenith::arch::x86_64::zenith_arch_user_mode_ready()) panic("USER_MODE_ARCH_NOT_READY");
+    if (!zenith::process::initialize()) panic("PROCESS_INITIALIZATION_FAILED");
+    alignas(4096) static u8 user_smoke_image[8192]{};
+    const u64 user_smoke_size = zenith::process::test::build_smoke_elf(user_smoke_image, sizeof(user_smoke_image));
+    u64 user_smoke_pid = 0;
+    if (!user_smoke_size || zenith::process::create(user_smoke_image, user_smoke_size, &user_smoke_pid) != zenith::process::Status::Success)
+        panic("USER_PROCESS_CREATE_FAILED");
+    if (!zenith::process::validate()) panic("PROCESS_INVARIANT_FAILED");
+    zenith::process::Info initial_user_info{};
+    zenith::security::Principal initial_user_principal{};
+    if (!zenith::process::get_info(user_smoke_pid, &initial_user_info) ||
+        !zenith::security::get_principal(initial_user_info.principal_id, &initial_user_principal) ||
+        initial_user_principal.privilege != zenith::security::PrivilegeLevel::User ||
+        initial_user_principal.capabilities != 0)
+        panic("USER_PRINCIPAL_ASSOCIATION_FAILED");
+    debugcon_write("ZENITH_USERMODE_READY\n");
+    if (!start()) panic("USER_PROCESS_SCHEDULER_FAILED");
+    zenith::process::Info user_smoke_info{};
+    if (!zenith::process::get_info(user_smoke_pid, &user_smoke_info) ||
+        user_smoke_info.state != zenith::process::State::Exited || user_smoke_info.exit_code != 0)
+        panic("USER_PROCESS_EXECUTION_FAILED");
+    if (!zenith::process::reap_terminated() || !zenith::process::validate() ||
+        !zenith::process::get_info(user_smoke_pid, &user_smoke_info) ||
+        user_smoke_info.state != zenith::process::State::Reaped)
+        panic("USER_PROCESS_REAP_FAILED");
+    // A second user process deliberately executes UD2. The kernel must reap
+    // the faulting process without panicking or corrupting the kernel context.
+    user_smoke_image[4096] = 0x0F;
+    user_smoke_image[4097] = 0x0B;
+    u64 faulting_pid = 0;
+    if (zenith::process::create(user_smoke_image, user_smoke_size, &faulting_pid) != zenith::process::Status::Success)
+        panic("USER_FAULT_PROCESS_CREATE_FAILED");
+    if (!start()) panic("USER_FAULT_SCHEDULER_FAILED");
+    zenith::process::Info faulting_info{};
+    if (!zenith::process::get_info(faulting_pid, &faulting_info) ||
+        faulting_info.state != zenith::process::State::Faulted ||
+        faulting_info.fault_vector != 6)
+        panic("USER_FAULT_ISOLATION_FAILED");
+    if (!zenith::process::reap_terminated() || !zenith::process::validate())
+        panic("USER_FAULT_REAP_FAILED");
+    debugcon_write("ZENITH_USERMODE_SELF_TEST_PASS\n");
+
     debugcon_write("ZENITH_KERNEL_ENTRY_READY\n");
     halt();
 }

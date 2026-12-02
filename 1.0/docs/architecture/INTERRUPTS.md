@@ -24,7 +24,7 @@ A rotina comum de exceção não deve tentar continuar após falha irrecuperáve
 | 32–47 | IRQs do PIC 8259 remapeadas |
 | 48 | Reschedule por interrupção de software (`int 0x30`) |
 | 49–127 | Reservados; vetores não implementados causam panic |
-| 128 | Syscall ABI v1.0 (`int 0x80`, gate DPL 0 nesta versão) |
+| 128 | Syscall ABI v1.0 (`int 0x80`, gate DPL 3 após a Fase 16) |
 | 129–223 | Reservados para expansão do kernel |
 | 224–239 | IPIs futuros; SMP ainda não está ativo |
 | 240–254 | Reservados para APIC/timer e expansão |
@@ -51,7 +51,7 @@ Alvo arquitetural futuro: Local APIC e IOAPIC descobertos via ACPI MADT, com tim
 
 ## 6. TSS e stacks
 
-Limite atual: a TSS ainda não está configurada e não existem IST stacks ativas. O gate de syscall permanece DPL 0 até que a Fase 16 implemente TSS e kernel stacks confiáveis por thread.
+A Fase 16 instala uma TSS x86_64 e atualiza RSP0 para a stack de kernel da thread selecionada. Isso permite a transição Ring 3 → Ring 0. ISTs dedicadas para double fault, NMI e machine check continuam pendentes.
 
 Alvo futuro: TSS por CPU, kernel stack para transições a Ring 0 e IST dedicadas para double fault, NMI e machine check, com guard pages quando possível.
 
@@ -82,6 +82,6 @@ Toda exceção fatal gera diagnóstico mínimo e consistente. Testes devem provo
 
 A implementação funcional nesta etapa ainda usa o PIC 8259 remapeado para os vetores 32–47 e o PIT em 100 Hz. O IRQ0 incrementa o contador monotônico de ticks, envia EOI ao PIC mestre e entrega o frame de interrupção ao scheduler. O vetor 48 é reservado como interrupção de software de Ring 0 para yield voluntário; não é um vetor de dispositivo.
 
-O frame comum contém os registradores gerais, vetor, código de erro e o estado RIP/CS/RFLAGS/RSP/SS. Em long mode, a CPU salva SS:RSP incondicionalmente; o contexto sintético de uma nova thread também precisa fornecer esses dois campos. O dispatcher retorna o frame que deve ser restaurado pelo epílogo Assembly, permitindo trocar de kernel thread sem abandonar o caminho comum de interrupção.
+O frame comum contém os registradores gerais, vetor, código de erro e o estado RIP/CS/RFLAGS/RSP/SS. Em transições Ring 3 → Ring 0, a CPU usa TSS.RSP0. O epílogo seleciona DS/ES conforme o CPL do contexto restaurado. O dispatcher retorna o frame que deve ser restaurado pelo epílogo Assembly, permitindo trocar de kernel thread sem abandonar o caminho comum de interrupção.
 
-APIC, IOAPIC, TSS/IST dedicadas e SMP continuam como objetivos arquiteturais futuros; não são declarados como implementados nesta fase.
+APIC, IOAPIC, IST dedicadas e SMP continuam como objetivos arquiteturais futuros; TSS/RSP0 por thread está implementada na Fase 16.

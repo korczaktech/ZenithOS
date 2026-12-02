@@ -44,9 +44,9 @@ O VMM da Fase 8 fornece page tables independentes por espaço de endereço, bit 
 
 ## Limites conhecidos
 
-- O kernel ainda executa apenas em Ring 0. A enumeração `PrivilegeLevel::User` é metadado de identidade, não uma prova de que o modo usuário já pode executar programas.
-- TSS, IST, troca de stack privilegiada e entrada/saída Ring 3 ainda não estão implementados. A Fase 15 adiciona apenas a ABI de syscalls via `int 0x80` com gate DPL 0 e validação CPL0; a entrada de usuário e a transição de privilégio segura ficam para a Fase 16.
-- Principals ainda não estão associados automaticamente às kernel threads do scheduler; a associação será feita com o modelo de processos.
+- A política de principals continua independente do CPL efetivo. A Fase 16 associa cada processo a um principal User e executa suas threads em Ring 3; a enumeração de privilégio, isoladamente, não substitui a validação do hardware.
+- Na conclusão da Fase 14, TSS, IST, troca de stack privilegiada e entrada/saída Ring 3 ainda não estavam implementados. A Fase 16 adiciona GDT/TSS, RSP0 por thread, entrada Ring 3 e habilita o gate int 0x80 em DPL 3 após preparar a stack privilegiada.
+- A Fase 16 associa processos a principals User; kernel threads sem processo continuam usando o principal Kernel/System conforme o caminho de execução.
 - ACLs são mantidas em memória. Persistência e permissões de arquivos no VFS/ZenithFS serão integradas em etapa posterior.
 - A proteção de drivers Ring 0 não é isolada: drivers continuam código privilegiado confiável.
 - O modelo de sincronização permanece single-core; SMP exige revisão dos locks e do ciclo de vida dos principals.

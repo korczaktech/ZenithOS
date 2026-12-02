@@ -48,7 +48,7 @@ SSE2 é requisito da plataforma inicial. AVX, AVX2 e extensões posteriores são
 
 ## 5. Syscall ABI v1.0
 
-A implementação atual usa a interrupção de software `int 0x80` como ponto de entrada da ABI v1.0. A versão inicial foi deliberadamente limitada a chamadas internas em CPL0; o gate permanece DPL 0 até que a Fase 16 implemente TSS, stacks de kernel por thread e transições seguras de Ring 3.
+A implementação usa a interrupção de software int 0x80 como ponto de entrada da ABI v1.0. A Fase 15 validou inicialmente o gate em DPL 0. A Fase 16 instala GDT/TSS, atualiza RSP0 por thread e eleva o gate para DPL 3 para permitir chamadas sem ponteiros a partir de processos Ring 3.
 
 | Campo | Registrador |
 |---|---|
@@ -61,9 +61,9 @@ A implementação atual usa a interrupção de software `int 0x80` como ponto de
 | Argumento 5 | R8 (reservado) |
 | Argumento 6 | R9 (reservado) |
 
-A versão ABI é `0x00010000`. Os números atuais são GetThreadId (0), GetUptimeTicks (1), Yield (2) e GetAbiVersion (3). Erros são retornados como valores negativos definidos pelo contrato de syscalls. O dispatcher valida o vetor, o estado de inicialização e o nível de privilégio antes de executar a chamada.
+A versão ABI atual é `0x00010001` (v1.1); a versão original da Fase 15 era `0x00010000` (v1.0). Os números atuais são GetThreadId (0), GetUptimeTicks (1), Yield (2) e GetAbiVersion (3). Erros são retornados como valores negativos definidos pelo contrato de syscalls. O dispatcher valida o vetor, o estado de inicialização e o nível de privilégio antes de executar a chamada.
 
-A implementação v1.0 não habilita chamadas a partir de Ring 3 e não deve ser descrita como uma interface de user space já disponível. A Fase 16 deverá adicionar a infraestrutura de privilégio, validação/cópia segura de argumentos e entrada/retorno de user mode. Uma futura migração para a instrução `SYSCALL/SYSRET` exige ADR própria, configuração dos MSRs, troca segura de stack e testes de retorno; não altera silenciosamente o contrato v1.0.
+A implementação v1.0 habilita chamadas CPL3 para processos registrados. Os IDs 0–5 incluem GetThreadId, GetUptimeTicks, Yield, GetAbiVersion, Exit e GetProcessId. Nenhuma chamada aceita ponteiros nesta versão; validação e cópia de buffers de usuário serão necessárias antes de adicionar syscalls com memória externa. Uma futura migração para a instrução `SYSCALL/SYSRET` exige ADR própria, configuração dos MSRs, troca segura de stack e testes de retorno; não altera silenciosamente o contrato v1.0.
 
 ## 6. Context switch
 

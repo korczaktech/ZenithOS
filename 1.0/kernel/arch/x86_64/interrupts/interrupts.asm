@@ -84,6 +84,15 @@ zenith_interrupt_common:
     pop rbx
     pop rax
     add rsp, 16
+    push rax
+    mov ax, 0x10
+    test byte [rsp + 16], 3
+    jz .restore_segments
+    mov ax, 0x23
+.restore_segments:
+    mov ds, ax
+    mov es, ax
+    pop rax
     iretq
 
 SECTION .rodata
@@ -95,3 +104,20 @@ zenith_isr_stub_table:
     dq zenith_isr_%+i
 %assign i i+1
 %endrep
+
+SECTION .text
+GLOBAL zenith_arch_load_gdt
+zenith_arch_load_gdt:
+    lgdt [rdi]
+    push qword 0x08
+    lea rax, [rel .reload_cs]
+    push rax
+    retfq
+.reload_cs:
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
+    mov ss, ax
+    mov ax, 0x28
+    ltr ax
+    ret

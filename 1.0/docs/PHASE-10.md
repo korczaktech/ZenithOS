@@ -50,7 +50,7 @@ Autoteste QEMU/OVMF:
 
 ## Limites explícitos
 
-- Apenas kernel threads em Ring 0; não há troca para Ring 3.
+- A Fase 10 entregou kernel threads em Ring 0. A Fase 16 estende o scheduler com contextos Ring 3, CR3 por processo e atualização de RSP0.
 - Single-core: sem balanceamento entre CPUs nem inicialização SMP.
 - Até 16 slots fixos, stacks estáticas de 16 KiB; slots terminados não são reutilizados.
 - Round-robin sem prioridades, afinidade, sleep, wait queues, semáforos ou mutexes bloqueantes.

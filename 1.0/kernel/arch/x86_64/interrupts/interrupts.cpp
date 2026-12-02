@@ -4,8 +4,10 @@
 #include <zenith/arch/x86_64/context.hpp>
 #include <zenith/kernel/scheduler.hpp>
 #include <zenith/syscall/syscall.hpp>
+#include <zenith/process/process.hpp>
 
 extern "C" void zenith_isr_128();
+extern "C" void zenith_arch_load_gdt(const void* descriptor);
 
 namespace {
 using zenith::u8;
@@ -33,6 +35,26 @@ static_assert(sizeof(Idtr) == 10);
 using InterruptFrame = zenith::arch::x86_64::InterruptFrame;
 
 alignas(16) IdtGate idt[256];
+struct __attribute__((packed)) TaskStateSegment {
+    u32 reserved0; u64 rsp0, rsp1, rsp2; u64 reserved1;
+    u64 ist1, ist2, ist3, ist4, ist5, ist6, ist7; u64 reserved2; u16 reserved3; u16 iomap_base;
+};
+static_assert(sizeof(TaskStateSegment) == 104);
+struct __attribute__((packed)) Gdtr { u16 limit; u64 base; };
+alignas(16) u64 gdt[7]{}; alignas(16) TaskStateSegment tss{}; bool user_mode_initialized = false;
+alignas(16) u8 bootstrap_privilege_stack[16 * 1024]{};
+void initialize_gdt_tss() {
+    gdt[0] = 0; gdt[1] = 0x00AF9A000000FFFFULL; gdt[2] = 0x00CF92000000FFFFULL;
+    gdt[3] = 0x00AFFA000000FFFFULL; gdt[4] = 0x00CFF2000000FFFFULL;
+    tss = {}; tss.rsp0 = reinterpret_cast<u64>(&bootstrap_privilege_stack[sizeof(bootstrap_privilege_stack)]);
+    tss.iomap_base = sizeof(TaskStateSegment);
+    const u64 base = reinterpret_cast<u64>(&tss); constexpr u64 limit = sizeof(TaskStateSegment) - 1;
+    gdt[5] = (limit & 0xFFFFULL) | ((base & 0xFFFFFFULL) << 16) | (0x89ULL << 40) |
+             (((limit >> 16) & 0xFULL) << 48) | (((base >> 24) & 0xFFULL) << 56);
+    gdt[6] = base >> 32;
+    const Gdtr descriptor{static_cast<u16>(sizeof(gdt) - 1), reinterpret_cast<u64>(&gdt[0])};
+    zenith_arch_load_gdt(&descriptor); user_mode_initialized = true;
+}
 volatile u64 timer_ticks = 0;
 volatile u64 breakpoint_count = 0;
 constexpr u16 kPicMasterCommand = 0x20;
@@ -128,6 +150,10 @@ void configure_pit(u32 frequency) {
 extern "C" InterruptFrame* zenith_interrupt_dispatch(InterruptFrame* frame) {
     const u64 vector = frame->vector;
     if (vector < 32) {
+        if ((frame->cs & 3ULL) == 3ULL && vector != 3) {
+            const u64 address = vector == 14 ? zenith::arch::x86_64::read_cr2() : 0;
+            zenith::process::fault_current(vector, frame->error_code, address);
+        }
         if (vector == 3) {
             breakpoint_count = breakpoint_count + 1;
             return frame;
@@ -172,12 +198,13 @@ extern "C" InterruptFrame* zenith_interrupt_dispatch(InterruptFrame* frame) {
 
 extern "C" void zenith_interrupts_initialize() {
     zenith::arch::x86_64::disable_interrupts();
+    initialize_gdt_tss();
     for (u32 vector = 0; vector < 256; ++vector) {
         set_gate(static_cast<u8>(vector), zenith_isr_stub_table[vector]);
     }
     // DPL 0 until Phase 16 provides TSS and a trusted per-thread kernel stack.
     set_gate(static_cast<u8>(zenith::syscall::kInterruptVector),
-             reinterpret_cast<void*>(&zenith_isr_128), 0x8E);
+             reinterpret_cast<void*>(&zenith_isr_128), 0xEE);
     load_idt();
     remap_pic();
     // Only the PIT IRQ0 is unmasked. Other hardware IRQs remain disabled
@@ -202,3 +229,6 @@ extern "C" int zenith_interrupt_self_test() {
     zenith::arch::x86_64::disable_interrupts();
     return timer_ticks >= before_timer + 3 ? 0 : 2;
 }
+
+extern "C" void zenith_arch_set_kernel_stack(zenith::u64 stack_top) { if (user_mode_initialized && stack_top) tss.rsp0 = stack_top; }
+extern "C" bool zenith_arch_user_mode_ready() { return user_mode_initialized; }

@@ -37,7 +37,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: zenithos-phase-15-artifacts
+          name: zenithos-phase-16-artifacts
           path: |
             1.0/build/zenith.elf
             1.0/build/BOOTX64.EFI
@@ -53,6 +53,10 @@ jobs:
             1.0/build/io-tests.bin
             1.0/build/security-tests.bin
             1.0/build/syscall-tests.bin
+            1.0/build/process-elf-tests.bin
+            1.0/build/kernel-process.o
+            1.0/build/kernel-process-elf.o
+            1.0/build/user-syscall-abi.o
             1.0/build/kernel-syscall.o
             1.0/build/kernel-security.o
             1.0/build/uefi-smoke.log
