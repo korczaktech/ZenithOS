@@ -44,12 +44,12 @@ add_custom_command(OUTPUT "${BOOT_EFI}"
 add_custom_target(kernel ALL DEPENDS "${KERNEL_ELF}")
 add_custom_target(bootloader ALL DEPENDS "${BOOT_EFI}")
 add_custom_target(artifacts ALL DEPENDS "${KERNEL_ELF}" "${BOOT_EFI}")
-add_custom_command(OUTPUT "${OUT_DIR}/elf-loader-tests"
- COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror "${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/tests/elf_loader_test.cpp" -o "${OUT_DIR}/elf-loader-tests"
+add_custom_command(OUTPUT "${OUT_DIR}/elf-loader-tests.bin"
+ COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror "${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/tests/elf_loader_test.cpp" -o "${OUT_DIR}/elf-loader-tests.bin"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/tests/elf_loader_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/include/elf_loader.hpp" VERBATIM)
 add_custom_target(elf-loader-tests ALL DEPENDS "${OUT_DIR}/elf-loader-tests")
 enable_testing()
 add_test(NAME abi-contract-and-call-test COMMAND "${ABI_TEST}")
-add_test(NAME elf-loader-parser-test COMMAND "${OUT_DIR}/elf-loader-tests")
+add_test(NAME elf-loader-parser-test COMMAND "${OUT_DIR}/elf-loader-tests.bin")
 add_test(NAME artifact-format-validation COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/validate-artifacts.py" "${KERNEL_ELF}" "${BOOT_EFI}")
 add_custom_target(toolchain-info COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/toolchain-info.sh" USES_TERMINAL)
