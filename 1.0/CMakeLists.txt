@@ -116,11 +116,11 @@ add_custom_command(OUTPUT "${SCHEDULER_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/scheduler/scheduler_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/scheduler.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/scheduler.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/spinlock.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/arch/x86_64/registers.hpp" VERBATIM)
 add_custom_target(scheduler-tests ALL DEPENDS "${SCHEDULER_TEST}")
 add_custom_command(OUTPUT "${ZDF_TEST}"
- COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -I"${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/drivers/zdf_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/drivers/core/framework.cpp" -o "${ZDF_TEST}"
+ COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -I${CMAKE_CURRENT_SOURCE_DIR}/include "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/drivers/zdf_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/drivers/core/framework.cpp" -o "${ZDF_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/drivers/zdf_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/drivers/core/framework.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/drivers/device.hpp" VERBATIM)
 add_custom_target(zdf-tests ALL DEPENDS "${ZDF_TEST}")
 add_custom_command(OUTPUT "${PCI_TEST}"
- COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -DZENITH_PCI_HOST_TEST -I"${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/drivers/pci_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/pci.cpp" -o "${PCI_TEST}"
+ COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -DZENITH_PCI_HOST_TEST -I${CMAKE_CURRENT_SOURCE_DIR}/include "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/drivers/pci_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/pci.cpp" -o "${PCI_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/drivers/pci_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/pci.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/arch/x86_64/pci.hpp" VERBATIM)
 add_custom_target(pci-tests ALL DEPENDS "${PCI_TEST}")
 enable_testing()
