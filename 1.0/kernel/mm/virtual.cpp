@@ -1,0 +1,378 @@
+#include <zenith/mm/virtual.hpp>
+#include <zenith/mm/physical.hpp>
+#include <zenith/arch/x86_64/registers.hpp>
+
+namespace zenith::mm::virtual_memory {
+namespace {
+
+constexpr u64 kPresent = 1ULL;
+constexpr u64 kWritable = 1ULL << 1;
+constexpr u64 kUser = 1ULL << 2;
+constexpr u64 kPageSizeBit = 1ULL << 7;
+constexpr u64 kTableAddressMask = 0x000FFFFFFFFFF000ULL;
+constexpr u64 kBootstrapAddressLimit = 0x100000000ULL;
+constexpr u64 kKernelPml4Index = 511;
+
+PhysicalAddressResolver address_resolver = nullptr;
+u64 kernel_root = 0;
+u64 page_fault_count = 0;
+u64 page_fault_address = 0;
+u64 page_fault_error = 0;
+bool ready = false;
+
+void* resolve(u64 physical_address) {
+    if (!address_resolver || physical_address >= kBootstrapAddressLimit ||
+        (physical_address & kPageMask) != 0) {
+        return nullptr;
+    }
+    return address_resolver(physical_address);
+}
+
+u64* table(u64 physical_address) {
+    return static_cast<u64*>(resolve(physical_address));
+}
+
+u64 allocate_table() {
+    const u64 physical = physical::allocate_frame();
+    if (!physical || physical >= kBootstrapAddressLimit) {
+        if (physical) physical::free_frame(physical);
+        return 0;
+    }
+    auto* entries = table(physical);
+    if (!entries) {
+        physical::free_frame(physical);
+        return 0;
+    }
+    for (u64 i = 0; i < 512; ++i) entries[i] = 0;
+    return physical;
+}
+
+bool valid_permissions(PagePermissions permissions) {
+    return !(permissions.writable && permissions.executable);
+}
+
+bool valid_user_virtual(u64 address) {
+    const u64 index = (address >> 39) & 0x1FF;
+    return is_user_address(address) &&
+           index >= kFirstUserPml4Index &&
+           index <= kLastUserPml4Index;
+}
+
+bool ensure_child(u64* parent, u64 index, bool user, u64*& child) {
+    u64 entry = parent[index];
+    if (!(entry & kPresent)) {
+        const u64 physical = allocate_table();
+        if (!physical) return false;
+        entry = physical | kPresent | kWritable;
+        if (user) entry |= kUser;
+        parent[index] = entry;
+    } else {
+        if (entry & kPageSizeBit) return false;
+        if (user) {
+            entry |= kUser;
+            parent[index] = entry;
+        }
+    }
+    child = table(entry & kTableAddressMask);
+    return child != nullptr;
+}
+
+bool find_leaf(const AddressSpace& space, u64 virtual_address,
+               u64** leaf, u64* entries_out = nullptr) {
+    if (!space.root_physical || (space.root_physical & kPageMask)) return false;
+    auto* pml4 = table(space.root_physical);
+    if (!pml4) return false;
+
+    const u64 i4 = (virtual_address >> 39) & 0x1FF;
+    const u64 i3 = (virtual_address >> 30) & 0x1FF;
+    const u64 i2 = (virtual_address >> 21) & 0x1FF;
+    const u64 i1 = (virtual_address >> 12) & 0x1FF;
+
+    const u64 e4 = pml4[i4];
+    if (!(e4 & kPresent) || (e4 & kPageSizeBit)) return false;
+    auto* pdpt = table(e4 & kTableAddressMask);
+    if (!pdpt) return false;
+
+    const u64 e3 = pdpt[i3];
+    if (!(e3 & kPresent) || (e3 & kPageSizeBit)) return false;
+    auto* pd = table(e3 & kTableAddressMask);
+    if (!pd) return false;
+
+    const u64 e2 = pd[i2];
+    if (!(e2 & kPresent) || (e2 & kPageSizeBit)) return false;
+    auto* pt = table(e2 & kTableAddressMask);
+    if (!pt) return false;
+
+    if (leaf) *leaf = &pt[i1];
+    if (entries_out) *entries_out = e4 & e3 & e2;
+    return true;
+}
+
+void invalidate_if_active(const AddressSpace& space, u64 virtual_address) {
+    if (active_root_physical() == space.root_physical) {
+#ifdef ZENITH_VMM_HOST_TEST
+        (void)virtual_address;
+#else
+        arch::x86_64::invalidate_page(reinterpret_cast<const void*>(virtual_address));
+#endif
+    }
+}
+
+bool free_table_tree(u64 physical_address, u8 level) {
+    auto* entries = table(physical_address);
+    if (!entries) return false;
+
+    if (level > 1) {
+        for (u64 i = 0; i < 512; ++i) {
+            const u64 entry = entries[i];
+            if (!(entry & kPresent) || (entry & kPageSizeBit)) continue;
+            if (!free_table_tree(entry & kTableAddressMask,
+                                 static_cast<u8>(level - 1))) return false;
+        }
+    }
+    return physical::free_frame(physical_address);
+}
+
+}
+
+bool is_canonical(u64 address) {
+    const u64 upper = address >> 48;
+    const bool sign = ((address >> 47) & 1ULL) != 0;
+    return sign ? upper == 0xFFFF : upper == 0;
+}
+
+bool is_user_address(u64 address) {
+    return is_canonical(address) && ((address >> 47) & 1ULL) == 0;
+}
+
+bool initialize(u64 boot_root_physical, PhysicalAddressResolver resolver) {
+    if (ready || !resolver || !boot_root_physical ||
+        (boot_root_physical & kPageMask) ||
+        boot_root_physical >= kBootstrapAddressLimit) return false;
+
+    address_resolver = resolver;
+    auto* root = table(boot_root_physical);
+    if (!root) {
+        address_resolver = nullptr;
+        return false;
+    }
+
+    if (root[kRecursivePml4Index] & kPresent) {
+        address_resolver = nullptr;
+        return false;
+    }
+
+    kernel_root = boot_root_physical;
+    root[kRecursivePml4Index] = kernel_root | kPresent | kWritable;
+    ready = true;
+    return true;
+}
+
+bool is_initialized() {
+    return ready;
+}
+
+AddressSpace kernel_address_space() {
+    return {kernel_root};
+}
+
+bool create_address_space(AddressSpace* out_space) {
+    if (!ready || !out_space) return false;
+    const u64 root_physical = allocate_table();
+    if (!root_physical) return false;
+
+    auto* root = table(root_physical);
+    auto* kernel = table(kernel_root);
+    if (!root || !kernel) {
+        physical::free_frame(root_physical);
+        return false;
+    }
+
+    // Keep the supervisor-only low identity map and the higher-half kernel
+    // image. User mappings occupy independent lower-half PML4 slots 1..255.
+    root[0] = kernel[0];
+    root[kernel_root == root_physical ? 0 : kKernelPml4Index] =
+        kernel[kKernelPml4Index];
+    root[kRecursivePml4Index] = root_physical | kPresent | kWritable;
+    *out_space = {root_physical};
+    return true;
+}
+
+bool destroy_address_space(AddressSpace* space) {
+    if (!ready || !space || !space->root_physical ||
+        space->root_physical == kernel_root ||
+        space->root_physical == active_root_physical()) return false;
+
+    auto* root = table(space->root_physical);
+    if (!root) return false;
+
+    for (u64 i = kFirstUserPml4Index; i <= kLastUserPml4Index; ++i) {
+        const u64 entry = root[i];
+        if (!(entry & kPresent)) continue;
+        if (!free_table_tree(entry & kTableAddressMask, 3)) return false;
+        root[i] = 0;
+    }
+
+    const u64 root_physical = space->root_physical;
+    space->root_physical = 0;
+    return physical::free_frame(root_physical);
+}
+
+bool activate_address_space(const AddressSpace& space) {
+    if (!ready || !space.root_physical ||
+        (space.root_physical & kPageMask) ||
+        !table(space.root_physical)) return false;
+#ifdef ZENITH_VMM_HOST_TEST
+    extern u64 zenith_vmm_test_active_root;
+    zenith_vmm_test_active_root = space.root_physical;
+#else
+    arch::x86_64::write_cr3(space.root_physical);
+#endif
+    return true;
+}
+
+u64 active_root_physical() {
+#ifdef ZENITH_VMM_HOST_TEST
+    extern u64 zenith_vmm_test_active_root;
+    return zenith_vmm_test_active_root;
+#else
+    return arch::x86_64::read_cr3() & kTableAddressMask;
+#endif
+}
+
+bool map_page(const AddressSpace& space, u64 virtual_address,
+              u64 physical_address, PagePermissions permissions) {
+    if (!ready || !space.root_physical ||
+        (virtual_address & kPageMask) ||
+        (physical_address & kPageMask) ||
+        (physical_address & ~kPhysicalAddressMask) ||
+        !is_canonical(virtual_address) ||
+        !valid_permissions(permissions) ||
+        !physical::is_managed(physical_address)) return false;
+
+    const u64 pml4_index = (virtual_address >> 39) & 0x1FF;
+    if (pml4_index == 0 || pml4_index == kRecursivePml4Index ||
+        (permissions.user && !valid_user_virtual(virtual_address)) ||
+        (!permissions.user && pml4_index != kKernelPml4Index &&
+         !valid_user_virtual(virtual_address))) return false;
+
+    auto* pml4 = table(space.root_physical);
+    if (!pml4) return false;
+    u64* pdpt = nullptr;
+    u64* pd = nullptr;
+    u64* pt = nullptr;
+    const u64 i4 = pml4_index;
+    const u64 i3 = (virtual_address >> 30) & 0x1FF;
+    const u64 i2 = (virtual_address >> 21) & 0x1FF;
+    const u64 i1 = (virtual_address >> 12) & 0x1FF;
+
+    if (!ensure_child(pml4, i4, permissions.user, pdpt) ||
+        !ensure_child(pdpt, i3, permissions.user, pd) ||
+        !ensure_child(pd, i2, permissions.user, pt)) return false;
+
+    if (pt[i1] & kPresent) return false;
+    u64 entry = physical_address | kPresent;
+    if (permissions.writable) entry |= kWritable;
+    if (permissions.user) entry |= kUser;
+    if (!permissions.executable) entry |= kNoExecute;
+    pt[i1] = entry;
+    invalidate_if_active(space, virtual_address);
+    return true;
+}
+
+bool unmap_page(const AddressSpace& space, u64 virtual_address,
+                u64* old_physical_address) {
+    if (!ready || !is_canonical(virtual_address) ||
+        (virtual_address & kPageMask) ||
+        !valid_user_virtual(virtual_address)) return false;
+
+    u64* leaf = nullptr;
+    if (!find_leaf(space, virtual_address, &leaf) || !(*leaf & kPresent)) return false;
+    const u64 old = *leaf & kTableAddressMask;
+    *leaf = 0;
+    if (old_physical_address) *old_physical_address = old;
+    invalidate_if_active(space, virtual_address);
+    return true;
+}
+
+bool protect_page(const AddressSpace& space, u64 virtual_address,
+                  PagePermissions permissions) {
+    if (!ready || !valid_user_virtual(virtual_address) ||
+        (virtual_address & kPageMask) || !valid_permissions(permissions)) return false;
+
+    u64* leaf = nullptr;
+    if (!find_leaf(space, virtual_address, &leaf) || !(*leaf & kPresent)) return false;
+
+    u64 entry = *leaf & kTableAddressMask;
+    entry |= kPresent;
+    if (permissions.writable) entry |= kWritable;
+    if (permissions.user) entry |= kUser;
+    if (!permissions.executable) entry |= kNoExecute;
+    *leaf = entry;
+    invalidate_if_active(space, virtual_address);
+    return true;
+}
+
+bool translate(const AddressSpace& space, u64 virtual_address,
+               u64* physical_address, PagePermissions* permissions) {
+    if (!ready || !physical_address || !is_canonical(virtual_address)) return false;
+    const u64 i4 = (virtual_address >> 39) & 0x1FF;
+    const u64 i3 = (virtual_address >> 30) & 0x1FF;
+    const u64 i2 = (virtual_address >> 21) & 0x1FF;
+    const u64 i1 = (virtual_address >> 12) & 0x1FF;
+    auto* pml4 = table(space.root_physical);
+    if (!pml4) return false;
+
+    const u64 e4 = pml4[i4];
+    if (!(e4 & kPresent)) return false;
+    auto* pdpt = table(e4 & kTableAddressMask);
+    if (!pdpt) return false;
+    const u64 e3 = pdpt[i3];
+    if (!(e3 & kPresent)) return false;
+
+    u64 leaf = 0;
+    u64 page_offset = virtual_address & kPageMask;
+    u64 effective = e4 & e3;
+    if (e3 & kPageSizeBit) {
+        leaf = e3;
+        page_offset = virtual_address & ((1ULL << 30) - 1);
+        *physical_address = (leaf & 0x000FFFFFC0000000ULL) | page_offset;
+    } else {
+        auto* pd = table(e3 & kTableAddressMask);
+        if (!pd) return false;
+        const u64 e2 = pd[i2];
+        if (!(e2 & kPresent)) return false;
+        effective &= e2;
+        if (e2 & kPageSizeBit) {
+            leaf = e2;
+            page_offset = virtual_address & ((1ULL << 21) - 1);
+            *physical_address = (leaf & 0x000FFFFFFFE00000ULL) | page_offset;
+        } else {
+            auto* pt = table(e2 & kTableAddressMask);
+            if (!pt) return false;
+            leaf = pt[i1];
+            if (!(leaf & kPresent)) return false;
+            effective &= leaf;
+            *physical_address = (leaf & kTableAddressMask) | page_offset;
+        }
+    }
+
+    if (permissions) {
+        permissions->writable = (effective & kWritable) != 0;
+        permissions->user = (effective & kUser) != 0;
+        permissions->executable = (effective & kNoExecute) == 0;
+    }
+    return true;
+}
+
+void record_page_fault(u64 address, u64 error_code) {
+    page_fault_address = address;
+    page_fault_error = error_code;
+    ++page_fault_count;
+}
+
+PageFaultInfo last_page_fault() {
+    return {page_fault_address, page_fault_error, page_fault_count};
+}
+
+}
