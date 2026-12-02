@@ -90,6 +90,15 @@ int main() {
     const u64 frame = physical::allocate_frame();
     check(frame != 0, "allocates a data frame");
     constexpr u64 user_va = 0x0000008000000000ULL;
+    const u64 free_candidate = physical::allocate_frame();
+    check(free_candidate != 0 && physical::free_frame(free_candidate),
+          "prepares a free physical frame");
+    check(!virtual_memory::map_page(first, user_va + 8192, free_candidate,
+                                    PagePermissions{true, true, false}),
+          "rejects mapping a frame that is currently free");
+    check(!virtual_memory::map_page(first, user_va + 8192, first.root_physical,
+                                    PagePermissions{true, true, false}),
+          "rejects exposing a page-table frame to user space");
     const PagePermissions rw_user_nx{true, true, false};
     check(virtual_memory::map_page(first, user_va, frame, rw_user_nx),
           "maps a writable user page");
