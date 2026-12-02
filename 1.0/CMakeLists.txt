@@ -7,6 +7,8 @@ find_program(NASM NAMES nasm REQUIRED)
 find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
 set(OUT_DIR "${CMAKE_BINARY_DIR}")
 set(KERNEL_CPP "${OUT_DIR}/kernel.o")
+set(KERNEL_RUNTIME "${OUT_DIR}/runtime-memory.o")
+set(RUNTIME_TEST "${OUT_DIR}/runtime-tests.bin")
 set(KERNEL_ASM "${OUT_DIR}/entry.o")
 set(ABI_ASM "${OUT_DIR}/abi_probe.o")
 set(ABI_TEST "${OUT_DIR}/abi-tests.bin")
@@ -18,6 +20,9 @@ set(KERNEL_FLAGS --target=x86_64-unknown-elf -std=c++20 -O2 -ffreestanding -fno-
 add_custom_command(OUTPUT "${KERNEL_CPP}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/core/kernel.cpp" -o "${KERNEL_CPP}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/core/kernel.cpp" VERBATIM)
+add_custom_command(OUTPUT "${KERNEL_RUNTIME}"
+ COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/runtime/memory.cpp" -o "${KERNEL_RUNTIME}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/runtime/memory.cpp" VERBATIM)
 add_custom_command(OUTPUT "${KERNEL_ASM}"
  COMMAND "${NASM}" -f elf64 "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/boot/entry.asm" -o "${KERNEL_ASM}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/boot/entry.asm" VERBATIM)
@@ -29,8 +34,8 @@ add_custom_command(OUTPUT "${ABI_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/abi/abi_test.cpp" "${ABI_ASM}" VERBATIM)
 add_custom_target(abi-tests ALL DEPENDS "${ABI_TEST}")
 add_custom_command(OUTPUT "${KERNEL_ELF}"
- COMMAND "${LLD}" -m elf_x86_64 -nostdlib -static -z max-page-size=0x1000 -T "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" -Map=${OUT_DIR}/zenith.map "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" -o "${KERNEL_ELF}"
- DEPENDS "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" VERBATIM)
+ COMMAND "${LLD}" -m elf_x86_64 -nostdlib -static -z max-page-size=0x1000 -T "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" -Map=${OUT_DIR}/zenith.map "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" -o "${KERNEL_ELF}"
+ DEPENDS "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" VERBATIM)
 set(ZBL_FLAGS --target=x86_64-pc-windows-msvc -std=c++20 -O2 -ffreestanding -fno-builtin -fno-exceptions -fno-rtti -fno-stack-protector -fno-threadsafe-statics -fno-use-cxa-atexit -mno-red-zone -Wall -Wextra -Werror -I${CMAKE_CURRENT_SOURCE_DIR}/include -I${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/include)
 add_custom_command(OUTPUT "${ZBL_CPP}"
  COMMAND "${CLANGXX}" ${ZBL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/source/main.cpp" -o "${ZBL_CPP}"
@@ -48,8 +53,13 @@ add_custom_command(OUTPUT "${OUT_DIR}/elf-loader-tests.bin"
  COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror "${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/tests/elf_loader_test.cpp" -o "${OUT_DIR}/elf-loader-tests.bin"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/tests/elf_loader_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/include/elf_loader.hpp" VERBATIM)
 add_custom_target(elf-loader-tests ALL DEPENDS "${OUT_DIR}/elf-loader-tests.bin")
+add_custom_command(OUTPUT "${RUNTIME_TEST}"
+ COMMAND "${CLANGXX}" -std=c++20 -O2 -fno-builtin -Wall -Wextra -Werror "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/core/runtime_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/runtime/memory.cpp" -o "${RUNTIME_TEST}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/core/runtime_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/runtime/memory.cpp" VERBATIM)
+add_custom_target(runtime-tests ALL DEPENDS "${RUNTIME_TEST}")
 enable_testing()
 add_test(NAME abi-contract-and-call-test COMMAND "${ABI_TEST}")
 add_test(NAME elf-loader-parser-test COMMAND "${OUT_DIR}/elf-loader-tests.bin")
+add_test(NAME freestanding-runtime-memory-test COMMAND "${RUNTIME_TEST}")
 add_test(NAME artifact-format-validation COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/validate-artifacts.py" "${KERNEL_ELF}" "${BOOT_EFI}")
 add_custom_target(toolchain-info COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/toolchain-info.sh" USES_TERMINAL)
