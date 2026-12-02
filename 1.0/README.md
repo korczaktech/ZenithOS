@@ -41,6 +41,7 @@ Consulte docs/PHASE-2.md e docs/development/TOOLCHAIN.md para instalação, exec
 - [Fase 0 — Fundação](docs/PHASE-0.md)
 - [Fase 1 — Arquitetura geral](docs/PHASE-1.md)
 - [Fase 2 — Ambiente de desenvolvimento](docs/PHASE-2.md)
+- [Fase 3 — Base de baixo nível](docs/PHASE-3.md)
 - [Arquitetura](docs/architecture/ARCHITECTURE.md)
 - [Protocolo de boot](docs/architecture/BOOT-PROTOCOL.md)
 - [Memória](docs/architecture/MEMORY-ARCHITECTURE.md)

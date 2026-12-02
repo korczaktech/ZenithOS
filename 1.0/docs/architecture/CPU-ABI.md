@@ -84,6 +84,12 @@ O scheduler não pode liberar stack ou estrutura de thread enquanto ainda estive
 
 Operações concorrentes usam atomics C++ com ordenação explícita. `volatile` não substitui sincronização. Locks devem declarar se podem ser usados em contexto de interrupção, se podem dormir e quais locks podem ser adquiridos em conjunto. Barreiras de memória e instruções específicas são encapsuladas.
 
-## 8. Compilação
+## 8. Implementação da ABI v1
+
+Os contratos básicos estão implementados em include/zenith/abi/ e include/zenith/arch/x86_64/. Tipos compartilhados têm largura fixa e as estruturas ZBP v1 possuem static_assert de tamanho e offsets. A rotina zenith_abi_self_test em NASM chama uma função C++ externa, valida argumentos/retorno e verifica preservação de RBX, RBP e R12–R15. O teste nativo é executado pelo CTest e a mesma rotina é incluída no kernel.
+
+O entry point _start limpa DF, mantém IF desabilitado e alinha RSP a 16 bytes antes de chamar C++. Isso valida a fronteira de chamada, mas não substitui o ZBL nem prova um boot real do kernel.
+
+## 9. Compilação
 
 As flags exatas serão fixadas na Fase 2. Requisitos arquiteturais para o kernel: target x86_64-elf, freestanding, sem red zone, sem dependência de hosted runtime e com geração de símbolos/mapa para depuração. A configuração de stack protector, exceções, RTTI, builtins e suporte a atomics será decidida e testada antes de habilitar cada recurso.
