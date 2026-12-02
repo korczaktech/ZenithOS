@@ -7,10 +7,10 @@
 - Localização do Simple File System Protocol e leitura de `\\zenith.elf` na raiz da ESP.
 - Parser ELF64 little-endian / ET_EXEC / EM_X86_64 com limites de arquivo, overflow, canonicalidade, PT_LOAD, entry point executável, segmentos sobrepostos, imagens dinâmicas e W^X.
 - Alocação de páginas, cópia de `p_filesz` e zero-fill de `p_memsz`.
-- PML4/PDPT/PD/PT, identity map transitório de 4 GiB e mapeamento higher-half dos segmentos.
-- Coleta inicial de ACPI RSDP, GOP e CPUID.
+- PML4/PDPT/PD/PT, identity map transitório de 4 GiB com NX e páginas da imagem EFI somente leitura/executáveis, além do mapeamento higher-half W^X dos segmentos.
+- Validação de long mode, NX, SSE2 e APIC; coleta inicial de ACPI RSDP, GOP e CPUID.
 - ZenithBootInfo v1, mapa de memória normalizado e segmentos carregados.
-- ExitBootServices e handoff assembly com CR3, IF=0, DF=0, CR0.WP, EFER.NXE, stack alinhada e BootInfo em RDI.
+- ExitBootServices e handoff assembly com CR3, GDT própria, IF=0, DF=0, CR0.WP, EFER.NXE, stack alinhada e BootInfo em RDI.
 - Testes host-side positivos e negativos do parser.
 
 ## Limites da primeira implementação
