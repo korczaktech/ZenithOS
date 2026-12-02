@@ -72,3 +72,12 @@ O timer do Local APIC é a referência inicial de preempção. TSC deadline pode
 ## 10. Diagnóstico e testes
 
 Toda exceção fatal gera diagnóstico mínimo e consistente. Testes devem provocar exceções controladas em ambiente isolado, validar códigos de erro, confirmar EOI, detectar deadlocks de handler e verificar TLB shootdown sob múltiplos CPUs.
+
+
+## 11. Implementação atual do ZenithOS
+
+A implementação funcional nesta etapa ainda usa o PIC 8259 remapeado para os vetores 32–47 e o PIT em 100 Hz. O IRQ0 incrementa o contador monotônico de ticks, envia EOI ao PIC mestre e entrega o frame de interrupção ao scheduler. O vetor 48 é reservado como interrupção de software de Ring 0 para yield voluntário; não é um vetor de dispositivo.
+
+O frame comum contém os registradores gerais, vetor, código de erro e o estado RIP/CS/RFLAGS. O dispatcher retorna o frame que deve ser restaurado pelo epílogo Assembly, permitindo trocar de kernel thread sem abandonar o caminho comum de interrupção.
+
+APIC, IOAPIC, TSS/IST dedicadas e SMP continuam como objetivos arquiteturais futuros; não são declarados como implementados nesta fase.
