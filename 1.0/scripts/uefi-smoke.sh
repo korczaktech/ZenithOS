@@ -27,6 +27,8 @@ grep -q ZENITH_PMM_READY "$DEBUG" || { echo "PMM não foi inicializado:" >&2; ca
 grep -q ZENITH_PMM_SELF_TEST_PASS "$DEBUG" || { echo "Autoteste do PMM falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_VMM_READY "$DEBUG" || { echo "VMM não foi inicializado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_VMM_SELF_TEST_PASS "$DEBUG" || { echo "Autoteste do VMM falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q ZENITH_HEAP_READY "$DEBUG" || { echo "Heap não foi inicializado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q ZENITH_HEAP_SELF_TEST_PASS "$DEBUG" || { echo "Autoteste do heap falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_IDT_PIC_PIT_READY "$DEBUG" || { echo "IDT/PIC/PIT não foram inicializados:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_INTERRUPT_TEST_PASS "$DEBUG" || { echo "Autoteste de interrupções falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 echo "PASS: ZBL -> ExitBootServices -> kernel_main (QEMU exit=$QEMU_STATUS)"
