@@ -27,6 +27,9 @@ zbl_handoff:
  push rax
  retfq
 .reload_cs:
+ mov dx,0xe9
+ mov al,'R'
+ out dx,al
  mov ax,0x10
  mov ds,ax
  mov es,ax
@@ -34,17 +37,26 @@ zbl_handoff:
  xor eax,eax
  mov fs,ax
  mov gs,ax
+ mov al,'S'
+ out dx,al
  mov rax,cr4
  btr rax,12
  bts rax,5
  mov cr4,rax
+ mov al,'C'
+ out dx,al
  mov rax,cr0
  bts rax,16
  mov cr0,rax
+ mov al,'W'
+ out dx,al
  mov ecx,0xC0000080
  rdmsr
  bts eax,11
  wrmsr
+ mov dx,0xe9
+ mov al,'E'
+ out dx,al
  mov dx,0xe9
  mov al,'4'
  out dx,al
