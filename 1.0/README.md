@@ -2,7 +2,7 @@
 
 Sistema operacional independente desenvolvido pela Korczak Technologies.
 
-As Fases 0 e 1 definiram a fundação e os contratos arquiteturais. A Fase 2 estabeleceu a toolchain C++20/NASM e a geração dos artefatos. A Fase 3 implementou a base de baixo nível e os contratos ABI. A Fase 4 implementou o Zenith Boot Loader (ZBL), que carrega o kernel ELF64, prepara a paginação e transfere o controle ao kernel. O boot completo é validado em QEMU/OVMF.
+As Fases 0 e 1 definiram a fundação e os contratos arquiteturais. A Fase 2 estabeleceu a toolchain C++20/NASM e a geração dos artefatos. A Fase 3 implementou a base de baixo nível e os contratos ABI. A Fase 4 implementou o Zenith Boot Loader (ZBL), que carrega o kernel ELF64 e transfere o controle ao kernel. A Fase 5 prepara o entry point, a stack, o estado inicial da CPU, a BSS e o runtime mínimo C++. O boot é validado em QEMU/OVMF.
 
 ## Estado atual
 
@@ -10,7 +10,8 @@ As Fases 0 e 1 definiram a fundação e os contratos arquiteturais. A Fase 2 est
 - Fase 2: implementada e validada pela CI.
 - Fase 3: implementada e validada pela CI.
 - Fase 4: ZBL implementado; boot real do kernel e validação do BootInfo aprovados em QEMU/OVMF.
-- Próxima fase: 5 — bootstrap e inicialização do kernel.
+- Fase 5: inicialização do kernel implementada; validação final pela CI em andamento.
+- Próxima fase: 6 — interrupções e exceções.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
 - Kernel: ELF64 ET_EXEC estático, higher-half.
@@ -29,7 +30,7 @@ O teste completo de boot usa QEMU/OVMF:
 
     bash scripts/uefi-smoke.sh build
 
-Consulte docs/PHASE-2.md, docs/PHASE-3.md, docs/PHASE-4.md e docs/development/TOOLCHAIN.md para instalação, execução, testes e limitações.
+Consulte docs/PHASE-2.md, docs/PHASE-3.md, docs/PHASE-4.md, docs/PHASE-5.md e docs/development/TOOLCHAIN.md para instalação, execução, testes e limitações.
 
 ## Arquitetura
 
@@ -49,6 +50,7 @@ Consulte docs/PHASE-2.md, docs/PHASE-3.md, docs/PHASE-4.md e docs/development/TO
 - [Fase 2 — Ambiente de desenvolvimento](docs/PHASE-2.md)
 - [Fase 3 — Base de baixo nível](docs/PHASE-3.md)
 - [Fase 4 — Zenith Boot Loader](docs/PHASE-4.md)
+- [Fase 5 — Inicialização do kernel](docs/PHASE-5.md)
 - [Arquitetura](docs/architecture/ARCHITECTURE.md)
 - [Protocolo de boot](docs/architecture/BOOT-PROTOCOL.md)
 - [Memória](docs/architecture/MEMORY-ARCHITECTURE.md)
