@@ -1,20 +1,57 @@
 # Fase 4 — ZBL (Zenith Boot Loader)
 
-**Escopo:** carregador UEFI x86_64, ELF64 estático e handoff ZBP v1.
+**Estado:** concluída e validada pela CI em Ubuntu 24.04, QEMU e OVMF.
+**Plataforma:** x86_64 UEFI, ELF64 ET_EXEC, paginação de quatro níveis.
+**Linguagens:** C++20 e NASM.
 
-## Componentes
-- Aplicação UEFI PE32+ em C++20 com ABI Microsoft x64.
-- Localização do Simple File System Protocol e leitura de `\\zenith.elf` na raiz da ESP.
-- Parser ELF64 little-endian / ET_EXEC / EM_X86_64 com limites de arquivo, overflow, canonicalidade, PT_LOAD, entry point executável, segmentos sobrepostos, imagens dinâmicas e W^X.
-- Alocação de páginas, cópia de `p_filesz` e zero-fill de `p_memsz`.
-- PML4/PDPT/PD/PT, identity map transitório de 4 GiB com NX e páginas da imagem EFI somente leitura/executáveis, além do mapeamento higher-half W^X dos segmentos.
-- Validação de long mode, NX, SSE2 e APIC; coleta inicial de ACPI RSDP, GOP e CPUID.
-- ZenithBootInfo v1, mapa de memória normalizado e segmentos carregados.
-- ExitBootServices e handoff assembly com CR3, GDT própria, IF=0, DF=0, CR0.WP, EFER.NXE, stack alinhada e BootInfo em RDI.
-- Testes host-side positivos e negativos do parser.
+## Objetivo
 
-## Limites da primeira implementação
-Alocações do ZBL e backing pages são limitados a endereços físicos abaixo de 4 GiB. O identity map de 4 GiB é transitório e deve ser removido pelo kernel. O mapa de memória preserva os tipos UEFI conhecidos e trata tipos restantes como Reserved. CPU info inicial registra vendor, family/model/stepping e CPUID leaf 1. Framebuffer é descrito, mas o mapeamento e as máscaras de canal ficam para o kernel.
+Substituir a aplicação EFI de smoke test por um carregador real que localiza o kernel na ESP, valida o ELF64, carrega seus segmentos, prepara a paginação e entrega o controle ao entry point do Zenith Kernel usando o Zenith Boot Protocol v1.
 
-## Aceitação
-A fase só pode ser declarada concluída após build PE32+/ELF64, testes do parser e QEMU/OVMF provar ZBL -> ExitBootServices -> kernel_main.
+## Implementação
+
+- Aplicação UEFI PE32+ com ABI Microsoft x64 e entrada `efi_main`.
+- Descoberta do Simple File System Protocol e abertura de `\\zenith.elf` na raiz da ESP.
+- Leitura do arquivo com limite de 64 MiB.
+- Parser ELF64 little-endian, ET_EXEC, EM_X86_64 e cabeçalhos/program headers validados.
+- Validação de limites, overflow, endereços canônicos higher-half, alinhamento, segmentos PT_LOAD, sobreposição, entry point executável, ausência de PT_DYNAMIC/PT_INTERP e política W^X.
+- Limite de 256 MiB por segmento carregado.
+- Alocação de backing pages abaixo de 4 GiB, cópia de `p_filesz` e zero-fill até `p_memsz`.
+- Tabelas PML4/PDPT/PD/PT, identity map transitório de 4 GiB com NX e páginas da imagem EFI somente leitura/executáveis.
+- Mapeamento higher-half dos segmentos do kernel com permissões ELF e W^X.
+- Validação de long mode, NX, SSE2 e APIC por CPUID.
+- Coleta inicial de CPU, ACPI RSDP e GOP framebuffer.
+- Construção de ZenithBootInfo v1, mapa de memória e lista de segmentos.
+- Captura do mapa UEFI final e chamada de ExitBootServices com até três tentativas de mapa/chave.
+- GDT própria com descritores já marcados como accessed, recarga de CS/DS/ES/SS, CR3, CR0.WP, EFER.NXE, IF=0, DF=0, stack alinhada e BootInfo em RDI.
+- Handoff NASM para o entry point ELF do kernel.
+
+## Testes e evidências
+
+- Teste host-side do parser ELF com imagens válidas e inválidas.
+- Teste de contratos ABI e chamada C++/Assembly.
+- Validação dos formatos ELF64 e PE32+.
+- Smoke test QEMU/OVMF exige os marcadores `ZENITH_ZBL_HANDOFF`, `ZENITH_ABI_PASS` e `ZENITH_KERNEL_ENTRY_READY`.
+- GitHub Actions executa build, 3 testes CTest, boot completo em OVMF/QEMU, teste GDB e upload dos artefatos.
+
+## Limites conhecidos
+
+- As alocações físicas do ZBL são limitadas a endereços abaixo de 4 GiB.
+- O identity map transitório cobre os primeiros 4 GiB; o kernel deve removê-lo durante seu bootstrap.
+- A memória do kernel é identificada também pela lista `KernelSegment`; o kernel deve reservar esses intervalos antes de liberar memória BootReclaimable.
+- CPU info registra vendor, family/model/stepping e CPUID leaf 1. O framebuffer GOP é descrito, mas seu mapeamento e máscaras de canal ficam para a inicialização do kernel.
+- O ZBL não implementa Secure Boot próprio, BIOS legado, kernel PIE, módulos, SMP, TSS/IDT próprios ou UEFI Runtime Services após ExitBootServices.
+
+## Critérios de aceitação
+
+- [x] Aplicação EFI PE32+ funcional.
+- [x] Localização e leitura do kernel na ESP.
+- [x] Parser ELF64 com validação de limites e segurança.
+- [x] Carregamento de PT_LOAD, zero-fill e permissões.
+- [x] Tabelas de páginas e mapeamento higher-half.
+- [x] ZenithBootInfo v1 e mapa de memória.
+- [x] ExitBootServices sem chamadas posteriores a Boot Services.
+- [x] GDT, estado de CPU, stack e handoff ABI.
+- [x] Testes ELF, ABI e formatos integrados ao CTest.
+- [x] QEMU/OVMF alcança `kernel_main` e passa no teste ABI.
+- [x] GitHub Actions verde.
