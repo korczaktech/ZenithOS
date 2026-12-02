@@ -106,7 +106,45 @@ int main() {
     Statistics peak = statistics();
     check(peak.peak_used_bytes >= 128, "tracks peak requested bytes");
     check(peak.allocation_count == 0, "reports no outstanding allocations");
-    check(validate(), "passes final integrity validation before guard test");
+    check(validate(), "passes final integrity validation before stress test");
+
+    void* slots[64]{};
+    unsigned long long sizes[64]{};
+    unsigned char patterns[64]{};
+    unsigned int random_state = 0x13579BDFU;
+    bool stress_ok = true;
+    for (unsigned int operation = 0; operation < 2000; ++operation) {
+        random_state = random_state * 1664525U + 1013904223U;
+        const unsigned int slot = (random_state >> 16) % 64U;
+        if (slots[slot]) {
+            auto* bytes = static_cast<unsigned char*>(slots[slot]);
+            if (bytes[0] != patterns[slot] ||
+                bytes[sizes[slot] - 1] != patterns[slot]) stress_ok = false;
+            if (!deallocate(slots[slot])) stress_ok = false;
+            slots[slot] = nullptr;
+            sizes[slot] = 0;
+        } else {
+            const unsigned long long size = 1 + ((random_state >> 8) % 2048U);
+            const unsigned long long alignments[] = {16, 32, 64, 256};
+            const unsigned long long alignment = alignments[random_state % 4U];
+            slots[slot] = allocate(size, alignment);
+            if (slots[slot]) {
+                sizes[slot] = size;
+                patterns[slot] = static_cast<unsigned char>(slot + operation);
+                auto* bytes = static_cast<unsigned char*>(slots[slot]);
+                bytes[0] = patterns[slot];
+                bytes[size - 1] = patterns[slot];
+                if ((reinterpret_cast<unsigned long long>(slots[slot]) %
+                     alignment) != 0) stress_ok = false;
+            }
+        }
+        if ((operation % 25U) == 0 && !validate()) stress_ok = false;
+    }
+    for (unsigned int slot = 0; slot < 64; ++slot) {
+        if (slots[slot] && !deallocate(slots[slot])) stress_ok = false;
+    }
+    check(stress_ok && validate() && statistics().allocation_count == 0,
+          "survives deterministic allocation and coalescing stress");
 
     // Deliberately corrupt the trailing canary as the final test. The heap
     // must detect it and refuse to release the damaged block.
