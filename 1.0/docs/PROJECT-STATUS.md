@@ -12,7 +12,7 @@
 - Fase 8 — Memória virtual: VMM x86_64 de quatro níveis concluído e validado em build, CTest, QEMU/OVMF e GDB.
 - Fase 9 — Memória do kernel: heap de 2 MiB integrado e validado em build, 7 testes CTest, QEMU/OVMF e GDB (run #235).
 - Fase 10 — Núcleo de execução: concluída e validada em build, 8 testes CTest, QEMU/OVMF e GDB (workflow #257).
-- Próxima fase: 11 — Drivers e hardware.
+- Fase 11 — Drivers e hardware: ZDF, enumeração PCI e UART 16550 implementados; aguardando validação CI/QEMU.
 - Versão: 0.0.1.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
@@ -43,7 +43,10 @@
 | QEMU/OVMF | Smoke test IDT, #BP, IRQ0, PMM, VMM, heap e scheduler aprovado em QEMU/OVMF | scripts/uefi-smoke.sh |
 | GDB remoto | Smoke test de conexão e símbolos aprovado | scripts/gdb-smoke.sh |
 | Workflow de CI | Fase 10 validada: build, 8 testes CTest, boot QEMU/OVMF e GDB (workflow #257, run ID 46968802841) | .github/workflows/build.yml |
-| HAL / ZDF e drivers | Planejados | fases posteriores |
+| ZDF | Implementado; validação pendente | include/zenith/drivers/device.hpp e kernel/drivers/core/framework.cpp |
+| PCI x86_64 | Implementado; validação pendente | include/zenith/arch/x86_64/pci.hpp e kernel/arch/x86_64/pci.cpp |
+| UART 16550 COM1 | Implementado; validação pendente | include/zenith/drivers/serial.hpp e kernel/drivers/serial/uart16550.cpp |
+| Outros drivers (USB, armazenamento, rede, gráficos) | Planejados | fases posteriores |
 | VFS / ZenithFS, ZIPC / ZSF | Planejados | fases posteriores |
 | User space / Zeus | Planejados | fases posteriores |
 
