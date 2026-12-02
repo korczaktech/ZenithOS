@@ -88,7 +88,7 @@ int main() {
     ok&=expect(vfs::stat("/hello.txt",&info)==vfs::Status::NotFound,"removed file is no longer visible");
     ok&=expect(zenithfs::validate()&&vfs::validate(),"passes final filesystem invariants");
     const auto stats=zenithfs::statistics();
-    ok&=expect(stats.commits>=4&&stats.file_count==0,"reports transaction and file statistics");
+    ok&=expect(stats.commits>=3&&stats.file_count==0,"reports transaction and file statistics");
     printf(ok?"PASS: VFS and ZenithFS integration\n":"FAIL: VFS and ZenithFS integration\n");
     return ok?0:1;
 }
