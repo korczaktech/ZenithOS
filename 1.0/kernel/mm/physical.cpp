@@ -337,4 +337,9 @@ bool is_managed(u64 physical_address) {
     return managed(physical_address / kPageSize);
 }
 
+bool is_allocated(u64 physical_address) {
+    if (!is_managed(physical_address)) return false;
+    return allocated_order[physical_address / kPageSize] != kNotAllocated;
+}
+
 }
