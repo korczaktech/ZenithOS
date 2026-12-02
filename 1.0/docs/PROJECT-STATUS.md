@@ -10,7 +10,7 @@
 - Fase 6 — Interrupções e exceções: concluída e validada em build, CTest, QEMU/OVMF e GDB.
 - Fase 7 — Memória física: PMM buddy concluído e validado em build, CTest, QEMU/OVMF e GDB.
 - Fase 8 — Memória virtual: VMM x86_64 de quatro níveis concluído e validado em build, CTest, QEMU/OVMF e GDB.
-- Próxima fase: 9 — memória do kernel.
+- Fase 9 — Memória do kernel: heap estático de 2 MiB integrado, com allocator, alinhamento, realloc, canários e diagnóstico; aguardando CI/QEMU.\n- Próxima fase após validação: 10 — núcleo de execução.
 - Versão: 0.0.1.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
@@ -31,13 +31,13 @@
 | BSS, dados e estado inicial de CPU | Implementados e verificados no boot | linker/x86_64.ld e kernel/core/kernel.cpp |
 | Runtime C++ mínimo | Implementado e validado em QEMU/OVMF | kernel/runtime/memory.cpp e arrays init |
 | Runtime de memória | Teste host-side integrado ao CTest | kernel/tests/core/runtime_test.cpp |
-| IDT, stubs e handlers | Implementados; validação pendente | docs/PHASE-6.md e kernel/arch/x86_64/interrupts |
-| PMM buddy | Implementado; validação pendente | include/zenith/mm/physical.hpp, kernel/mm/physical.cpp e kernel/tests/mm/physical_test.cpp |
+| IDT, stubs e handlers | Implementados e validados | docs/PHASE-6.md e kernel/arch/x86_64/interrupts |
+| PMM buddy | Implementado e validado | include/zenith/mm/physical.hpp, kernel/mm/physical.cpp e kernel/tests/mm/physical_test.cpp |
 | VMM | Implementado e validado | include/zenith/mm/virtual.hpp, kernel/mm/virtual.cpp e kernel/tests/mm/virtual_test.cpp |
-| Heap do kernel | Planejado | Fase 9 |
+| Heap do kernel | Implementado; validação CI/QEMU pendente | include/zenith/mm/heap.hpp, kernel/mm/heap.cpp e kernel/tests/mm/heap_test.cpp |
 | QEMU/OVMF | Smoke test IDT, #BP, IRQ0, PMM e VMM aprovado | scripts/uefi-smoke.sh |
 | GDB remoto | Smoke test de conexão e símbolos aprovado | scripts/gdb-smoke.sh |
-| Workflow de CI | Build, 6 testes CTest, boot QEMU/OVMF e GDB aprovados (run #213) | .github/workflows/build.yml |
+| Workflow de CI | Última validação completa das Fases 6–8: 6 testes CTest, boot QEMU/OVMF e GDB (run #213); Fase 9 em validação | .github/workflows/build.yml |
 | HAL / ZDF e drivers | Planejados | fases posteriores |
 | VFS / ZenithFS, ZIPC / ZSF | Planejados | fases posteriores |
 | User space / Zeus | Planejados | fases posteriores |
