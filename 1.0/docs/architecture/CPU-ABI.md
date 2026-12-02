@@ -62,9 +62,9 @@ A instrução SYSCALL é o mecanismo inicial de entrada em kernel. O número da 
 
 Retorno: RAX contém resultado ou código de erro tipado. RCX e R11 são clobbered pela instrução SYSCALL. A interface não depende de valores preservados nesses registradores.
 
-O handler valida número, quantidade de argumentos, permissões e todos os ponteiros user. Ponteiros nunca são desreferenciados diretamente sem validação e mecanismo seguro de cópia. A syscall não aceita ponteiros para objetos de kernel.
+O handler configura MSRs STAR, LSTAR e FMASK durante a inicialização da CPU, valida número, quantidade de argumentos, permissões e todos os ponteiros user. Ponteiros nunca são desreferenciados diretamente sem validação e mecanismo seguro de cópia. A syscall não aceita ponteiros para objetos de kernel.
 
-A entrada SYSCALL não troca stack automaticamente. O stub usa dados por CPU e TSS para selecionar a stack de kernel correta, preserva o contexto necessário e garante que a transição de retorno não permita endereço não canônico ou retorno inseguro. SYSRETQ só é usado quando o contexto atende aos requisitos; caso contrário, usa-se retorno seguro por IRETQ.
+A entrada SYSCALL não troca stack automaticamente. O stub usa `swapgs` e dados por CPU em GS para obter a kernel stack atual, preserva o contexto necessário e garante que a transição de retorno não permita endereço não canônico ou retorno inseguro. TSS.RSP0 é mantido para transições de privilégio feitas por gates de interrupção/exceção; não é uma troca automática de stack da instrução SYSCALL. SYSRETQ só é usado quando o contexto atende aos requisitos; caso contrário, usa-se retorno seguro por IRETQ.
 
 A numeração das syscalls é estável e versionada. Números não reutilizados recebem estado reservado/deprecated. Estruturas passadas por ponteiro contêm size/version quando puderem evoluir.
 

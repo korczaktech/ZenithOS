@@ -33,7 +33,7 @@ O kernel deverá ser:
 - Com entry point dentro de um segmento `PT_LOAD` executável.
 - Com segmentos sem sobreposição virtual inválida.
 - Com `p_memsz >= p_filesz`.
-- Com alinhamento compatível com páginas de 4 KiB.
+- Com alinhamento compatível com páginas de 4 KiB; para p_align maior que 1, p_vaddr e p_offset devem ser congruentes módulo p_align.
 - Com permissões de segmento respeitadas.
 
 O endereço virtual de cada segmento vem de `p_vaddr`. O ZBL aloca backing pages físicos onde houver memória disponível e mapeia essas páginas no endereço virtual pedido pelo ELF. `p_paddr` não determina o endereço físico de carga. O linker script deve produzir endereços virtuais de kernel na região definida em MEMORY-ARCHITECTURE.md.
@@ -119,7 +119,8 @@ No entry point do kernel:
 - Interrupções mascaráveis desabilitadas (IF=0).
 - Direction Flag limpo (DF=0).
 - CR0.WP habilitado.
-- NXE habilitado quando suportado; a plataforma inicial exige suporte NX.
+- CR4.PAE habilitado e LA57 desabilitado.
+- EFER.LMA ativo e EFER.NXE habilitado (NX é requisito da plataforma inicial).
 - GDT válida e segmentos de código/dados de 64 bits instalados.
 - RSP aponta para stack virtual do kernel, alinhada a 16 bytes na entrada assembly.
 - RDI contém o ponteiro para ZenithBootInfo.
