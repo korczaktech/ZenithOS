@@ -23,7 +23,7 @@ inline bool parse(const uint8_t* d,uint64_t n,Image& o,Error& e){
   if(p.type==2||p.type==3){e=Error::dynamic;return false;}if(p.type!=1)continue;
   uint64_t fe,me;if(o.count==32){e=Error::count;return false;}
   if(!p.memsz||p.memsz<p.filesz||add(p.offset,p.filesz,fe)||fe>n||add(p.vaddr,p.memsz,me)){e=Error::segment;return false;}
-  if(!canon(p.vaddr)||!canon(me-1)){e=Error::canonical;return false;}
+  if(!canon(p.vaddr)||!canon(me-1)||p.vaddr<0xffff800000000000ULL||p.memsz>256ULL*1024*1024){e=Error::canonical;return false;}
   if((p.align>1&&((p.align&(p.align-1))||(p.vaddr%p.align)!=(p.offset%p.align)))||((p.vaddr-p.offset)&4095)){e=Error::segment;return false;}
   if((p.flags&3)==3){e=Error::wx;return false;}
   uint64_t lo=p.vaddr&mask,hi=(me+4095)&mask;if(hi<me){e=Error::overflow;return false;}
