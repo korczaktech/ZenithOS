@@ -12,7 +12,8 @@ As Fases 0 e 1 definiram a fundação e os contratos arquiteturais. A Fase 2 est
 - Fase 4: ZBL implementado; boot real do kernel e validação do BootInfo aprovados em QEMU/OVMF.
 - Fase 5: inicialização do kernel implementada e validada pela CI em QEMU/OVMF.
 - Fase 6: infraestrutura de interrupções integrada; validação CI/QEMU pendente.
-- Fase 7: PMM buddy integrado ao kernel; validação CI/QEMU pendente.\n- Fase 8: VMM x86_64 integrado ao kernel, com testes CTest e autoteste no boot; validação CI/QEMU pendente.
+- Fase 7: PMM buddy integrado ao kernel; validação CI/QEMU pendente.
+- Fase 8: VMM x86_64 integrado ao kernel, com testes CTest e autoteste no boot; validação CI/QEMU pendente.
 - Próxima fase após aprovação: 9 — memória do kernel.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
@@ -54,7 +55,8 @@ Consulte docs/PHASE-2.md, docs/PHASE-3.md, docs/PHASE-4.md, docs/PHASE-5.md e do
 - [Fase 4 — Zenith Boot Loader](docs/PHASE-4.md)
 - [Fase 5 — Inicialização do kernel](docs/PHASE-5.md)
 - [Fase 6 — Interrupções e exceções](docs/PHASE-6.md)
-- [Fase 7 — Gerenciamento de memória física](docs/PHASE-7.md)\n- [Fase 8 — Gerenciamento de memória virtual](docs/PHASE-8.md)
+- [Fase 7 — Gerenciamento de memória física](docs/PHASE-7.md)
+- [Fase 8 — Gerenciamento de memória virtual](docs/PHASE-8.md)
 - [Arquitetura](docs/architecture/ARCHITECTURE.md)
 - [Protocolo de boot](docs/architecture/BOOT-PROTOCOL.md)
 - [Memória](docs/architecture/MEMORY-ARCHITECTURE.md)
