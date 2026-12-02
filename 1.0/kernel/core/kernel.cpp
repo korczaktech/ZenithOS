@@ -121,7 +121,7 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     debugcon_write("ZENITH_BOOTINFO_PASS\n");
 
     if (!validate_cpu_state()) panic("CPU_STATE_INVALID");
-    debugcon_write("ZENITH_CPU_STATE_PASS\\n");
+    debugcon_write("ZENITH_CPU_STATE_PASS\n");
 
     if (bss_probe != 0) panic("BSS_NOT_ZEROED");
     bss_probe = 0x5A454E4954484253ULL;
