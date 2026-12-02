@@ -54,3 +54,4 @@ zenith_abi_self_test:
  pop rbp
  pop rbx
  ret
+SECTION .note.GNU-stack noalloc noexec nowrite progbits

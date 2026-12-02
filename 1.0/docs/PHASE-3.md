@@ -1,6 +1,6 @@
 # Fase 3 — Base de baixo nível
 
-**Estado:** implementação e testes automatizados adicionados; validação final depende da execução do GitHub Actions.
+**Estado:** concluída e validada pela CI em Ubuntu 24.04.
 **Plataforma:** x86_64, long mode, ABI System V AMD64.
 **Linguagens:** C++20 e NASM.
 
@@ -47,4 +47,4 @@ Esta fase não implementa ZBL ELF loader, handoff em execução, IDT/handlers, P
 - [x] Helpers de registradores x86_64.
 - [x] Chamada C++/Assembly testando argumentos, retorno e callee-saved.
 - [x] Testes ABI integrados ao CMake/CTest.
-- [ ] Build completo e todos os testes aprovados no GitHub Actions.
+- [x] Build completo e todos os testes aprovados no GitHub Actions.

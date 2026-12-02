@@ -1,6 +1,6 @@
 # Fase 2 — Ambiente de desenvolvimento
 
-**Estado:** implementação adicionada; build e smoke tests ainda precisam ser executados em máquina de referência.  
+**Estado:** implementada e validada pela CI em Ubuntu 24.04.  
 **Plataforma:** x86_64 / UEFI.  
 **Linguagens:** C++20 e Assembly x86_64 (NASM).
 
@@ -32,7 +32,7 @@ O ambiente de referência documentado é Ubuntu 24.04. As versões mínimas são
 - linker/x86_64.ld: ELF ET_EXEC higher-half, com segmentos separados por permissões.
 - boot/zbl/source/uefi_smoke.cpp: aplicação EFI de teste.
 - scripts/: diagnóstico, ESP, QEMU/OVMF, GDB e validação ELF/PE.
-- .github/workflows/build.yml: definição versionada do pipeline; não é auto-descoberta pelo GitHub no caminho atual.
+- ../.github/workflows/build.yml: pipeline ativo e executado pelo GitHub Actions.
 
 A aplicação EFI desta fase é somente um smoke test, não é o ZBL funcional. Confirma compilação PE32+ e execução pelo firmware OVMF. O carregador ELF, ZBP v1 e handoff pertencem às fases posteriores.
 
@@ -76,11 +76,11 @@ O workflow ativo está em ../.github/workflows/build.yml, no caminho padrão rec
 - [x] Smoke test QEMU/OVMF implementado.
 - [x] Smoke test GDB remoto implementado.
 - [x] Sequência de validação local automatizada.
-- [ ] Build e smoke tests executados com sucesso em uma máquina de referência.
+- [x] Build e smoke tests executados com sucesso no GitHub Actions.
 - [x] Workflow instalado no caminho padrão do GitHub Actions.
-- [ ] Build e smoke tests aprovados em execução do GitHub Actions.
+- [x] Build e smoke tests aprovados em execução do GitHub Actions.
 
-A conclusão efetiva depende de todos os passos passarem em uma execução local ou em CI ativa. Não considerar os testes aprovados apenas porque os scripts existem.
+A execução validada do GitHub Actions confirmou build, CTest, smoke test UEFI com OVMF/QEMU e conexão GDB. Isso valida a cadeia de desenvolvimento, não um boot completo do kernel: o ZBL ELF loader ainda não existe.
 
 ## Limites
 

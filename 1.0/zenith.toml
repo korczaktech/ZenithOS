@@ -5,7 +5,7 @@ architecture = "x86_64"
 firmware = "uefi"
 language = ["c++20", "x86_64-assembly"]
 kernel = "monolithic-modular"
-status = "phase-3-validation-pending"
+status = "phase-3-complete"
 
 [boot]
 loader = "ZBL"
@@ -42,4 +42,4 @@ build_generator = "Ninja"
 emulator = "QEMU"
 firmware = "OVMF"
 debugger = "GDB"
-ci = "GitHub Actions workflow stored under 1.0; not auto-discovered"
+ci = "GitHub Actions"
