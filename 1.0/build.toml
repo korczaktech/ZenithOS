@@ -1,19 +1,33 @@
-# Registro arquitetural para orientar a Fase 2.
-# Este arquivo ainda não é consumido por um sistema de build funcional.
+# Registro de configuração; CMakeLists.txt contém as regras executáveis.
 
 [build]
 architecture = "x86_64"
 kernel_language = "c++20"
 assembly = "NASM"
-kernel_target = "x86_64-elf"
-boot_target = "x86_64-uefi"
+kernel_target = "x86_64-unknown-elf"
+boot_target = "x86_64-pc-windows-msvc"
 build_system = "CMake"
 generator = "Ninja"
 output = "build"
 
+[tools]
+compiler = "Clang"
+compiler_minimum = "18"
+linker_elf = "LLD"
+linker_pe = "lld-link"
+linker_minimum = "18"
+assembler = "NASM"
+assembler_minimum = "2.16"
+cmake_minimum = "3.25"
+ninja_minimum = "1.11"
+qemu_minimum = "8.0"
+gdb_minimum = "13"
+python_minimum = "3.10"
+
 [artifacts]
 bootloader = "BOOTX64.EFI"
 kernel = "zenith.elf"
+kernel_map = "zenith.map"
 
 [boot]
 firmware = "UEFI"
@@ -23,20 +37,20 @@ kernel_type = "ET_EXEC"
 kernel_link_address = "0xFFFFFFFF80000000"
 
 [link]
-kernel_format = "ELF64"
-bootloader_format = "PE32+"
-linker = "LLD"
 kernel_static = true
 kernel_dynamic_linking = false
+kernel_abi = "System-V-AMD64"
+uefi_abi = "Microsoft-x64"
 
 [architecture]
 paging_levels = 4
 base_page_size = 4096
 virtual_address_bits = 48
-kernel_abi = "System-V-AMD64"
-uefi_abi = "Microsoft-x64"
 
 [validation]
 emulator = "QEMU"
 firmware = "OVMF"
 debugger = "GDB"
+binary_validator = "scripts/validate-artifacts.py"
+uefi_smoke_test = "scripts/uefi-smoke.sh"
+gdb_smoke_test = "scripts/gdb-smoke.sh"

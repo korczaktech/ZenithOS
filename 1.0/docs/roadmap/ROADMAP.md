@@ -1,6 +1,6 @@
 # Roadmap de desenvolvimento do ZenithOS
 
-O roadmap define a sequência de construção. Uma fase só é concluída quando seus entregáveis estão documentados, integrados e validados. A existência de diretórios não conta como implementação.
+O roadmap define a sequência de construção. Uma fase só é concluída quando seus entregáveis estão documentados, integrados e validados.
 
 | Fase | Nome | Resultado esperado |
 |---:|---|---|
@@ -29,15 +29,15 @@ O roadmap define a sequência de construção. Uma fase só é concluída quando
 
 ## Regras de avanço
 
-- Cada fase deve declarar escopo, pré-requisitos, entregáveis e critérios de aceitação.
-- Não iniciar uma fase dependente de contratos ainda indefinidos.
-- Testes devem acompanhar a implementação, não ser deixados para o final.
-- Falhas conhecidas devem ser registradas e classificadas.
+- Cada fase declara escopo, pré-requisitos, entregáveis e critérios de aceitação.
+- Não iniciar uma fase dependente de contratos indefinidos.
+- Testes acompanham a implementação.
+- Falhas conhecidas são registradas e classificadas.
 - Recursos não testados não podem ser anunciados como suportados.
-- Mudanças arquiteturais devem atualizar os documentos afetados.
+- Mudanças arquiteturais atualizam os documentos afetados.
 
-## Critério de conclusão do projeto
+## Critério de conclusão
 
-O ZenithOS será considerado pronto para uma versão estável quando inicializar em plataformas declaradas suportadas, executar seus subsistemas essenciais, proteger memória e processos, operar armazenamento com integridade, oferecer interfaces de usuário funcionais e passar por uma matriz documentada de testes em QEMU e hardware real.
+O ZenithOS será considerado pronto para uma versão estável quando inicializar em plataformas declaradas suportadas, executar seus subsistemas essenciais, proteger memória e processos, operar armazenamento com integridade, oferecer interfaces funcionais e passar por testes em QEMU e hardware real.
 
-Não é tecnicamente possível provar ausência absoluta de erros em todo cenário. O objetivo verificável é não possuir defeitos conhecidos bloqueadores nos cenários de suporte declarados e manter processo contínuo de testes e correções.
+Não é tecnicamente possível provar ausência absoluta de erros em todo cenário. O objetivo verificável é não possuir defeitos conhecidos bloqueadores nos cenários de suporte declarados.

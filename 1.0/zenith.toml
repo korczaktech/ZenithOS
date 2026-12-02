@@ -5,7 +5,7 @@ architecture = "x86_64"
 firmware = "uefi"
 language = ["c++20", "x86_64-assembly"]
 kernel = "monolithic-modular"
-status = "phase-2"
+status = "phase-2-implemented-awaiting-ci"
 
 [boot]
 loader = "ZBL"
@@ -27,9 +27,14 @@ kernel = "System-V-AMD64"
 syscall = "SYSCALL"
 
 [development]
-compiler_family = "LLVM"
+compiler = "Clang/LLVM"
+compiler_minimum = "18"
+kernel_target = "x86_64-unknown-elf"
+uefi_target = "x86_64-pc-windows-msvc"
 assembler = "NASM"
+assembler_minimum = "2.16"
 linker = "LLD"
+linker_minimum = "18"
 build_system = "CMake"
 build_generator = "Ninja"
 
@@ -37,3 +42,4 @@ build_generator = "Ninja"
 emulator = "QEMU"
 firmware = "OVMF"
 debugger = "GDB"
+ci = "GitHub Actions"

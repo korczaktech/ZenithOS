@@ -1,0 +1,45 @@
+name: ZenithOS Build
+on:
+  push:
+    branches: [main]
+    paths: ["1.0/**", ".github/workflows/build.yml"]
+  pull_request:
+    paths: ["1.0/**", ".github/workflows/build.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-and-smoke-test:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: 1.0
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld nasm cmake ninja-build qemu-system-x86 ovmf gdb dosfstools mtools python3
+      - name: Report toolchain
+        run: bash scripts/toolchain-info.sh
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --parallel 2
+      - name: Validate binary formats
+        run: ctest --test-dir build --output-on-failure
+      - name: Execute UEFI smoke application
+        run: bash scripts/uefi-smoke.sh build
+      - name: Verify GDB remote debugging
+        run: bash scripts/gdb-smoke.sh build
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zenithos-phase-2-artifacts
+          path: |
+            1.0/build/zenith.elf
+            1.0/build/BOOTX64.EFI
+            1.0/build/zenith.map
+            1.0/build/uefi-smoke.log

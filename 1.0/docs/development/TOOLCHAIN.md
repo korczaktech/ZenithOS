@@ -1,83 +1,47 @@
 # Toolchain e ambiente de desenvolvimento
 
-**Estado:** escolhas de referência da Fase 0.  
-**Configuração reproduzível:** será fechada na Fase 2.
+**Estado:** configurada na Fase 2.  
+**Plataforma de referência:** Ubuntu 24.04 x86_64.  
+**Linguagens:** C++20 e Assembly x86_64 (NASM).
 
-## 1. Linguagens
+## Ferramentas e versões mínimas
 
-### C++20
+| Ferramenta | Mínimo | Uso |
+|---|---:|---|
+| Clang/Clang++ | 18 | C++ |
+| LLD | 18 | ELF e PE/COFF |
+| NASM | 2.16 | Assembly |
+| CMake | 3.25 | build |
+| Ninja | 1.11 | build |
+| QEMU | 8.0 | emulação |
+| OVMF | pacote Ubuntu 24.04 | firmware UEFI |
+| GDB | 13 | depuração |
+| Python | 3.10 | validação |
 
-Linguagem principal para kernel, bootloader, drivers, serviços e demais componentes nativos que possam ser escritos em C++.
+A CI instala clang, lld, nasm, cmake, ninja-build, qemu-system-x86, ovmf, gdb, dosfstools, mtools e python3. O script scripts/toolchain-info.sh registra versões efetivas.
 
-O código de kernel será compilado em ambiente freestanding. Não se deve pressupor a presença de sistema operacional, libc, construtores globais funcionais ou runtime hospedado.
+## Alvos
 
-### Assembly x86_64
+- Kernel: x86_64-unknown-elf, C++20 freestanding, ELF64 ET_EXEC.
+- UEFI: x86_64-pc-windows-msvc, C++20 freestanding, PE32+ EFI Application.
+- Assembly: NASM -f elf64.
+- Linker kernel: ld.lld.
+- Linker UEFI: lld-link.
 
-Usado apenas quando o C++ não expressar diretamente a operação necessária ou quando o contrato da arquitetura exigir controle exato. Casos previstos:
+## Build
 
-- Entry points e trampolins de boot.
-- Stubs de interrupções e exceções.
-- Troca de contexto.
-- Instruções privilegiadas.
-- Operações específicas de registradores e estado da CPU.
+    cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+    cmake --build build --parallel
+    ctest --test-dir build --output-on-failure
 
-O Assembly deverá ser pequeno, revisado e possuir interface documentada com C++.
+Artefatos: build/zenith.elf, build/BOOTX64.EFI e build/zenith.map.
 
-## 2. Ferramentas de referência
+## Emulação e depuração
 
-| Ferramenta | Uso |
-|---|---|
-| Clang/LLVM | compilação C++ e geração de objetos |
-| NASM | montagem de código x86_64 |
-| LLD | linkedição dos artefatos |
-| CMake | descrição do sistema de build |
-| Ninja | execução eficiente das tarefas de build |
-| QEMU | emulação da máquina-alvo |
-| OVMF | firmware UEFI para QEMU |
-| GDB | depuração do kernel |
-| Git | histórico e revisão de alterações |
+scripts/uefi-smoke.sh build cria ESP FAT32, inicia OVMF no QEMU e valida a execução da aplicação EFI por marcador serial. O kernel ainda não é iniciado nesta fase.
 
-Ferramentas e versões serão fixadas em documentação própria da Fase 2 para que outra máquina consiga reproduzir o ambiente.
+scripts/gdb-smoke.sh build valida GDB remoto do QEMU e resolução dos símbolos do kernel. Depuração de instruções do kernel em execução depende do handoff do ZBL.
 
-## 3. Alvos de compilação
+## Regras freestanding
 
-- Kernel: alvo freestanding x86_64, artefato ELF64.
-- Bootloader: aplicação UEFI x86_64, artefato PE32+.
-- Assembly: NASM em modo 64-bit para a plataforma inicial.
-
-Os dois artefatos possuem ambientes de execução e convenções diferentes. Não se deve usar automaticamente as mesmas opções de compilação e linkedição para o ZBL e o kernel.
-
-## 4. Requisitos de compilação do kernel
-
-A configuração final deverá tratar explicitamente:
-
-- Ausência de ambiente hospedeiro.
-- Ausência de bibliotecas padrão hospedadas.
-- Modelo de código e ABI x86_64.
-- Convenção de chamada.
-- Layout de seções e script de linker.
-- Runtime mínimo necessário.
-- Inicialização de dados estáticos.
-- Símbolos de diagnóstico.
-- Política para exceções, RTTI e stack protector.
-- Geração de mapa de linkedição.
-
-Nenhuma flag definitiva é declarada aqui. Elas serão validadas na Fase 2 com um programa mínimo e inspeção dos artefatos.
-
-## 5. Emulação e depuração
-
-QEMU com OVMF será o ambiente inicial de execução. GDB deverá permitir interromper a CPU, inspecionar registradores, memória e símbolos do kernel.
-
-A configuração deverá ser automatizada e versionada, evitando depender de comandos manuais não documentados.
-
-## 6. Critério de ambiente pronto
-
-A Fase 2 só estará concluída quando:
-
-1. Compilador e assembler estiverem instalados e identificados por versão.
-2. O kernel mínimo compilar como ELF64 freestanding.
-3. O artefato UEFI mínimo compilar como PE32+.
-4. Os artefatos puderem ser inspecionados com ferramentas documentadas.
-5. QEMU/OVMF iniciarem o fluxo de boot de teste.
-6. GDB conseguir conectar e inspecionar o kernel.
-7. Um procedimento limpo reproduzir o build a partir do repositório.
+O kernel não pode depender de libc, libstdc++, CRT hospedado, exceções, RTTI, stack protector ou red zone. O runtime necessário será implementado explicitamente conforme a necessidade surgir. O bootloader usa ABI Microsoft x64; o kernel usa System V AMD64.

@@ -2,35 +2,32 @@
 
 ## Estado atual
 
-- Fases concluídas: **0 — Fundação** e **1 — Arquitetura geral** (documentalmente).
-- Próxima fase: **2 — Ambiente de desenvolvimento**.
-- Versão registrada: 0.0.1.
-- Plataforma inicial: x86_64 / UEFI.
+- Fases 0 e 1: concluídas documentalmente.
+- Fase 2 — Ambiente de desenvolvimento: implementação adicionada; aguarda CI verde.
+- Próxima fase após validação: 3 — Base de baixo nível e ABI.
+- Versão: 0.0.1.
+- Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
 - Kernel: monolítico modular.
-- Código funcional de boot/kernel: ainda não declarado.
 
 ## Estado por área
 
 | Área | Estado | Evidência / próximo passo |
 |---|---|---|
-| Fundação do projeto | Concluído | docs/PHASE-0.md |
-| Arquitetura geral | Concluído documentalmente | docs/PHASE-1.md e docs/architecture/ |
-| Protocolo de boot | Especificado | ZBP v1; implementar após toolchain |
-| ABI e convenções | Especificadas | CPU-ABI.md |
-| Mapa de memória | Especificado | MEMORY-ARCHITECTURE.md |
-| Interrupções | Especificadas | INTERRUPTS.md |
-| Contratos de subsistemas | Especificados | SUBSYSTEM-CONTRACTS.md |
-| Segurança e erros | Especificados | SECURITY-AND-ERRORS.md |
-| Toolchain reproduzível | Planejado | Fase 2 |
-| ZBL | Planejado | Sem implementação funcional validada |
-| ZK | Planejado | Sem implementação funcional validada |
-| HAL / ZDF | Planejado | Sem implementação funcional validada |
-| PMM / VMM | Planejado | Sem implementação funcional validada |
-| Drivers | Planejado | Sem implementação funcional validada |
-| VFS / ZenithFS | Planejado | Sem implementação funcional validada |
-| ZIPC / ZSF | Planejado | Sem implementação funcional validada |
-| User space / Zeus | Planejado | Sem implementação funcional validada |
+| Fundação | Concluída | docs/PHASE-0.md |
+| Arquitetura | Concluída documentalmente | docs/PHASE-1.md |
+| Toolchain C++20/NASM/LLVM | Implementada | CMakeLists.txt |
+| Kernel ELF64 mínimo | Experimental | kernel/core/kernel.cpp e entry.asm |
+| Aplicação UEFI PE32+ de teste | Experimental | boot/zbl/source/uefi_smoke.cpp |
+| Validação ELF/PE | Implementada | scripts/validate-artifacts.py |
+| QEMU/OVMF | Automatizada; aguarda CI | scripts/uefi-smoke.sh |
+| GDB remoto | Automatizado; aguarda CI | scripts/gdb-smoke.sh |
+| CI | Implementada; aguarda execução | .github/workflows/build.yml |
+| ZBL ELF loader / ZBP | Planejado | Fase 4 |
+| Inicialização real do kernel | Planejada | Fase 5 |
+| HAL / ZDF, PMM / VMM, drivers | Planejados | fases posteriores |
+| VFS / ZenithFS, ZIPC / ZSF | Planejados | fases posteriores |
+| User space / Zeus | Planejados | fases posteriores |
 
 ## Classificação
 
@@ -50,5 +47,3 @@
 6. Registro de falhas conhecidas.
 7. Documentação sincronizada com comportamento real.
 8. Nenhuma alegação de suporte sem evidência.
-
-Atualizar este arquivo ao concluir cada fase e sempre que o estado real dos componentes mudar.

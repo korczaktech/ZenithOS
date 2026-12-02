@@ -2,62 +2,55 @@
 
 Sistema operacional independente desenvolvido pela Korczak Technologies.
 
-O ZenithOS está em fase de preparação do ambiente de desenvolvimento. As Fases 0 e 1 foram concluídas documentalmente: identidade, escopo, decisões técnicas e contratos arquiteturais estão registrados. Ainda não há kernel ou bootloader funcional declarado.
+As Fases 0 e 1 definiram a fundação e os contratos arquiteturais. A Fase 2 implementa a cadeia mínima de compilação C++20/NASM, geração de kernel ELF64 e aplicação UEFI PE32+, validação de formatos e testes automatizados com QEMU/OVMF e GDB. A execução da CI é a evidência final de aceitação desta fase.
 
 ## Estado atual
 
-- Fases concluídas: 0 — Fundação; 1 — Arquitetura geral.
-- Próxima fase: 2 — Ambiente de desenvolvimento.
-- Versão registrada: 0.0.1 (identificador inicial do repositório, não versão operacional).
-- Arquitetura: x86_64.
-- Firmware: UEFI.
+- Fases 0 e 1: concluídas documentalmente.
+- Fase 2: ambiente implementado; aguardando confirmação verde da CI.
+- Próxima fase: 3 — Base de baixo nível e ABI.
+- Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
-- Kernel: monolítico modular.
-- Bootloader: ZBL, UEFI PE32+.
-- Kernel: ELF64 ET_EXEC estático, higher-half.
-- Emulação e depuração: QEMU e GDB.
+- Kernel de teste: ELF64 ET_EXEC estático, higher-half.
+- Aplicação EFI de teste: PE32+.
 
-## Objetivo
+## Build rápido
 
-Construir um sistema operacional próprio, inicializável em hardware compatível, com kernel, gerenciamento de memória e execução, drivers, sistema de arquivos, segurança, serviços e ambiente de usuário próprios.
+No Ubuntu 24.04 com a toolchain documentada, execute a partir da raiz do repositório:
+
+    cd 1.0
+    cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+    cmake --build build --parallel
+    ctest --test-dir build --output-on-failure
+
+Consulte docs/PHASE-2.md e docs/development/TOOLCHAIN.md para instalação, execução QEMU/OVMF, GDB e limitações.
 
 ## Arquitetura
 
-- **ZBL:** carrega o kernel e transfere o controle conforme o Zenith Boot Protocol.
+- **ZBL:** bootloader UEFI que carregará o kernel conforme ZBP.
 - **ZK:** kernel monolítico modular.
-- **HAL:** abstração controlada dos recursos de hardware.
+- **HAL:** abstração de hardware.
 - **ZDF:** framework de drivers.
-- **VFS / ZenithFS:** interface e sistema de arquivos nativo.
+- **VFS / ZenithFS:** interface e sistema de arquivos.
 - **ZIPC:** comunicação entre processos.
 - **ZSF:** segurança, permissões e capabilities.
 - **Zeus:** terminal de usuário.
 
-## Documentação principal
+## Documentação
 
 - [Fase 0 — Fundação](docs/PHASE-0.md)
 - [Fase 1 — Arquitetura geral](docs/PHASE-1.md)
+- [Fase 2 — Ambiente de desenvolvimento](docs/PHASE-2.md)
 - [Arquitetura](docs/architecture/ARCHITECTURE.md)
 - [Protocolo de boot](docs/architecture/BOOT-PROTOCOL.md)
-- [Arquitetura de memória](docs/architecture/MEMORY-ARCHITECTURE.md)
+- [Memória](docs/architecture/MEMORY-ARCHITECTURE.md)
 - [CPU e ABI](docs/architecture/CPU-ABI.md)
-- [Interrupções](docs/architecture/INTERRUPTS.md)
-- [Contratos dos subsistemas](docs/architecture/SUBSYSTEM-CONTRACTS.md)
-- [Segurança e erros](docs/architecture/SECURITY-AND-ERRORS.md)
-- [Decisões arquiteturais](docs/architecture/DECISIONS.md)
 - [Toolchain](docs/development/TOOLCHAIN.md)
 - [Roadmap](docs/roadmap/ROADMAP.md)
 - [Estado do projeto](docs/PROJECT-STATUS.md)
 
-## Regras de implementação
+## Regras
 
-Um componente não é considerado implementado por possuir diretório ou especificação. Cada recurso deve ter código integrado, testes aprovados e limitações documentadas. Recursos opcionais de CPU/hardware devem ser detectados e não presumidos.
+Diretórios e especificações não contam como implementação. Cada recurso precisa de código integrado, testes aprovados e limitações documentadas. O objetivo é estabilidade nos cenários oficialmente suportados, sem defeitos conhecidos bloqueadores.
 
-A meta é estabilidade nos cenários oficialmente suportados, sem defeitos conhecidos bloqueadores. Ausência absoluta de erros não pode ser garantida.
-
-## Escopo inicial
-
-A primeira plataforma é PC x86_64 com UEFI. BIOS legado, ARM64, compatibilidade binária com outros sistemas e suporte universal a dispositivos não fazem parte do primeiro alvo.
-
----
-
-**ZenithOS — sistema operacional independente da Korczak Technologies.**
+**ZenithOS — Korczak Technologies.**
