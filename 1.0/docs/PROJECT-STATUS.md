@@ -6,7 +6,8 @@
 - Fase 2 — Ambiente de desenvolvimento: implementada e validada pela CI.
 - Fase 3 — Base de baixo nível: implementada e validada pela CI.
 - Fase 4 — ZBL: implementada e validada com boot real do kernel em QEMU/OVMF.
-- Próxima fase: 5 — bootstrap e inicialização do kernel.
+- Fase 5 — Inicialização do kernel: implementada; aguardando validação final da CI.
+- Próxima fase: 6 — interrupções e exceções.
 - Versão: 0.0.1.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
@@ -22,11 +23,18 @@
 | Toolchain C++20/NASM/LLVM | Build validado em CI | CMakeLists.txt |
 | Kernel ELF64 higher-half | Inicializado via ZBL em QEMU/OVMF | kernel/core/kernel.cpp e scripts/uefi-smoke.sh |
 | ZBL UEFI / ELF64 loader | Implementado e testado | boot/zbl e docs/PHASE-4.md |
-| ZenithBootInfo v1 | Entregue em RDI e validado no entry do kernel; consumo completo fica para a Fase 5 | include/zenith/abi/boot_info.hpp e kernel/core/kernel.cpp |
-| QEMU/OVMF | Boot completo aprovado | scripts/uefi-smoke.sh |
+| ZenithBootInfo v1 | Entregue em RDI e validado no entry do kernel | include/zenith/abi/boot_info.hpp e kernel/core/kernel.cpp |
+| Entry point e stack | Implementados | kernel/arch/x86_64/boot/entry.asm |
+| BSS e estado inicial de CPU | Implementados e verificados no boot | linker/x86_64.ld e kernel/core/kernel.cpp |
+| Runtime C++ mínimo | Implementado | kernel/runtime/memory.cpp e arrays init |
+| Runtime de memória | Teste host-side integrado ao CTest | kernel/tests/core/runtime_test.cpp |
+| IDT e handlers | Planejados | Fase 6 |
+| PMM | Planejado | Fase 7 |
+| VMM | Planejado | Fase 8 |
+| Heap do kernel | Planejado | Fase 9 |
+| QEMU/OVMF | Boot completo aprovado até a Fase 4; validação da Fase 5 em andamento | scripts/uefi-smoke.sh |
 | GDB remoto | Smoke test de conexão e símbolos aprovado | scripts/gdb-smoke.sh |
-| Workflow de CI | Verde | .github/workflows/build.yml |
-| IDT, PMM e VMM próprios | Planejados | Fase 5 e posteriores |
+| Workflow de CI | Em validação da Fase 5 | .github/workflows/build.yml |
 | HAL / ZDF e drivers | Planejados | fases posteriores |
 | VFS / ZenithFS, ZIPC / ZSF | Planejados | fases posteriores |
 | User space / Zeus | Planejados | fases posteriores |
