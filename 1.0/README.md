@@ -2,17 +2,19 @@
 
 Sistema operacional independente desenvolvido pela Korczak Technologies.
 
-As Fases 0 e 1 definiram a fundação e os contratos arquiteturais. A Fase 2 implementa a cadeia mínima de compilação C++20/NASM, geração de kernel ELF64 e aplicação UEFI PE32+, validação de formatos e testes automatizados com QEMU/OVMF e GDB. Os testes precisam ser executados em uma máquina com a toolchain instalada.
+As Fases 0 e 1 definiram a fundação e os contratos arquiteturais. A Fase 2 estabeleceu a toolchain C++20/NASM e a geração dos artefatos. A Fase 3 implementou a base de baixo nível e os contratos ABI. A Fase 4 implementou o Zenith Boot Loader (ZBL), que carrega o kernel ELF64, prepara a paginação e transfere o controle ao kernel. O boot completo é validado em QEMU/OVMF.
 
 ## Estado atual
 
 - Fases 0 e 1: concluídas documentalmente.
-- Fase 2: implementação adicionada; validação local pendente.
-- Próxima fase: 3 — Base de baixo nível e ABI.
+- Fase 2: implementada e validada pela CI.
+- Fase 3: implementada e validada pela CI.
+- Fase 4: ZBL implementado; boot real do kernel e validação do BootInfo aprovados em QEMU/OVMF.
+- Próxima fase: 5 — bootstrap e inicialização do kernel.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
-- Kernel de teste: ELF64 ET_EXEC estático, higher-half.
-- Aplicação EFI de teste: PE32+.
+- Kernel: ELF64 ET_EXEC estático, higher-half.
+- Bootloader: aplicação UEFI PE32+.
 
 ## Build rápido
 
@@ -23,11 +25,15 @@ No Ubuntu 24.04 com a toolchain documentada, execute a partir da raiz do reposit
     cmake --build build --parallel
     ctest --test-dir build --output-on-failure
 
-Consulte docs/PHASE-2.md e docs/development/TOOLCHAIN.md para instalação, execução QEMU/OVMF, GDB e limitações.
+O teste completo de boot usa QEMU/OVMF:
+
+    bash scripts/uefi-smoke.sh build
+
+Consulte docs/PHASE-2.md, docs/PHASE-3.md, docs/PHASE-4.md e docs/development/TOOLCHAIN.md para instalação, execução, testes e limitações.
 
 ## Arquitetura
 
-- **ZBL:** bootloader UEFI que carregará o kernel conforme ZBP.
+- **ZBL:** bootloader UEFI que carrega o kernel conforme Zenith Boot Protocol (ZBP).
 - **ZK:** kernel monolítico modular.
 - **HAL:** abstração de hardware.
 - **ZDF:** framework de drivers.
@@ -42,6 +48,7 @@ Consulte docs/PHASE-2.md e docs/development/TOOLCHAIN.md para instalação, exec
 - [Fase 1 — Arquitetura geral](docs/PHASE-1.md)
 - [Fase 2 — Ambiente de desenvolvimento](docs/PHASE-2.md)
 - [Fase 3 — Base de baixo nível](docs/PHASE-3.md)
+- [Fase 4 — Zenith Boot Loader](docs/PHASE-4.md)
 - [Arquitetura](docs/architecture/ARCHITECTURE.md)
 - [Protocolo de boot](docs/architecture/BOOT-PROTOCOL.md)
 - [Memória](docs/architecture/MEMORY-ARCHITECTURE.md)
