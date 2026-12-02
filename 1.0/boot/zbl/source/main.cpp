@@ -57,8 +57,8 @@ extern "C" EFI_STATUS efi_main(EFI_HANDLE h,EFI_SYSTEM_TABLE*s){
  handle=h;bs=services(s);say("ZENITH_ZBL_START\r\n");
  uint8_t*file=nullptr;uint64_t size=0;if(!read_file(file,size)){say("ZENITH_ZBL_ERROR_FILE\r\n");stop();}
  zbl::Image im{};zbl::Error err{};if(!zbl::parse(file,size,im,err)){say("ZENITH_ZBL_ERROR_ELF\r\n");stop();}
- auto*b=static_cast<zenith::abi::BootInfo*>(pool(sizeof(*b)));
- auto*seg=static_cast<zenith::abi::KernelSegment*>(pool(sizeof(*seg)*im.count));
+ auto*b=static_cast<zenith::abi::BootInfo*>(pool(sizeof(zenith::abi::BootInfo)));
+ auto*seg=static_cast<zenith::abi::KernelSegment*>(pool(sizeof(zenith::abi::KernelSegment)*im.count));
  auto*mapbuf=static_cast<EFI_MEMORY_DESCRIPTOR*>(pool(128*1024));
  auto*norm=static_cast<zenith::abi::MemoryMapEntry*>(pool(128*1024));
  if(!b||!seg||!mapbuf||!norm){say("ZENITH_ZBL_ERROR_ALLOC\r\n");stop();}
