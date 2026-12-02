@@ -7,7 +7,7 @@
 - Fase 3 — Base de baixo nível: implementada e validada pela CI.
 - Fase 4 — ZBL: implementada e validada com boot real do kernel em QEMU/OVMF.
 - Fase 5 — Inicialização do kernel: implementada e validada pela CI, incluindo boot QEMU/OVMF.
-- Próxima fase: 6 — interrupções e exceções.
+- Fase 6 — Interrupções e exceções: implementação integrada; aguardando validação CI/QEMU.\n- Próxima fase após aprovação: 7 — memória física.
 - Versão: 0.0.1.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
@@ -28,11 +28,11 @@
 | BSS, dados e estado inicial de CPU | Implementados e verificados no boot | linker/x86_64.ld e kernel/core/kernel.cpp |
 | Runtime C++ mínimo | Implementado e validado em QEMU/OVMF | kernel/runtime/memory.cpp e arrays init |
 | Runtime de memória | Teste host-side integrado ao CTest | kernel/tests/core/runtime_test.cpp |
-| IDT e handlers | Planejados | Fase 6 |
+| IDT, stubs e handlers | Implementados; validação pendente | docs/PHASE-6.md e kernel/arch/x86_64/interrupts |
 | PMM | Planejado | Fase 7 |
 | VMM | Planejado | Fase 8 |
 | Heap do kernel | Planejado | Fase 9 |
-| QEMU/OVMF | Boot completo e bootstrap da Fase 5 aprovados | scripts/uefi-smoke.sh |
+| QEMU/OVMF | Smoke test ampliado para validar IDT, #BP e IRQ0; CI pendente | scripts/uefi-smoke.sh |
 | GDB remoto | Smoke test de conexão e símbolos aprovado | scripts/gdb-smoke.sh |
 | Workflow de CI | Verde | .github/workflows/build.yml |
 | HAL / ZDF e drivers | Planejados | fases posteriores |
