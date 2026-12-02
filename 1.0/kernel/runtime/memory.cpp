@@ -17,7 +17,7 @@ extern "C" void* memmove(void* destination, const void* source, size_t count) {
     auto* out = static_cast<unsigned char*>(destination);
     const auto* in = static_cast<const unsigned char*>(source);
     if (out == in || count == 0) return destination;
-    if (out < in) {
+    if (reinterpret_cast<size_t>(out) < reinterpret_cast<size_t>(in)) {
         for (size_t i = 0; i < count; ++i) out[i] = in[i];
     } else {
         for (size_t i = count; i != 0; --i) out[i - 1] = in[i - 1];
