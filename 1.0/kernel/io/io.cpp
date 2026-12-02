@@ -1,10 +1,11 @@
 #include <zenith/io/io.hpp>
 #include <zenith/kernel/spinlock.hpp>
+#include <zenith/security/security.hpp>
 
 namespace zenith::io {
 namespace {
 struct DeviceSlot { Device device{}; bool used = false; };
-struct HandleSlot { Handle id = 0; u32 device_index = 0; u32 flags = 0; u32 active = 0; bool used = false; };
+struct HandleSlot { Handle id = 0; u32 device_index = 0; u32 flags = 0; u32 active = 0; u64 principal_id = 0; bool used = false; };
 DeviceSlot devices[kMaximumDevices]{};
 HandleSlot handles[kMaximumHandles]{};
 kernel::synchronization::Spinlock lock;
@@ -36,6 +37,7 @@ i32 find_handle(Handle id) {
 bool valid_ops(const Device& d) {
     if (!d.name || length(d.name) == 0 || length(d.name) > kMaximumNameLength) return false;
     if (!d.capabilities || (d.capabilities & ~(CanRead|CanWrite|CanControl|CanPoll))) return false;
+    if (!security::validate_descriptor(d.access)) return false;
     if ((d.capabilities & CanRead) && !d.operations.read) return false;
     if ((d.capabilities & CanWrite) && !d.operations.write) return false;
     if ((d.capabilities & CanControl) && !d.operations.control) return false;
@@ -51,6 +53,11 @@ Status pin(Handle id, u32 required, Pinned* out) {
     auto& h = handles[index];
     if ((h.flags & required) != required) return Status::PermissionDenied;
     const auto& d = devices[h.device_index].device;
+    u32 rights = 0;
+    if (required & Read) rights |= security::Read;
+    if (required & Write) rights |= security::Write;
+    if (required & ControlAccess) rights |= security::Control;
+    if (rights && !security::check_access(h.principal_id, d.access, rights)) return Status::PermissionDenied;
     if ((required & Read) && !(d.capabilities & CanRead)) return Status::PermissionDenied;
     if ((required & Write) && !(d.capabilities & CanWrite)) return Status::PermissionDenied;
     ++h.active;
@@ -111,18 +118,30 @@ Status unregister_device(const char* name) {
     return Status::Success;
 }
 Status open(const char* name, u32 flags, Handle* output) {
-    if (!name || !output || (flags & ~(Read|Write|NonBlocking)) || !(flags & (Read|Write)) ||
+    return open_as(security::kKernelPrincipal, name, flags, output);
+}
+Status open_as(u64 principal_id, const char* name, u32 flags, Handle* output) {
+    constexpr u32 allowed_flags = Read | Write | NonBlocking | ControlAccess;
+    if (!principal_id || !name || !output || (flags & ~allowed_flags) ||
+        !(flags & (Read | Write | ControlAccess)) ||
         length(name) == 0 || length(name) > kMaximumNameLength) return Status::InvalidArgument;
     kernel::synchronization::LockGuard guard(lock);
     const i32 device_index = find_device(name);
     if (device_index < 0) return Status::NotFound;
-    const u32 requested = flags & (Read|Write);
-    if ((requested & Read) && !(devices[device_index].device.capabilities & CanRead)) return Status::PermissionDenied;
-    if ((requested & Write) && !(devices[device_index].device.capabilities & CanWrite)) return Status::PermissionDenied;
+    const auto& device = devices[device_index].device;
+    const u32 requested = flags & (Read | Write | ControlAccess);
+    if ((requested & Read) && !(device.capabilities & CanRead)) return Status::PermissionDenied;
+    if ((requested & Write) && !(device.capabilities & CanWrite)) return Status::PermissionDenied;
+    if ((requested & ControlAccess) && !(device.capabilities & CanControl)) return Status::PermissionDenied;
+    u32 rights = 0;
+    if (requested & Read) rights |= security::Read;
+    if (requested & Write) rights |= security::Write;
+    if (requested & ControlAccess) rights |= security::Control;
+    if (!security::check_access(principal_id, device.access, rights)) return Status::PermissionDenied;
     for (u32 i = 0; i < kMaximumHandles; ++i) {
         if (!handles[i].used) {
             if (!next_handle) return Status::OutOfResources;
-            handles[i] = {next_handle++, static_cast<u32>(device_index), flags, 0, true};
+            handles[i] = {next_handle++, static_cast<u32>(device_index), flags, 0, principal_id, true};
             *output = handles[i].id;
             return Status::Success;
         }
@@ -143,7 +162,7 @@ IoResult write(Handle id, const void* buffer, u64 size) {
 }
 Status control(Handle id, u64 request, void* argument) {
     Pinned p{};
-    const Status pinned = pin(id, 0, &p);
+    const Status pinned = pin(id, ControlAccess, &p);
     if (pinned != Status::Success) return pinned;
     if (!(p.capabilities & CanControl) || !p.operations.control) {
         unpin(id, Status::Unsupported, 0, false); return Status::Unsupported;
@@ -179,7 +198,7 @@ bool validate() {
     for (const auto& h : handles) if (h.used) {
         ++active_handles;
         if (!h.id || h.device_index >= kMaximumDevices || !devices[h.device_index].used ||
-            !(h.flags & (Read|Write)) || (h.flags & ~(Read|Write|NonBlocking))) return false;
+            !(h.flags & (Read|Write|ControlAccess)) || (h.flags & ~(Read|Write|NonBlocking|ControlAccess)) || !h.principal_id) return false;
     }
     (void)count; (void)active_handles;
     return true;
