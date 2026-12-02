@@ -36,7 +36,7 @@
 | Heap do kernel | Planejado | Fase 9 |
 | QEMU/OVMF | Smoke test valida IDT, #BP, IRQ0 e PMM; CI pendente | scripts/uefi-smoke.sh |
 | GDB remoto | Smoke test de conexão e símbolos aprovado | scripts/gdb-smoke.sh |
-| Workflow de CI | Build/boot da Fase 6 aguardando confirmação | .github/workflows/build.yml |
+| Workflow de CI | Build, CTest e boot da Fase 6/7 aguardando confirmação | .github/workflows/build.yml |
 | HAL / ZDF e drivers | Planejados | fases posteriores |
 | VFS / ZenithFS, ZIPC / ZSF | Planejados | fases posteriores |
 | User space / Zeus | Planejados | fases posteriores |
