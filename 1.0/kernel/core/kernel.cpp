@@ -9,6 +9,9 @@
 #include <zenith/drivers/device.hpp>
 #include <zenith/drivers/serial.hpp>
 #include <zenith/arch/x86_64/pci.hpp>
+#include <zenith/storage/block.hpp>
+#include <zenith/filesystem/vfs.hpp>
+#include <zenith/filesystem/zenithfs.hpp>
 #include <zenith/types.hpp>
 
 using InitFunction = void (*)();
@@ -26,7 +29,34 @@ using zenith::u16;
 using zenith::u8;
 
 volatile u64 bss_probe;
+
 volatile u64 data_probe = 0x5A454E4954484441ULL;
+constexpr u64 kFilesystemRamdiskSectors = 256;
+alignas(4096) u8 filesystem_ramdisk[kFilesystemRamdiskSectors * 512]{};
+zenith::storage::BlockStatus ramdisk_read(void* context, u64 lba, u32 count, void* output) {
+    auto* bytes = static_cast<u8*>(context);
+    if (!bytes || !output || lba >= kFilesystemRamdiskSectors ||
+        count > kFilesystemRamdiskSectors - lba)
+        return zenith::storage::BlockStatus::OutOfRange;
+    auto* destination = static_cast<u8*>(output);
+    const u64 length = static_cast<u64>(count) * 512;
+    for (u64 i = 0; i < length; ++i) destination[i] = bytes[lba * 512 + i];
+    return zenith::storage::BlockStatus::Success;
+}
+zenith::storage::BlockStatus ramdisk_write(void* context, u64 lba, u32 count, const void* input) {
+    auto* bytes = static_cast<u8*>(context);
+    if (!bytes || !input || lba >= kFilesystemRamdiskSectors ||
+        count > kFilesystemRamdiskSectors - lba)
+        return zenith::storage::BlockStatus::OutOfRange;
+    const auto* source = static_cast<const u8*>(input);
+    const u64 length = static_cast<u64>(count) * 512;
+    for (u64 i = 0; i < length; ++i) bytes[lba * 512 + i] = source[i];
+    return zenith::storage::BlockStatus::Success;
+}
+zenith::storage::BlockStatus ramdisk_flush(void*) {
+    asm volatile("mfence" ::: "memory");
+    return zenith::storage::BlockStatus::Success;
+}
 
 inline void debugcon_write(char c) {
     constexpr u16 port = 0x00E9;
@@ -317,6 +347,59 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     debugcon_write("ZENITH_PCI_ENUMERATION_PASS\n");
     zenith::drivers::serial::write("ZenithOS: PCI devices discovered\r\n");
     debugcon_write("ZENITH_DRIVER_FRAMEWORK_PASS\n");
+
+    zenith::storage::BlockDevice filesystem_device{
+        filesystem_ramdisk, kFilesystemRamdiskSectors, 512,
+        ramdisk_read, ramdisk_write, ramdisk_flush
+    };
+    if (!zenith::filesystem::vfs::initialize() ||
+        zenith::filesystem::zenithfs::format(filesystem_device) !=
+            zenith::filesystem::vfs::Status::Success ||
+        zenith::filesystem::zenithfs::mount(filesystem_device) !=
+            zenith::filesystem::vfs::Status::Success ||
+        zenith::filesystem::vfs::mount("/", zenith::filesystem::zenithfs::operations(), nullptr) !=
+            zenith::filesystem::vfs::Status::Success) {
+        panic("FILESYSTEM_INITIALIZATION_FAILED");
+    }
+    if (zenith::filesystem::vfs::create("/boot.txt") !=
+        zenith::filesystem::vfs::Status::Success) panic("FILESYSTEM_CREATE_FAILED");
+    zenith::filesystem::vfs::FileHandle filesystem_handle = 0;
+    if (zenith::filesystem::vfs::open("/boot.txt",
+            zenith::filesystem::vfs::Read | zenith::filesystem::vfs::Write,
+            &filesystem_handle) != zenith::filesystem::vfs::Status::Success) {
+        panic("FILESYSTEM_OPEN_FAILED");
+    }
+    constexpr char filesystem_message[] = "ZenithFS boot self-test";
+    u64 filesystem_written = 0;
+    if (zenith::filesystem::vfs::write(filesystem_handle, filesystem_message,
+            sizeof(filesystem_message) - 1, &filesystem_written) !=
+            zenith::filesystem::vfs::Status::Success ||
+        filesystem_written != sizeof(filesystem_message) - 1) {
+        panic("FILESYSTEM_WRITE_FAILED");
+    }
+    u64 filesystem_position = 0;
+    if (zenith::filesystem::vfs::seek(filesystem_handle, 0, 0, &filesystem_position) !=
+        zenith::filesystem::vfs::Status::Success) panic("FILESYSTEM_SEEK_FAILED");
+    char filesystem_readback[sizeof(filesystem_message)]{};
+    u64 filesystem_read = 0;
+    if (zenith::filesystem::vfs::read(filesystem_handle, filesystem_readback,
+            sizeof(filesystem_readback) - 1, &filesystem_read) !=
+            zenith::filesystem::vfs::Status::Success ||
+        filesystem_read != sizeof(filesystem_message) - 1) {
+        panic("FILESYSTEM_READ_FAILED");
+    }
+    for (u64 i = 0; i < filesystem_read; ++i)
+        if (filesystem_readback[i] != filesystem_message[i]) panic("FILESYSTEM_DATA_MISMATCH");
+    if (zenith::filesystem::vfs::close(filesystem_handle) !=
+            zenith::filesystem::vfs::Status::Success ||
+        !zenith::filesystem::vfs::validate() ||
+        !zenith::filesystem::zenithfs::validate()) panic("FILESYSTEM_INVARIANT_FAILED");
+    if (zenith::filesystem::vfs::unmount("/") != zenith::filesystem::vfs::Status::Success)
+        panic("FILESYSTEM_UNMOUNT_FAILED");
+    zenith::filesystem::zenithfs::unmount();
+    debugcon_write("ZENITH_VFS_READY\n");
+    debugcon_write("ZENITH_ZENITHFS_SELF_TEST_PASS\n");
+
 
 
     using zenith::kernel::scheduler::create_thread;
