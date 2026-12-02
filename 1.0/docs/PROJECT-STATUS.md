@@ -5,7 +5,8 @@
 - Fases 0 e 1: concluídas documentalmente.
 - Fase 2 — Ambiente de desenvolvimento: implementada e validada pela CI.
 - Fase 3 — Base de baixo nível: implementada e validada pela CI.
-- Próxima fase: 4 — ZBL (Bootloader).
+- Fase 4 — ZBL: implementação integrada; validação de boot em QEMU/OVMF em andamento.
+- Próxima fase: 5 — inicialização e bootstrap do kernel (após aceitação completa da Fase 4).
 - Versão: 0.0.1.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
@@ -25,8 +26,8 @@
 | QEMU/OVMF | Smoke test aprovado | scripts/uefi-smoke.sh |
 | GDB remoto | Smoke test aprovado | scripts/gdb-smoke.sh |
 | Workflow de CI | Verde | .github/workflows/build.yml |
-| ZBL ELF loader / ZBP | Planejado | Fase 4 |
-| Inicialização real do kernel | Planejada | Fase 5 |
+| ZBL ELF loader / ZBP | Em desenvolvimento | boot/zbl/source/main.cpp e PHASE-4.md |
+| Inicialização real do kernel | Em validação de integração | scripts/uefi-smoke.sh |
 | HAL / ZDF, PMM / VMM, drivers | Planejados | fases posteriores |
 | VFS / ZenithFS, ZIPC / ZSF | Planejados | fases posteriores |
 | User space / Zeus | Planejados | fases posteriores |
