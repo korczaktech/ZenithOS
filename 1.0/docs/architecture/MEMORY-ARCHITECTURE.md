@@ -27,7 +27,7 @@ O layout abaixo é reservado como contrato inicial para 48-bit canonical address
 | Região | Intervalo virtual | Uso |
 |---|---|---|
 | Null guard | `0x0000000000000000–0x000000000000FFFF` | sempre não mapeado |
-| User space | `0x0000000000010000–0x00007FFFFFFFFFFF` | processos e bibliotecas de usuário |
+| Bootstrap identity map | `0x0000000000000000–0x0000007FFFFFFFFF` | janela supervisor-only herdada do ZBL; reservada nesta fase |\n| User space inicial | `0x0000008000000000–0x00007FFFFFFFFFFF` | PML4[1..255], espaços independentes por processo |
 | Non-canonical gap | `0x0000800000000000–0xFFFF7FFFFFFFFFFF` | não utilizável em 4-level paging |
 | Kernel lower reservations | `0xFFFF800000000000–0xFFFF8FFFFFFFFFFF` | espaço reservado para expansão |
 | Direct physical map | `0xFFFF900000000000–0xFFFFCFFFFFFFFFFF` | janela de até 64 TiB para RAM física |
