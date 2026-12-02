@@ -1,5 +1,6 @@
 #include <zenith/types.hpp>
 #include <zenith/arch/x86_64/registers.hpp>
+#include <zenith/mm/virtual.hpp>
 
 namespace {
 using zenith::u8;
@@ -121,6 +122,10 @@ extern "C" void zenith_interrupt_dispatch(InterruptFrame* frame) {
         if (vector == 3) {
             breakpoint_count = breakpoint_count + 1;
             return;
+        }
+        if (vector == 14) {
+            zenith::mm::virtual_memory::record_page_fault(
+                zenith::arch::x86_64::read_cr2(), frame->error_code);
         }
         interrupt_panic(vector, frame->error_code);
     }
