@@ -10,6 +10,11 @@ u32 local_ipv4 = 0;
 MacAddress local_mac{};
 u16 ip_identification = 1;
 Statistics counters{};
+struct UdpBinding { u16 port; UdpHandler handler; void* context; };
+UdpBinding udp_bindings[8]{};
+DhcpState dhcp_status = DhcpState::Disabled;
+constexpr u32 kDhcpXid = 0x5A454E49U;
+u32 dhcp_server_identifier = 0;
 
 void put16(u8* p, u16 value) { p[0] = static_cast<u8>(value >> 8); p[1] = static_cast<u8>(value); }
 void put32(u8* p, u32 value) {
@@ -64,6 +69,109 @@ Status transmit_icmp_reply(const EthernetFrame& ethernet, const Ipv4Packet& ip,
     ++counters.icmp_replies;
     return Status::Success;
 }
+Status transmit_udp(u32 source_ip, u32 destination_ip, const MacAddress& destination_mac,
+                    u16 source_port, u16 destination_port, const void* payload, u16 payload_size) {
+    if ((!payload && payload_size) || payload_size > 1472) return Status::InvalidArgument;
+    u8 output[14 + 20 + 8 + 1472]{};
+    for (u32 i=0;i<6;++i) { output[i]=destination_mac.bytes[i]; output[6+i]=local_mac.bytes[i]; }
+    put16(output+12,0x0800);
+    u8* ip=output+14;
+    u8* udp=ip+20;
+    put16(udp,source_port); put16(udp+2,destination_port);
+    put16(udp+4,static_cast<u16>(8+payload_size)); put16(udp+6,0);
+    const auto* input=static_cast<const u8*>(payload);
+    for(u16 i=0;i<payload_size;++i) udp[8+i]=input[i];
+    ip[0]=0x45; put16(ip+2,static_cast<u16>(20+8+payload_size));
+    put16(ip+4,ip_identification++); put16(ip+6,0x4000);
+    ip[8]=64; ip[9]=17; put32(ip+12,source_ip); put32(ip+16,destination_ip);
+    put16(ip+10,checksum(ip,20));
+    const u16 frame_size=static_cast<u16>(14+20+8+payload_size);
+    if(drivers::network::e1000::send(output,frame_size)!=drivers::network::e1000::Status::Success)
+        return Status::DeviceError;
+    ++counters.frames_sent; ++counters.udp_datagrams_sent;
+    return Status::Success;
+}
+bool parse_dhcp_options(const u8* packet,u64 size,u8* message_type,u32* server_id) {
+    if(!packet||size<240||packet[236]!=0x63||packet[237]!=0x82||
+       packet[238]!=0x53||packet[239]!=0x63) return false;
+    *message_type=0; *server_id=0;
+    u64 offset=240;
+    while(offset<size) {
+        const u8 code=packet[offset++];
+        if(code==255) return true;
+        if(code==0) continue;
+        if(offset>=size) return false;
+        const u8 length=packet[offset++];
+        if(length>size-offset) return false;
+        if(code==53&&length==1) *message_type=packet[offset];
+        if(code==54&&length==4) *server_id=(static_cast<u32>(packet[offset])<<24)|
+            (static_cast<u32>(packet[offset+1])<<16)|(static_cast<u32>(packet[offset+2])<<8)|packet[offset+3];
+        offset+=length;
+    }
+    return false;
+}
+Status send_dhcp_request(u32 requested_ip,u32 server_id) {
+    u8 packet[300]{};
+    packet[0]=1; packet[1]=1; packet[2]=6;
+    put32(packet+4,kDhcpXid); packet[10]=0x80;
+    for(u32 i=0;i<6;++i) packet[28+i]=local_mac.bytes[i];
+    packet[236]=0x63; packet[237]=0x82; packet[238]=0x53; packet[239]=0x63;
+    u32 offset=240;
+    packet[offset++]=53; packet[offset++]=1; packet[offset++]=3;
+    packet[offset++]=50; packet[offset++]=4; put32(packet+offset,requested_ip); offset+=4;
+    if(server_id) { packet[offset++]=54; packet[offset++]=4; put32(packet+offset,server_id); offset+=4; }
+    packet[offset++]=55; packet[offset++]=4; packet[offset++]=1; packet[offset++]=3;
+    packet[offset++]=6; packet[offset++]=15;
+    packet[offset++]=61; packet[offset++]=7; packet[offset++]=1;
+    for(u32 i=0;i<6;++i) packet[offset++]=local_mac.bytes[i];
+    packet[offset++]=255;
+    MacAddress broadcast{}; for(u32 i=0;i<6;++i) broadcast.bytes[i]=0xFF;
+    const Status status=transmit_udp(0,0xFFFFFFFFU,broadcast,68,67,packet,static_cast<u16>(offset));
+    if(status==Status::Success) { dhcp_server_identifier=server_id; dhcp_status=DhcpState::RequestSent; }
+    return status;
+}
+Status handle_dhcp(const Ipv4Packet& ip,const UdpDatagram& udp) {
+    if(udp.source_port!=67||udp.destination_port!=68||udp.payload_size<240) return Status::Unsupported;
+    const auto* packet=udp.payload;
+    if(packet[0]!=2||read_be32(packet+4)!=kDhcpXid||
+       packet[236]!=0x63||packet[237]!=0x82||packet[238]!=0x53||packet[239]!=0x63)
+        return Status::Unsupported;
+    u8 message=0; u32 server_id=0;
+    if(!parse_dhcp_options(packet,udp.payload_size,&message,&server_id)) return Status::Unsupported;
+    const u32 offered_ip=read_be32(packet+16);
+    if(message==2 && dhcp_status==DhcpState::DiscoverSent) {
+        ++counters.dhcp_offers;
+        return send_dhcp_request(offered_ip,server_id);
+    }
+    if(message==5 && dhcp_status==DhcpState::RequestSent && offered_ip) {
+        local_ipv4=offered_ip; ++counters.dhcp_acks; dhcp_status=DhcpState::Bound;
+        (void)ip;
+        return Status::Success;
+    }
+    if(message==6) { dhcp_status=DhcpState::Failed; return Status::DeviceError; }
+    return Status::Unsupported;
+}
+Status handle_udp(const Ipv4Packet& ip) {
+    UdpDatagram udp{};
+    if(parse_udp(ip.payload,ip.payload_size,&udp)!=Status::Success ||
+       !verify_udp_ipv4_checksum(ip.source,ip.destination,ip.payload,ip.payload_size)) {
+        ++counters.frames_dropped; return Status::Unsupported;
+    }
+    ++counters.udp_datagrams_received;
+    if(udp.destination_port==68 && udp.source_port==67)
+        return handle_dhcp(ip,udp);
+    if(ip.destination!=local_ipv4 && ip.destination!=0xFFFFFFFFU) {
+        ++counters.frames_dropped; return Status::Unsupported;
+    }
+    for(u32 i=0;i<8;++i) {
+        if(udp_bindings[i].handler&&udp_bindings[i].port==udp.destination_port) {
+            udp_bindings[i].handler(ip.source,udp.source_port,udp.payload,
+                                    static_cast<u16>(udp.payload_size),udp_bindings[i].context);
+            return Status::Success;
+        }
+    }
+    return Status::Unsupported;
+}
 Status handle_frame(const u8* bytes, u16 length) {
     EthernetFrame ethernet{};
     if (parse_ethernet(bytes, length, &ethernet) != zenith::network::Status::Success) {
@@ -80,8 +188,11 @@ Status handle_frame(const u8* bytes, u16 length) {
     }
     if (ethernet.ether_type == 0x0800) {
         Ipv4Packet ip{};
-        if (parse_ipv4(ethernet.payload, ethernet.payload_size, true, &ip) != zenith::network::Status::Success ||
-            ip.destination != local_ipv4 || ip.protocol != 1) {
+        if (parse_ipv4(ethernet.payload, ethernet.payload_size, true, &ip) != zenith::network::Status::Success) {
+            ++counters.frames_dropped; return Status::Unsupported;
+        }
+        if (ip.protocol == 17) return handle_udp(ip);
+        if (ip.destination != local_ipv4 || ip.protocol != 1) {
             ++counters.frames_dropped; return Status::Unsupported;
         }
         Icmpv4Message icmp{};
@@ -103,6 +214,8 @@ bool initialize(u32 ipv4) {
     for (u32 i = 0; i < 6; ++i) local_mac.bytes[i] = address[i];
     local_ipv4 = ipv4;
     counters = {};
+    for(u32 i=0;i<8;++i) udp_bindings[i]={};
+    dhcp_status=DhcpState::Disabled; dhcp_server_identifier=0;
     active = true;
     return true;
 }
@@ -110,6 +223,40 @@ bool ready() { return active; }
 u32 ipv4_address() { return local_ipv4; }
 MacAddress mac_address() { return local_mac; }
 Statistics statistics() { return counters; }
+Status bind_udp(u16 port,UdpHandler handler,void* context) {
+    if(!active) return Status::NotInitialized;
+    if(!port||!handler) return Status::InvalidArgument;
+    for(u32 i=0;i<8;++i) if(udp_bindings[i].handler&&udp_bindings[i].port==port) return Status::InvalidArgument;
+    for(u32 i=0;i<8;++i) if(!udp_bindings[i].handler) { udp_bindings[i]={port,handler,context}; return Status::Success; }
+    return Status::DeviceError;
+}
+Status send_udp(u32 destination,const MacAddress& mac,u16 source_port,u16 destination_port,
+                const void* payload,u16 size) {
+    if(!active) return Status::NotInitialized;
+    if(!destination||!source_port||!destination_port||(!payload&&size)) return Status::InvalidArgument;
+    return transmit_udp(local_ipv4,destination,mac,source_port,destination_port,payload,size);
+}
+Status dhcp_start() {
+    if(!active) return Status::NotInitialized;
+    if(dhcp_status==DhcpState::DiscoverSent||dhcp_status==DhcpState::RequestSent||dhcp_status==DhcpState::Bound)
+        return Status::InvalidArgument;
+    u8 packet[300]{};
+    packet[0]=1; packet[1]=1; packet[2]=6; put32(packet+4,kDhcpXid); packet[10]=0x80;
+    for(u32 i=0;i<6;++i) packet[28+i]=local_mac.bytes[i];
+    packet[236]=0x63; packet[237]=0x82; packet[238]=0x53; packet[239]=0x63;
+    u32 offset=240;
+    packet[offset++]=53; packet[offset++]=1; packet[offset++]=1;
+    packet[offset++]=55; packet[offset++]=4; packet[offset++]=1; packet[offset++]=3;
+    packet[offset++]=6; packet[offset++]=15;
+    packet[offset++]=61; packet[offset++]=7; packet[offset++]=1;
+    for(u32 i=0;i<6;++i) packet[offset++]=local_mac.bytes[i];
+    packet[offset++]=255;
+    MacAddress broadcast{}; for(u32 i=0;i<6;++i) broadcast.bytes[i]=0xFF;
+    const Status result=transmit_udp(0,0xFFFFFFFFU,broadcast,68,67,packet,static_cast<u16>(offset));
+    if(result==Status::Success) dhcp_status=DhcpState::DiscoverSent;
+    return result;
+}
+DhcpState dhcp_state() { return dhcp_status; }
 Status poll(u32 budget, u32* processed) {
     if (!active) return Status::NotInitialized;
     if (!processed || !budget) return Status::InvalidArgument;
