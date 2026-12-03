@@ -17,5 +17,15 @@ for(u8 i=0;i<d.bar_count;++i){u16 off=static_cast<u16>(0x10+i*4);u32 lo=a.read32
 return r;}
 #ifndef ZENITH_PCI_HOST_TEST
 u32 read_config32(u8 bus,u8 slot,u8 fn,u16 off){if(slot>=32||fn>=8||off>=256||(off&3))return 0xFFFFFFFFU;u32 a=0x80000000U|(static_cast<u32>(bus)<<16)|(static_cast<u32>(slot)<<11)|(static_cast<u32>(fn)<<8)|(off&0xFC);u64 flags;asm volatile("pushfq; popq %0; cli":"=r"(flags)::"memory");asm volatile("outl %0,%1"::"a"(a),"Nd"(kConfigAddress));u32 v;asm volatile("inl %1,%0":"=a"(v):"Nd"(kConfigData));if(flags&(1ULL<<9))asm volatile("sti":::"memory");return v;}
+bool write_config32(u8 bus,u8 slot,u8 fn,u16 off,u32 value){
+ if(slot>=32||fn>=8||off>=256||(off&3))return false;
+ u32 a=0x80000000U|(static_cast<u32>(bus)<<16)|(static_cast<u32>(slot)<<11)|(static_cast<u32>(fn)<<8)|(off&0xFC);
+ u64 flags;
+ asm volatile("pushfq; popq %0; cli":"=r"(flags)::"memory");
+ asm volatile("outl %0,%1"::"a"(a),"Nd"(kConfigAddress));
+ asm volatile("outl %0,%1"::"a"(value),"Nd"(kConfigData));
+ if(flags&(1ULL<<9))asm volatile("sti":::"memory");
+ return true;
+}
 #endif
 }
