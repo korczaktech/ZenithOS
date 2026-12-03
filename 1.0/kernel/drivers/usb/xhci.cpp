@@ -299,6 +299,7 @@ bool probe_mass_storage(u8 slot_id) {
     const u8 capacity[10]={0x25,0,0,0,0,0,0,0,0,0};
     const bool capacity_ok=inquiry_ok&&execute_scsi_command(slot_id,2,capacity,10,8,true,cbw,data,csw);
     if(inquiry_ok) { if(capacity_ok) debug_marker("XHCI_SCSI_CAPACITY_OK\\n"); else debug_marker("XHCI_SCSI_CAPACITY_FAILED\\n"); }
+    bool sector_read_ok=false;
     if(capacity_ok) {
         const auto* response=static_cast<const u8*>(dma_ptr(data));
         if(response) {
@@ -311,11 +312,11 @@ bool probe_mass_storage(u8 slot_id) {
                 slot_resources[slot_id].block_count=static_cast<u64>(last_lba)+1;
                 info.mass_storage_capacity_blocks=slot_resources[slot_id].block_count;
                 info.mass_storage_block_size=block_size;
-                ++info.mass_storage_ready_devices;
-                debug_marker("XHCI_USB_MASS_STORAGE_READY\\n");
                 const u8 read10[10]={0x28,0,0,0,0,0,0,0,1,0};
                 const bool read_ok=execute_scsi_command(slot_id,3,read10,10,512,true,cbw,data,csw);
                 if(read_ok) {
+                    sector_read_ok=true;
+                    ++info.mass_storage_ready_devices;
                     ++info.mass_storage_media_ready;
                     ++info.mass_storage_sectors_read;
                     debug_marker("XHCI_USB_MASS_STORAGE_READ10_OK\\n");
