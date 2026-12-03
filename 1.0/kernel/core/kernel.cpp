@@ -231,6 +231,98 @@ bool initialize_acpi_and_smp(const zenith::abi::BootInfo* boot) {
     return zenith::smp::validate()&&zenith::smp::online_count()==1;
 }
 
+
+extern "C" u8 ap_trampoline_start[];
+extern "C" u8 ap_trampoline_end[];
+extern "C" u8 ap_trampoline_gdt_ptr[];
+extern "C" u8 ap_trampoline_gdt[];
+extern "C" u8 ap_trampoline_cr3[];
+extern "C" u8 ap_trampoline_stack[];
+extern "C" u8 ap_trampoline_entry[];
+extern "C" u8 ap_trampoline_apic_id[];
+extern "C" void zenith_interrupts_load_idt();
+alignas(16) u8 ap_kernel_stacks[zenith::smp::kMaximumCpus][16*1024]{};
+volatile u32 ap_online_flags[zenith::smp::kMaximumCpus]{};
+extern "C" [[noreturn]] void zenith_smp_ap_entry(u32 apic_id) {
+    if(!zenith::arch::x86_64::apic::initialize_local_cpu(apic_id))
+        zenith::arch::x86_64::halt_forever();
+    zenith_interrupts_load_idt();
+    for(u32 i=0;i<platform_processor_count;++i) {
+        if(platform_processors[i].apic_id==apic_id) {
+            (void)zenith::smp::set_state(apic_id,zenith::smp::CpuState::Online);
+            break;
+        }
+    }
+    if(apic_id<zenith::smp::kMaximumCpus)
+        __atomic_store_n(&ap_online_flags[apic_id],1U,__ATOMIC_RELEASE);
+    zenith::arch::x86_64::enable_interrupts();
+    for(;;) asm volatile("hlt" ::: "memory");
+}
+bool start_application_processors() {
+    if(!zenith::arch::x86_64::apic::ready()) return false;
+    const u64 trampoline_size=static_cast<u64>(ap_trampoline_end-ap_trampoline_start);
+    constexpr u64 trampoline_physical=0x8000;
+    if(!trampoline_size||trampoline_size>4096||
+       reinterpret_cast<u64>(ap_trampoline_start)==0) return false;
+    auto* destination=reinterpret_cast<u8*>(trampoline_physical);
+    for(u64 i=0;i<4096;++i) destination[i]=0;
+    for(u64 i=0;i<trampoline_size;++i) destination[i]=ap_trampoline_start[i];
+    const auto offset=[](const u8* symbol)->u64 {
+        return static_cast<u64>(symbol-ap_trampoline_start);
+    };
+    auto* gdt_pointer=reinterpret_cast<u8*>(trampoline_physical+offset(ap_trampoline_gdt_ptr));
+    const u64 gdt_address=trampoline_physical+offset(ap_trampoline_gdt);
+    gdt_pointer[2]=static_cast<u8>(gdt_address);
+    gdt_pointer[3]=static_cast<u8>(gdt_address>>8);
+    gdt_pointer[4]=static_cast<u8>(gdt_address>>16);
+    gdt_pointer[5]=static_cast<u8>(gdt_address>>24);
+    const u64 cr3=zenith::arch::x86_64::read_cr3()&0x000FFFFFFFFFF000ULL;
+    if(cr3>0xFFFFFFFFULL) return false;
+    auto* cr3_field=reinterpret_cast<volatile u32*>(trampoline_physical+offset(ap_trampoline_cr3));
+    *cr3_field=static_cast<u32>(cr3);
+    auto* entry_field=reinterpret_cast<volatile u64*>(trampoline_physical+offset(ap_trampoline_entry));
+    *entry_field=reinterpret_cast<u64>(&zenith_smp_ap_entry);
+    for(u32 i=0;i<platform_processor_count;++i) {
+        const auto& cpu=platform_processors[i];
+        if(!cpu.enabled) continue;
+        zenith::smp::CpuInfo state{};
+        if(!zenith::smp::get_cpu(cpu.apic_id,&state)||state.bootstrap) continue;
+        if(cpu.apic_id>=zenith::smp::kMaximumCpus||cpu.apic_id>255) {
+            (void)zenith::smp::set_state(cpu.apic_id,zenith::smp::CpuState::Offline);
+            continue;
+        }
+        if(!zenith::smp::set_state(cpu.apic_id,zenith::smp::CpuState::Starting)) continue;
+        auto* stack_field=reinterpret_cast<volatile u64*>(trampoline_physical+offset(ap_trampoline_stack));
+        *stack_field=reinterpret_cast<u64>(&ap_kernel_stacks[cpu.apic_id][sizeof(ap_kernel_stacks[cpu.apic_id])]);
+        auto* id_field=reinterpret_cast<volatile u32*>(trampoline_physical+offset(ap_trampoline_apic_id));
+        *id_field=cpu.apic_id;
+        __atomic_store_n(&ap_online_flags[cpu.apic_id],0U,__ATOMIC_RELEASE);
+        if(!zenith::arch::x86_64::apic::send_init_assert(cpu.apic_id)) {
+            (void)zenith::smp::set_state(cpu.apic_id,zenith::smp::CpuState::Failed);
+            continue;
+        }
+        for(volatile u32 delay=0;delay<1000000;++delay) asm volatile("pause");
+        (void)zenith::arch::x86_64::apic::send_init_deassert(cpu.apic_id);
+        for(volatile u32 delay=0;delay<200000;++delay) asm volatile("pause");
+        bool started=zenith::arch::x86_64::apic::send_startup(cpu.apic_id,8);
+        for(volatile u32 delay=0;delay<200000;++delay) asm volatile("pause");
+        if(started) started=zenith::arch::x86_64::apic::send_startup(cpu.apic_id,8);
+        bool online=false;
+        for(u32 attempt=0;attempt<10000000;++attempt) {
+            if(__atomic_load_n(&ap_online_flags[cpu.apic_id],__ATOMIC_ACQUIRE)) {
+                online=true; break;
+            }
+            asm volatile("pause");
+        }
+        if(!online) {
+            (void)zenith::smp::set_state(cpu.apic_id,zenith::smp::CpuState::Failed);
+            continue;
+        }
+        debugcon_write("ZENITH_SMP_AP_ONLINE\\n");
+    }
+    return zenith::smp::validate();
+}
+
 bool validate_boot_info(const zenith::abi::BootInfo* info) {
     if (!info || reinterpret_cast<u64>(info) > 0xFFFFFFFFULL) return false;
     if (info->magic != zenith::abi::kBootInfoMagic ||
@@ -475,6 +567,12 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     debugcon_write("ZENITH_SMP_TOPOLOGY_PASS\\n");
     if (platform_processor_count >= 2)
         debugcon_write("ZENITH_SMP_MULTICORE_DISCOVERED\\n");
+    if (platform_processor_count > 1) {
+        if (!start_application_processors()) panic("SMP_AP_STARTUP_FAILED");
+        if (zenith::smp::online_count() != platform_processor_count)
+            panic("SMP_AP_ONLINE_COUNT_MISMATCH");
+        debugcon_write("ZENITH_SMP_AP_STARTUP_PASS\\n");
+    }
     if (zenith::smp::online_count() < platform_processor_count)
         debugcon_write("ZENITH_SMP_AP_STARTUP_PENDING\\n");
     if (platform_s5_valid) debugcon_write("ZENITH_ACPI_S5_READY\\n");
