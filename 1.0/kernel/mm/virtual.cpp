@@ -13,6 +13,7 @@ constexpr u64 kPageSizeBit = 1ULL << 7;
 constexpr u64 kTableAddressMask = 0x000FFFFFFFFFF000ULL;
 constexpr u64 kBootstrapAddressLimit = 0x100000000ULL;
 constexpr u64 kKernelPml4Index = 511;
+constexpr u64 kKernelMmioPml4Index = 384;
 constexpr u64 kMaximumTrackedPageTables = 4096;
 
 PhysicalAddressResolver address_resolver = nullptr;
