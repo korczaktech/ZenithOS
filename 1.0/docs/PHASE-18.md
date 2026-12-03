@@ -9,7 +9,7 @@
 - Rede: analisadores sem alocação dinâmica para Ethernet (incluindo VLAN simples), IPv4, UDP e TCP; parsing e construção de ARP IPv4; parsing de ICMPv4 e geração de resposta echo; validação de checksum UDP sobre pseudo-cabeçalho IPv4.
 - Áudio: buffer circular de PCM com formatos mono/estéreo de 8, 16, 24 e 32 bits, controle de capacidade e estatísticas de underrun/overrun.
 - USB: caminhamento seguro de descritores e validação de descritores de configuração, interfaces e endpoints.
-- Energia/ACPI: validação de RSDP e tabelas SDT, parsing da MADT e da FADT, validação do reset register e despacho do pedido de reset por callback de plataforma.
+- Energia/ACPI: validação de RSDP e tabelas SDT, parsing da MADT e da FADT, validação do reset register, despacho por callback e execução de reset x86 por registrador ACPI System I/O validado (MMIO não mapeado é rejeitado).
 - SMP: tabela fixa de CPUs descobertas e máquina de estados para acompanhar descoberta, inicialização, operação, falha e desligamento lógico.
 - Build: objetos freestanding integrados ao ELF do kernel e teste host-side adicionado ao CTest.
 
@@ -18,7 +18,7 @@
 - Rede possui primitivas de protocolo testadas, mas ainda não possui driver de NIC, transmissão/recepção DMA, resolução ARP em runtime, roteamento, IPv6, controle ICMP completo, máquina de estados TCP, sockets ou integração com processos.
 - Áudio ainda não possui driver de controlador, mixer, temporização por hardware ou reprodução física.
 - USB ainda não possui controlador xHCI/EHCI, enumeração no barramento, transferências, interrupções ou USB mass storage.
-- ACPI ainda não está conectado a uma implementação de I/O de plataforma para executar reboot real; sleep/shutdown, gerenciamento térmico e bateria continuam ausentes.
+- ACPI possui execução do reset register em System I/O; reset por System Memory ainda não é suportado porque exige mapeamento MMIO seguro. Sleep/shutdown, gerenciamento térmico e bateria continuam ausentes.
 - SMP ainda não inicia APs por INIT/SIPI, não configura Local APIC por CPU e não possui scheduler multicore nem primitivas de sincronização SMP-safe.
 - Nenhum suporte físico é declarado com base apenas nos parsers e estruturas desta etapa.
 
@@ -32,7 +32,7 @@ O teste `phase18-advanced-resource-foundations` verifica:
 - validação do checksum UDP com pseudo-cabeçalho IPv4;
 - escrita/leitura PCM, preservação da ordem e underrun;
 - validação de descritores USB e rejeição de contagem inconsistente;
-- checksums RSDP/FADT, parsing de entradas MADT de CPU/IOAPIC e validação/despacho do reset register;
+- checksums RSDP/FADT, parsing de entradas MADT de CPU/IOAPIC, validação/despacho do reset register e rejeição segura de reset MMIO não mapeado;
 - invariantes e transições permitidas da topologia SMP.
 
 A conclusão da Fase 18 exige, além desses testes, drivers e caminhos de hardware funcionais, integração de rede/áudio/USB/ACPI/SMP no boot, testes QEMU com dispositivos emulados e validação em hardware para cada classe declarada suportada.
