@@ -21,6 +21,7 @@
 #include <zenith/types.hpp>
 
 using InitFunction = void (*)();
+extern "C" zenith::u64 zenith_interrupt_timer_ticks();
 extern "C" {
 extern InitFunction __preinit_array_start[];
 extern InitFunction __preinit_array_end[];
@@ -605,14 +606,14 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
                 zenith::kernel::scheduler::yield();
                 continue;
             }
-            if (ch == '\\r' || ch == '\\n') {
-                zenith::drivers::serial::write("\\r\\n");
+            if (ch == '\r' || ch == '\n') {
+                zenith::drivers::serial::write("\r\n");
                 break;
             }
             if (ch == 8 || ch == 127) {
                 if (command_length) {
                     --command_length;
-                    zenith::drivers::serial::write("\\b \\b");
+                    zenith::drivers::serial::write("\b \b");
                 }
                 continue;
             }
@@ -636,37 +637,39 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
         };
         if (!command_size) continue;
         if (equals("help")) {
-            zenith::drivers::serial::write("help clear uname version uptime session logout echo status exit\\r\\n");
+            zenith::drivers::serial::write("help clear uname version uptime session logout echo status exit\r\n");
         } else if (equals("clear")) {
-            zenith::drivers::serial::write("\\x1B[2J\\x1B[H");
+            zenith::drivers::serial::write("\x1B[2J\x1B[H");
         } else if (equals("uname")) {
-            zenith::drivers::serial::write("ZenithOS 1.0 x86_64 UEFI kernel=monolithic\\r\\n");
+            zenith::drivers::serial::write("ZenithOS 1.0 x86_64 UEFI kernel=monolithic\r\n");
         } else if (equals("version")) {
-            zenith::drivers::serial::write("ZenithOS 1.0 | C++20 + x86_64 Assembly | syscall ABI 1.1\\r\\n");
+            zenith::drivers::serial::write("ZenithOS 1.0 | C++20 + x86_64 Assembly | syscall ABI 1.1\r\n");
         } else if (equals("uptime")) {
             zenith::drivers::serial::write("PIT ticks: ");
             u64 ticks = zenith::arch::x86_64::zenith_interrupt_timer_ticks();
             char number[21]{}; u32 n = 0;
             do { number[n++] = static_cast<char>('0' + ticks % 10); ticks /= 10; } while (ticks && n < 20);
             while (n) zenith::drivers::serial::write(number[--n]);
-            zenith::drivers::serial::write("\\r\\n");
+            zenith::drivers::serial::write("\r\n");
         } else if (equals("session")) {
             zenith::drivers::serial::write("Sessao ativa: ");
-            zenith::drivers::serial::write(digits); // overwritten below with stable session label
-            zenith::drivers::serial::write("Zeus local / principal kernel\\r\\n");
+            char session_digits[21]{}; u32 session_count = 0; u64 session_value = session_id;
+            do { session_digits[session_count++] = static_cast<char>('0' + session_value % 10); session_value /= 10; } while (session_value && session_count < 20);
+            while (session_count) zenith::drivers::serial::write(session_digits[--session_count]);
+            zenith::drivers::serial::write(" | Zeus local / principal kernel\r\n");
         } else if (equals("logout")) {
             ++session_id;
-            zenith::drivers::serial::write("Sessao encerrada. Nova sessao local iniciada.\\r\\n");
+            zenith::drivers::serial::write("Sessao encerrada. Nova sessao local iniciada.\r\n");
         } else if (equals("echo")) {
             zenith::drivers::serial::write(argument);
-            zenith::drivers::serial::write("\\r\\n");
+            zenith::drivers::serial::write("\r\n");
         } else if (equals("status")) {
-            zenith::drivers::serial::write("Kernel: online | PMM: online | VMM: online | VFS: online | ZDF: online | scheduler: online\\r\\n");
+            zenith::drivers::serial::write("Kernel: online | PMM: online | VMM: online | VFS: online | ZDF: online | scheduler: online\r\n");
         } else if (equals("exit")) {
-            zenith::drivers::serial::write("Zeus encerrado. CPU parada.\\r\\n");
+            zenith::drivers::serial::write("Zeus encerrado. CPU parada.\r\n");
             halt();
         } else {
-            zenith::drivers::serial::write("Comando desconhecido. Use 'help'.\\r\\n");
+            zenith::drivers::serial::write("Comando desconhecido. Use 'help'.\r\n");
         }
     }
 
