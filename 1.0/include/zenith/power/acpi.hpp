@@ -1,7 +1,7 @@
 #pragma once
 #include <zenith/types.hpp>
 namespace zenith::power::acpi {
-enum class Status : u8 { Success, InvalidArgument, Truncated, BadSignature, BadChecksum, Malformed };
+enum class Status : u8 { Success, InvalidArgument, Truncated, BadSignature, BadChecksum, Malformed, Unsupported };
 struct RsdpInfo { u8 revision; u64 rsdt_address; u64 xsdt_address; u32 length; };
 struct SdtInfo { char signature[5]; u32 length; u8 revision; };
 struct Processor { u32 apic_id; u32 acpi_uid; bool enabled; };
@@ -17,4 +17,5 @@ Status validate_sdt(const void* data, u64 available, const char* expected_signat
 Status parse_madt(const void* data, u64 available, ProcessorCallback processor_callback, IoApicCallback ioapic_callback, void* context, u32* processor_count, u32* ioapic_count);
 Status parse_fadt(const void* data, u64 available, FadtInfo* output);
 Status request_reset(const FadtInfo& fadt, RegisterWriteCallback write_register, void* context);
+Status execute_platform_reset(const FadtInfo& fadt);
 }
