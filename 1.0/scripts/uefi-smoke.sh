@@ -37,7 +37,7 @@ set +e
   send_command 'status'
   send_command 'clear'
   send_command 'exit'
-} | timeout 20s qemu-system-x86_64 -machine q35 -m 256M -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" -drive if=pflash,format=raw,file="$BUILD_DIR/OVMF_VARS.fd" -drive if=none,id=esp,format=raw,file="$BUILD_DIR/zenith-esp.img" -device qemu-xhci -device usb-storage,drive=esp -netdev user,id=net0 -device e1000,netdev=net0 -serial stdio -debugcon "file:$DEBUG" -global isa-debugcon.iobase=0xe9 -display none -monitor none -no-reboot -no-shutdown > "$SERIAL"
+} | timeout 20s qemu-system-x86_64 -machine q35 -m 256M -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" -drive if=pflash,format=raw,file="$BUILD_DIR/OVMF_VARS.fd" -drive if=none,id=esp,format=raw,file="$BUILD_DIR/zenith-esp.img" -device qemu-xhci -device usb-storage,drive=esp -netdev user,id=net0 -device e1000,netdev=net0 -audiodev none,id=audio0 -device AC97,audiodev=audio0 -serial stdio -debugcon "file:$DEBUG" -global isa-debugcon.iobase=0xe9 -display none -monitor none -no-reboot -no-shutdown > "$SERIAL"
 QEMU_STATUS=${PIPESTATUS[1]}
 set -e
 grep -q ZENITH_ZBL_HANDOFF "$DEBUG" || { echo "ZBL não alcançou handoff:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
@@ -61,6 +61,7 @@ grep -q ZENITH_SCHEDULER_SELF_TEST_PASS "$DEBUG" || { echo "Autoteste do schedul
 grep -q ZENITH_UART_READY "$DEBUG" || { echo "UART 16550 não foi inicializada:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_ZDF_READY "$DEBUG" || { echo "ZDF não foi inicializado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_E1000_READY "$DEBUG" || { echo "Driver E1000 não inicializou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q ZENITH_AC97_READY "$DEBUG" || { echo "Driver AC97 não inicializou a reprodução PCM:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_XHCI_READY "$DEBUG" || { echo "Controlador xHCI não inicializou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q XHCI_USB_PORT_CONNECTED "$DEBUG" || { echo "xHCI não detectou uma porta USB conectada:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q XHCI_USB_SLOT_ENABLED "$DEBUG" || { echo "xHCI não conseguiu habilitar um slot USB:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
