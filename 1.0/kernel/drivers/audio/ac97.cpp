@@ -9,6 +9,8 @@ constexpr u16 kDevice = 0x2415;
 constexpr u32 kDescriptors = 32;
 constexpr u32 kBufferBytes = 4096;
 constexpr u32 kSampleRate = 48000;
+constexpr u32 kQueueCapacityFrames = 65536;
+constexpr u32 kFramesPerDescriptor = 1024;
 constexpr u32 kBmPoBdb = 0x10;
 constexpr u32 kBmPoCiv = 0x14;
 constexpr u32 kBmPoLvi = 0x15;
@@ -27,6 +29,8 @@ u64 pcm_physical[kDescriptors]{};
 Information info{};
 bool initialized = false;
 u8 last_descriptor = 0;
+i16 sample_queue[kQueueCapacityFrames*2]{};
+u32 queue_head=0,queue_tail=0,queue_count=0;
 
 u8 in8(u16 port) {
     u8 value;
@@ -109,30 +113,65 @@ bool prepare_tone() {
     asm volatile("" ::: "memory");
     return true;
 }
-bool start_playback() {
-    if (!prepare_tone()) return false;
-    // Reset the PCM-out engine, clear write-one-to-clear status, and install the BDL.
+bool start_engine(u8 last_valid_descriptor) {
     out8(static_cast<u16>(busmaster_base+kBmPoCr),1U<<1);
-    for (u32 i=0;i<100000;++i) asm volatile("pause");
+    for(u32 i=0;i<100000;++i) asm volatile("pause");
     out16(static_cast<u16>(busmaster_base+kBmPoSr),0x1CU);
     out32(static_cast<u16>(busmaster_base+kBmPoBdb),static_cast<u32>(bdl_physical));
-    out8(static_cast<u16>(busmaster_base+kBmPoLvi),static_cast<u8>(kDescriptors-1));
+    out8(static_cast<u16>(busmaster_base+kBmPoLvi),last_valid_descriptor);
     asm volatile("" ::: "memory");
     out8(static_cast<u16>(busmaster_base+kBmPoCr),1U);
-    for (u32 i=0;i<1000000;++i) {
+    for(u32 i=0;i<1000000;++i) {
         const u16 status=in16(static_cast<u16>(busmaster_base+kBmPoSr));
-        if (!(status&1U)) {
+        if(!(status&1U)) {
             info.current_descriptor=in8(static_cast<u16>(busmaster_base+kBmPoCiv));
             last_descriptor=info.current_descriptor;
-            info.descriptors_completed=0; info.fifo_errors=0; info.underruns=0;
             info.playback_running=true;
             return true;
         }
         asm volatile("pause");
     }
     out8(static_cast<u16>(busmaster_base+kBmPoCr),0);
-    release_dma();
+    info.playback_running=false;
     return false;
+}
+bool start_playback() {
+    if(!prepare_tone()) return false;
+    info.descriptors_completed=0; info.fifo_errors=0; info.underruns=0;
+    if(!start_engine(static_cast<u8>(kDescriptors-1))) {
+        release_dma();
+        return false;
+    }
+    return true;
+}
+bool start_queued_playback() {
+    if(!queue_count||!bdl_physical) return false;
+    const u32 frames_to_play=queue_count<(kDescriptors*kFramesPerDescriptor)?
+        queue_count:(kDescriptors*kFramesPerDescriptor);
+    const u32 descriptor_count=(frames_to_play+kFramesPerDescriptor-1)/kFramesPerDescriptor;
+    auto* bdl=static_cast<BufferDescriptor*>(dma_pointer(bdl_physical));
+    if(!bdl) return false;
+    for(u32 descriptor=0;descriptor<descriptor_count;++descriptor) {
+        auto* samples=static_cast<i16*>(dma_pointer(pcm_physical[descriptor]));
+        if(!samples) return false;
+        const u32 descriptor_frames=(frames_to_play-descriptor*kFramesPerDescriptor)<kFramesPerDescriptor?
+            (frames_to_play-descriptor*kFramesPerDescriptor):kFramesPerDescriptor;
+        for(u32 frame=0;frame<kFramesPerDescriptor;++frame) {
+            if(frame<descriptor_frames) {
+                samples[frame*2]=sample_queue[queue_head*2];
+                samples[frame*2+1]=sample_queue[queue_head*2+1];
+                queue_head=(queue_head+1)%kQueueCapacityFrames;
+                --queue_count;
+            } else {
+                samples[frame*2]=0;
+                samples[frame*2+1]=0;
+            }
+        }
+        bdl[descriptor]={static_cast<u32>(pcm_physical[descriptor]),
+                         static_cast<u16>(descriptor_frames*2U),static_cast<u16>(1U<<15)};
+    }
+    info.queued_frames=queue_count;
+    return start_engine(static_cast<u8>(descriptor_count-1));
 }
 bool probe(Device& device) {
     if (device.vendor_id!=kVendor || device.device_id!=kDevice) return false;
@@ -163,6 +202,20 @@ const Driver kDriver{"intel-ac97",
 const Driver* driver(){return &kDriver;}
 bool ready(){return initialized;}
 Information information(){return info;}
+u32 write_samples(const i16* input,u32 frames) {
+    if(!initialized||!input||!frames) return 0;
+    const u32 available=kQueueCapacityFrames-queue_count;
+    const u32 accepted=frames<available?frames:available;
+    for(u32 i=0;i<accepted;++i) {
+        sample_queue[queue_tail*2]=input[i*2];
+        sample_queue[queue_tail*2+1]=input[i*2+1];
+        queue_tail=(queue_tail+1)%kQueueCapacityFrames;
+    }
+    queue_count+=accepted;
+    info.queued_frames=queue_count;
+    return accepted;
+}
+u32 queued_frames() { return queue_count; }
 void poll() {
     if(!initialized||!busmaster_base) return;
     const u8 current=in8(static_cast<u16>(busmaster_base+kBmPoCiv));
@@ -178,14 +231,19 @@ void poll() {
         ++info.fifo_errors;
         out16(static_cast<u16>(busmaster_base+kBmPoSr),1U<<4);
     }
-    if((status&1U)&&info.playback_running) {
-        ++info.underruns;
-        info.playback_running=false;
+    if(status&1U) {
+        if(info.playback_running) {
+            info.playback_running=false;
+            if(!queue_count) ++info.underruns;
+        }
+        if(queue_count) (void)start_queued_playback();
     }
 }
 void stop() {
     if (busmaster_base) out8(static_cast<u16>(busmaster_base+kBmPoCr),0);
     initialized=false;
+    queue_head=queue_tail=queue_count=0;
+    info.queued_frames=0;
     info.playback_running=false;
     info.controller_ready=false;
     release_dma();
