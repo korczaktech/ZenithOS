@@ -106,6 +106,11 @@ int main(){
  ok&=expect(power::acpi::request_shutdown(sleep_fadt,5,5,sleep_reader,sleep_writer,&sleep_registers)==power::acpi::Status::Success&&sleep_registers.wrote_a&&sleep_registers.wrote_b,"ACPI S5 shutdown register dispatch");
  const u64 expected_sleep=(1ULL|(5ULL<<10)|(1ULL<<13));
  ok&=expect(sleep_registers.a==expected_sleep&&sleep_registers.b==expected_sleep,"ACPI shutdown preserves SCI enable and sets SLP_TYP/SLP_EN");
+ power::acpi::FadtInfo memory_sleep=sleep_fadt;
+ memory_sleep.pm1a_control.address_space=0;
+ memory_sleep.pm1b_control.address_space=0;
+ ok&=expect(power::acpi::execute_platform_shutdown(memory_sleep,5,5)==
+            power::acpi::Status::Malformed,"ACPI memory PM1 shutdown fails closed without MMIO mapping");
  ok&=expect(power::acpi::request_shutdown(sleep_fadt,8,5,sleep_reader,sleep_writer,&sleep_registers)==power::acpi::Status::InvalidArgument,"ACPI rejects invalid sleep type");
  u8 dsdt[49]{};dsdt[0]='D';dsdt[1]='S';dsdt[2]='D';dsdt[3]='T';dsdt[4]=49;
  dsdt[36]=0x08;dsdt[37]=0x5C;dsdt[38]='_';dsdt[39]='S';dsdt[40]='5';dsdt[41]='_';
