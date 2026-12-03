@@ -8,9 +8,13 @@ struct Information {
     u8 current_descriptor;
     bool controller_ready;
     bool playback_running;
+    u32 descriptors_completed;
+    u32 fifo_errors;
+    u32 underruns;
 };
 const Driver* driver();
 bool ready();
 Information information();
+void poll();
 void stop();
 }
