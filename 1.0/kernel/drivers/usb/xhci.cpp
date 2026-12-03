@@ -1,4 +1,5 @@
 #include <zenith/drivers/usb/xhci.hpp>
+#include <zenith/kernel/spinlock.hpp>
 #include <zenith/arch/x86_64/pci.hpp>
 #include <zenith/mm/physical.hpp>
 #include <zenith/mm/virtual.hpp>
@@ -62,6 +63,7 @@ struct SlotResources { u64 device_context; u64 input_context; u64 ep0_ring; u64 
 SlotResources slot_resources[256]{};
 Information info{};
 bool controller_ready = false;
+zenith::kernel::synchronization::Spinlock controller_lock;
 void debug_marker(const char* value) {
     while (*value) {
         const char c=*value++;
@@ -711,6 +713,7 @@ bool initialize_controller(Device& device) {
 }
 bool probe(Device& device) { return initialize_controller(device); }
 void remove(Device&) {
+    zenith::kernel::synchronization::LockGuard guard(controller_lock);
     if(controller_ready && operational) {
         const u32 offset=static_cast<u32>(reinterpret_cast<volatile u8*>(operational)-reinterpret_cast<volatile u8*>(mmio));
         write32(offset+kUsbCmd,read32(offset+kUsbCmd)&~kCmdRun);
@@ -726,6 +729,7 @@ const Driver* driver(){return &kDriver;}
 
 namespace {
 storage::BlockStatus usb_mass_storage_read(void* context,u64 lba,u32 count,void* output) {
+    zenith::kernel::synchronization::LockGuard guard(controller_lock);
     const u8 slot=static_cast<u8>(reinterpret_cast<u64>(context));
     if(!slot||!output||!count||count>32) return storage::BlockStatus::InvalidArgument;
     SlotResources& resources=slot_resources[slot];
@@ -758,6 +762,7 @@ storage::BlockStatus usb_mass_storage_read(void* context,u64 lba,u32 count,void*
     return ok?storage::BlockStatus::Success:storage::BlockStatus::IoError;
 }
 storage::BlockStatus usb_mass_storage_write(void* context,u64 lba,u32 count,const void* input) {
+    zenith::kernel::synchronization::LockGuard guard(controller_lock);
     const u8 slot=static_cast<u8>(reinterpret_cast<u64>(context));
     if(!slot||!input||!count||count>32) return storage::BlockStatus::InvalidArgument;
     SlotResources& resources=slot_resources[slot];
@@ -784,6 +789,7 @@ storage::BlockStatus usb_mass_storage_write(void* context,u64 lba,u32 count,cons
     return ok?storage::BlockStatus::Success:storage::BlockStatus::IoError;
 }
 storage::BlockStatus usb_mass_storage_flush(void* context) {
+    zenith::kernel::synchronization::LockGuard guard(controller_lock);
     const u8 slot=static_cast<u8>(reinterpret_cast<u64>(context));
     if(!slot||!slot_resources[slot].media_ready||!slot_resources[slot].block_size) return storage::BlockStatus::InvalidArgument;
     u64 cbw=0,csw=0;
@@ -800,6 +806,7 @@ storage::BlockStatus usb_mass_storage_flush(void* context) {
 }
 }
 bool block_device(storage::BlockDevice* output) {
+    zenith::kernel::synchronization::LockGuard guard(controller_lock);
     if(!controller_ready||!output) return false;
     for(u32 slot=1;slot<256;++slot) {
         const SlotResources& resources=slot_resources[slot];
@@ -811,6 +818,6 @@ bool block_device(storage::BlockDevice* output) {
     return false;
 }
 
-bool ready(){return controller_ready;}
-Information information(){return info;}
+bool ready(){zenith::kernel::synchronization::LockGuard guard(controller_lock);return controller_ready;}
+Information information(){zenith::kernel::synchronization::LockGuard guard(controller_lock);return info;}
 }
