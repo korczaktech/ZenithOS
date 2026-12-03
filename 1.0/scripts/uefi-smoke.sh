@@ -84,6 +84,7 @@ grep -q ZENITH_UART_READY "$DEBUG" || { echo "UART 16550 não foi inicializada:"
 grep -q ZENITH_ZDF_READY "$DEBUG" || { echo "ZDF não foi inicializado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_E1000_READY "$DEBUG" || { echo "Driver E1000 não inicializou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_AC97_READY "$DEBUG" || { echo "Driver AC97 não inicializou a reprodução PCM:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q ZENITH_AC97_PCM_BATCH_STARTED "$DEBUG" || { echo "AC97 não iniciou reprodução dos quadros PCM enfileirados:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_AC97_PCM_QUEUE_READY "$DEBUG" || { echo "AC97 PCM queue não aceitou amostras:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_AC97_DMA_PROGRESS "$DEBUG" || { echo "AC97 não avançou no anel DMA:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_XHCI_READY "$DEBUG" || { echo "Controlador xHCI não inicializou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
