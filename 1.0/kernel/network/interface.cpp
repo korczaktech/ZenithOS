@@ -22,7 +22,6 @@ struct TcpConnection {
     MacAddress remote_mac;
     u16 local_port;
     u16 remote_port;
-    u16 remote_window;
     u32 local_sequence;
     u32 remote_sequence;
     TcpHandler handler;
@@ -221,7 +220,6 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
         connection->remote_mac=peer;
         connection->local_port=segment.destination_port;
         connection->remote_port=segment.source_port;
-        connection->remote_window=segment.window;
         connection->local_sequence=read_timestamp();
         connection->remote_sequence=segment.sequence+1;
         connection->handler=listener->handler;
@@ -236,7 +234,6 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
         return Status::Success;
     }
     connection->remote_mac=peer;
-    connection->remote_window=segment.window;
     if(connection->state==TcpConnectionState::SynReceived) {
         if(syn) {
             (void)transmit_tcp(ip.source,peer,connection->local_port,connection->remote_port,
@@ -470,7 +467,6 @@ Status send_tcp(u16 local_port,u32 remote_ip,u16 remote_port,const void* payload
     TcpConnection* connection=find_tcp_connection(remote_ip,local_port,remote_port);
     if(!connection||connection->state!=TcpConnectionState::Established) { debug_marker("ZENITH_TCP_SEND_NO_CONNECTION\\n"); return Status::Unsupported; }
     if(size&&connection->transmit_pending) return Status::Unsupported;
-    if(size>connection->remote_window) return Status::Unsupported;
     const Status result=transmit_tcp(remote_ip,connection->remote_mac,local_port,remote_port,
                                      connection->local_sequence,connection->remote_sequence,
                                      size?0x18:0x10,payload,size);
