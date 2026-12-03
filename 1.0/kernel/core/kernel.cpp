@@ -263,21 +263,8 @@ bool start_application_processors() {
     constexpr u64 trampoline_physical=0x8000;
     if(!trampoline_size||trampoline_size>4096||
        reinterpret_cast<u64>(ap_trampoline_start)==0) return false;
-    auto kernel_space=zenith::mm::virtual_memory::kernel_address_space();
-    u64 existing_physical=0;
-    zenith::mm::virtual_memory::PagePermissions existing_permissions{};
-    if(zenith::mm::virtual_memory::translate(kernel_space,trampoline_physical,
-                                              &existing_physical,&existing_permissions)) {
-        if(existing_physical!=trampoline_physical) return false;
-        if(!existing_permissions.writable||!existing_permissions.executable) {
-            if(!zenith::mm::virtual_memory::protect_page(
-                    kernel_space,trampoline_physical,{true,false,true})) return false;
-        }
-    } else if(!zenith::mm::virtual_memory::map_page(
-                  kernel_space,trampoline_physical,trampoline_physical,{true,false,true})) {
+    if(!zenith::mm::virtual_memory::map_kernel_identity_page(trampoline_physical))
         return false;
-    }
-    asm volatile("invlpg (%0)"::"r"(trampoline_physical):"memory");
     auto* destination=reinterpret_cast<u8*>(trampoline_physical);
     for(u64 i=0;i<4096;++i) destination[i]=0;
     for(u64 i=0;i<trampoline_size;++i) destination[i]=ap_trampoline_start[i];
