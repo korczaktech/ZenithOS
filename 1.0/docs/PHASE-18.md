@@ -6,7 +6,7 @@
 
 ## Entregas desta etapa
 
-- Rede: analisadores sem alocação dinâmica para Ethernet (incluindo VLAN simples), IPv4, UDP e TCP; parsing e construção de ARP IPv4; parsing de ICMPv4 e geração de resposta echo; validação de checksum UDP/TCP sobre pseudo-cabeçalho IPv4.
+- Rede: analisadores sem alocação dinâmica para Ethernet (incluindo VLAN simples), IPv4, IPv6 (com cabeçalhos de extensão limitados), UDP e TCP; parsing e construção de ARP IPv4; parsing de ICMPv4 e geração de resposta echo; validação de checksum UDP/TCP sobre pseudo-cabeçalho IPv4 e IPv6.
 - Áudio: buffer circular de PCM com formatos mono/estéreo de 8, 16, 24 e 32 bits, controle de capacidade e estatísticas de underrun/overrun.
 - USB: caminhamento seguro de descritores e validação de descritores de configuração, interfaces e endpoints.
 - Energia/ACPI: descoberta de RSDP/XSDT/RSDT, parsing de MADT/FADT/DSDT, extração dos tipos S5 pelo AML `_S5_`, comandos Zeus de reboot e shutdown e execução de reset/S5 por registradores ACPI System I/O validados.
@@ -29,7 +29,8 @@ Foi adicionado um driver inicial para Intel 82540EM (PCI `8086:100E`), usado pel
 ## Testes
 
 O teste `phase18-advanced-resource-foundations` verifica:
-- parsing Ethernet/IPv4/UDP, limites e checksum IPv4;
+- parsing Ethernet/IPv4/IPv6/UDP, limites e checksum IPv4;
+- parsing IPv6 com cabeçalho Hop-by-Hop, limite de cabeçalhos de extensão e rejeição de fragmentos que exigem reassembly; checksums UDPv6/TCPv6 com pseudo-cabeçalho;
 - construção/parsing ARP IPv4, validação de formato e endereços;
 - parsing de ICMPv4, geração de echo reply e checksum;
 - parsing de cabeçalho TCP, validação do data offset e checksum TCP com pseudo-cabeçalho IPv4;
