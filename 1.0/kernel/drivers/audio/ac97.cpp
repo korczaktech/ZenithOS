@@ -1,0 +1,177 @@
+#include <zenith/drivers/audio/ac97.hpp>
+#include <zenith/arch/x86_64/pci.hpp>
+#include <zenith/mm/physical.hpp>
+
+namespace zenith::drivers::audio::ac97 {
+namespace {
+constexpr u16 kVendor = 0x8086;
+constexpr u16 kDevice = 0x2415;
+constexpr u32 kDescriptors = 32;
+constexpr u32 kBufferBytes = 4096;
+constexpr u32 kSampleRate = 48000;
+constexpr u32 kBmPoBdb = 0x10;
+constexpr u32 kBmPoCiv = 0x14;
+constexpr u32 kBmPoLvi = 0x15;
+constexpr u32 kBmPoSr = 0x16;
+constexpr u32 kBmPoCr = 0x1B;
+constexpr u32 kBmGlobalControl = 0x2C;
+struct __attribute__((packed, aligned(8))) BufferDescriptor {
+    u32 address;
+    u16 samples;
+    u16 control;
+};
+static_assert(sizeof(BufferDescriptor) == 8);
+u16 mixer_base = 0;
+u16 busmaster_base = 0;
+u64 bdl_physical = 0;
+u64 pcm_physical[kDescriptors]{};
+Information info{};
+bool initialized = false;
+
+u8 in8(u16 port) {
+    u8 value;
+    asm volatile("inb %1,%0" : "=a"(value) : "Nd"(port));
+    return value;
+}
+u16 in16(u16 port) {
+    u16 value;
+    asm volatile("inw %1,%0" : "=a"(value) : "Nd"(port));
+    return value;
+}
+u32 in32(u16 port) {
+    u32 value;
+    asm volatile("inl %1,%0" : "=a"(value) : "Nd"(port));
+    return value;
+}
+void out8(u16 port,u8 value) {
+    asm volatile("outb %0,%1" :: "a"(value), "Nd"(port));
+}
+void out16(u16 port,u16 value) {
+    asm volatile("outw %0,%1" :: "a"(value), "Nd"(port));
+}
+void out32(u16 port,u32 value) {
+    asm volatile("outl %0,%1" :: "a"(value), "Nd"(port));
+}
+void* dma_pointer(u64 physical) {
+    if (!physical || physical >= 0x100000000ULL) return nullptr;
+    return reinterpret_cast<void*>(physical);
+}
+bool allocate_dma(u64* physical) {
+    *physical = mm::physical::allocate_frame();
+    if (!*physical || *physical >= 0x100000000ULL) {
+        if (*physical) mm::physical::free_frame(*physical);
+        *physical = 0;
+        return false;
+    }
+    auto* bytes = static_cast<u8*>(dma_pointer(*physical));
+    if (!bytes) {
+        mm::physical::free_frame(*physical);
+        *physical = 0;
+        return false;
+    }
+    for (u32 i=0;i<kBufferBytes;++i) bytes[i]=0;
+    return true;
+}
+void release_dma() {
+    if (bdl_physical) mm::physical::free_frame(bdl_physical);
+    bdl_physical = 0;
+    for (u32 i=0;i<kDescriptors;++i) {
+        if (pcm_physical[i]) mm::physical::free_frame(pcm_physical[i]);
+        pcm_physical[i] = 0;
+    }
+}
+bool initialize_codec() {
+    out16(static_cast<u16>(mixer_base + 0x00),0);
+    out16(static_cast<u16>(mixer_base + 0x02),0);
+    out16(static_cast<u16>(mixer_base + 0x18),0);
+    out16(static_cast<u16>(mixer_base + 0x2C),static_cast<u16>(kSampleRate));
+    for (u32 i=0;i<100000;++i) asm volatile("pause");
+    const u16 vendor = in16(static_cast<u16>(mixer_base + 0x7C));
+    const u16 device = in16(static_cast<u16>(mixer_base + 0x7E));
+    info.codec_vendor = vendor;
+    info.codec_device = device;
+    return vendor != 0xFFFFU && device != 0xFFFFU;
+}
+bool prepare_tone() {
+    if (!allocate_dma(&bdl_physical)) return false;
+    auto* bdl = static_cast<BufferDescriptor*>(dma_pointer(bdl_physical));
+    if (!bdl) { release_dma(); return false; }
+    for (u32 descriptor=0; descriptor<kDescriptors; ++descriptor) {
+        if (!allocate_dma(&pcm_physical[descriptor])) {
+            release_dma();
+            return false;
+        }
+        auto* samples = static_cast<s16*>(dma_pointer(pcm_physical[descriptor]));
+        if (!samples) { release_dma(); return false; }
+        for (u32 frame=0; frame<1024; ++frame) {
+            const u32 phase = ((descriptor*1024U+frame)*kSampleRate/109U)%kSampleRate;
+            const s16 sample = phase < (kSampleRate/2U) ? 12000 : -12000;
+            samples[frame*2U] = sample;
+            samples[frame*2U+1U] = sample;
+        }
+        bdl[descriptor] = {static_cast<u32>(pcm_physical[descriptor]),2048U,static_cast<u16>(1U<<15)};
+    }
+    asm volatile("" ::: "memory");
+    return true;
+}
+bool start_playback() {
+    if (!prepare_tone()) return false;
+    // Reset the PCM-out engine, clear write-one-to-clear status, and install the BDL.
+    out8(static_cast<u16>(busmaster_base+kBmPoCr),1U<<1);
+    for (u32 i=0;i<100000;++i) asm volatile("pause");
+    out16(static_cast<u16>(busmaster_base+kBmPoSr),0x1CU);
+    out32(static_cast<u16>(busmaster_base+kBmPoBdb),static_cast<u32>(bdl_physical));
+    out8(static_cast<u16>(busmaster_base+kBmPoLvi),static_cast<u8>(kDescriptors-1));
+    asm volatile("" ::: "memory");
+    out8(static_cast<u16>(busmaster_base+kBmPoCr),1U);
+    for (u32 i=0;i<1000000;++i) {
+        const u16 status=in16(static_cast<u16>(busmaster_base+kBmPoSr));
+        if (!(status&1U)) {
+            info.current_descriptor=in8(static_cast<u16>(busmaster_base+kBmPoCiv));
+            info.playback_running=true;
+            return true;
+        }
+        asm volatile("pause");
+    }
+    out8(static_cast<u16>(busmaster_base+kBmPoCr),0);
+    release_dma();
+    return false;
+}
+bool probe(Device& device) {
+    if (device.vendor_id!=kVendor || device.device_id!=kDevice) return false;
+    mixer_base=0; busmaster_base=0;
+    for (u8 i=0;i<device.resource_count;++i) {
+        const Resource& r=device.resources[i];
+        if (r.type!=ResourceType::IoPort || !r.base || r.base>0xFFFFU) continue;
+        if (!mixer_base) mixer_base=static_cast<u16>(r.base);
+        else if (!busmaster_base) busmaster_base=static_cast<u16>(r.base);
+    }
+    if (!mixer_base || !busmaster_base) return false;
+    const u32 command=arch::x86_64::pci::read_config32(
+        device.bus_number,device.slot,device.function,4);
+    if (!arch::x86_64::pci::write_config32(
+            device.bus_number,device.slot,device.function,4,
+            (command&0xFFFFU)|0x0005U)) return false;
+    if (!initialize_codec()) return false;
+    if (!start_playback()) return false;
+    info.sample_rate=kSampleRate;
+    info.controller_ready=true;
+    initialized=true;
+    return true;
+}
+void remove(Device&) { stop(); }
+const Driver kDriver{"intel-ac97",
+    {BusType::Pci,kVendor,kDevice,0x04,0x01,kAnyClass},probe,remove};
+}
+const Driver* driver(){return &kDriver;}
+bool ready(){return initialized;}
+Information information(){return info;}
+void stop() {
+    if (busmaster_base) out8(static_cast<u16>(busmaster_base+kBmPoCr),0);
+    initialized=false;
+    info.playback_running=false;
+    info.controller_ready=false;
+    release_dma();
+    mixer_base=busmaster_base=0;
+}
+}
