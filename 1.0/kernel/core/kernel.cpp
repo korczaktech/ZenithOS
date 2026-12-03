@@ -300,7 +300,7 @@ bool start_application_processors() {
             (void)zenith::smp::set_state(cpu.apic_id,zenith::smp::CpuState::Failed);
             continue;
         }
-        for(u32 delay=0;delay<1000000;++delay) asm volatile("pause");
+        for(u32 delay=0;delay<10000000;++delay) asm volatile("pause");
         (void)zenith::arch::x86_64::apic::send_init_deassert(cpu.apic_id);
         for(u32 delay=0;delay<200000;++delay) asm volatile("pause");
         bool started=zenith::arch::x86_64::apic::send_startup(cpu.apic_id,8);
