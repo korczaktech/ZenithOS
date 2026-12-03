@@ -157,12 +157,13 @@ void enumerate_connected_ports(u8 max_ports) {
     info.enabled_slots = 0;
     const u32 limit = (kMmioSpan - xhci_operational_offset - kPortStatusBase) / kPortStride;
     if (max_ports > limit) max_ports = static_cast<u8>(limit);
-    for (u8 port = 1; port <= max_ports; ++port) {
+    for (u32 port = 1; port <= max_ports; ++port) {
         const u32 offset = xhci_operational_offset + kPortStatusBase +
-                           static_cast<u32>(port - 1) * kPortStride;
+                           (port - 1) * kPortStride;
         u32 port_status = read32(offset);
         if (!(port_status & kPortConnected)) continue;
         ++info.connected_ports;
+        debug_marker("XHCI_USB_PORT_CONNECTED\\n");
         // Power the port and issue a USB2-compatible reset; USB3 ports use WPR.
         const u32 speed = (port_status >> 10) & 0xFU;
         const u32 reset_bit = speed >= 4 ? (1U << 31) : kPortReset;
@@ -178,8 +179,10 @@ void enumerate_connected_ports(u8 max_ports) {
         }
         if (!reset_complete || !(port_status & kPortEnabled)) continue;
         u8 slot_id = 0;
-        if (submit_command(9, 0, 0, 0, &slot_id) && slot_id != 0)
+        if (submit_command(9, 0, 0, 0, &slot_id) && slot_id != 0) {
             ++info.enabled_slots;
+            debug_marker("XHCI_USB_SLOT_ENABLED\\n");
+        }
     }
 }
 void* dma_ptr(u64 physical) {
