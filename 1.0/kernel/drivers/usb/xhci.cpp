@@ -57,7 +57,7 @@ u32 xhci_doorbell_offset = 0;
 u32 xhci_runtime_offset = 0;
 u32 xhci_operational_offset = 0;
 u32 xhci_context_size = 32;
-struct SlotResources { u64 device_context; u64 input_context; u64 ep0_ring; u64 descriptor_buffer; u64 configuration_buffer; u32 ep0_enqueue_index; u8 configuration_value; u8 mass_storage_interface; u8 bulk_in_endpoint; u8 bulk_out_endpoint; u16 bulk_in_packet; u16 bulk_out_packet; u64 bulk_in_ring; u64 bulk_out_ring; u8 bulk_in_cycle; u8 bulk_out_cycle; u32 bulk_in_enqueue_index; u32 bulk_out_enqueue_index; u32 block_size; u64 block_count; };
+struct SlotResources { u64 device_context; u64 input_context; u64 ep0_ring; u64 descriptor_buffer; u64 configuration_buffer; u32 ep0_enqueue_index; u8 configuration_value; u8 mass_storage_interface; u8 bulk_in_endpoint; u8 bulk_out_endpoint; u16 bulk_in_packet; u16 bulk_out_packet; u64 bulk_in_ring; u64 bulk_out_ring; u32 bulk_in_enqueue_index; u32 bulk_out_enqueue_index; u32 block_size; u64 block_count; };
 SlotResources slot_resources[256]{};
 Information info{};
 bool controller_ready = false;
@@ -302,6 +302,7 @@ bool probe_mass_storage(u8 slot_id) {
                     ++info.mass_storage_media_ready;
                     ++info.mass_storage_sectors_read;
                     debug_marker("XHCI_USB_MASS_STORAGE_READ10_OK\\n");
+                    debug_marker("XHCI_USB_MASS_STORAGE_READY\\n");
                 }
             }
         }
@@ -361,8 +362,8 @@ bool configure_mass_storage(u8 slot_id) {
     }
     resources.bulk_in_ring=bulk_in_ring;
     resources.bulk_out_ring=bulk_out_ring;
-    resources.bulk_in_cycle=1;
-    resources.bulk_out_cycle=1;
+    resources.bulk_in_enqueue_index=0;
+    resources.bulk_out_enqueue_index=0;
     const u64 set_configuration=(9ULL<<8)|(static_cast<u64>(resources.configuration_value)<<16);
     if(!control_out_no_data(slot_id,set_configuration)) return false;
     ++info.configured_devices;
