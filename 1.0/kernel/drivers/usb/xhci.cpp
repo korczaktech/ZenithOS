@@ -40,6 +40,12 @@ u64 event_ring_physical = 0;
 u64 erst_physical = 0;
 Information info{};
 bool controller_ready = false;
+void debug_marker(const char* value) {
+    while (*value) {
+        const char c=*value++;
+        asm volatile("outb %0,%1"::"a"(c),"Nd"(static_cast<u16>(0xE9)));
+    }
+}
 
 u32 read32(u32 offset) { return mmio[offset / 4]; }
 void write32(u32 offset,u32 value) { mmio[offset / 4] = value; (void)mmio[offset / 4]; }
@@ -80,6 +86,7 @@ void release_dma() {
     dcbaa_physical=command_ring_physical=event_ring_physical=erst_physical=0;
 }
 bool initialize_controller(Device& device) {
+    debug_marker("XHCI_PROBE_BEGIN\\n");
     if(controller_ready) return false;
     u64 base=0;
     for(u8 i=0;i<device.resource_count;++i) {
@@ -87,7 +94,8 @@ bool initialize_controller(Device& device) {
         if(r.type==ResourceType::Mmio && r.base && r.base<0x100000000ULL &&
            !(r.base&0xFFFULL)) { base=r.base; break; }
     }
-    if(!base) return false;
+    if(!base) { debug_marker("XHCI_NO_MMIO_BAR\\n"); return false; }
+    debug_marker("XHCI_BAR_FOUND\\n");
     mmio=static_cast<volatile u32*>(dma_ptr(base));
     if(!mmio) return false;
 
@@ -97,6 +105,7 @@ bool initialize_controller(Device& device) {
         mmio=nullptr; return false;
     }
 
+    debug_marker("XHCI_PCI_ENABLED\\n");
     const u32 cap0=read32(0);
     const u8 cap_length=static_cast<u8>(cap0&0xFFU);
     const u16 version=static_cast<u16>(cap0>>16);
@@ -109,13 +118,15 @@ bool initialize_controller(Device& device) {
        runtime_offset+0x40>kMmioSpan || cap_length+0x40>kMmioSpan) {
         mmio=nullptr; return false;
     }
+    debug_marker("XHCI_CAPS_OK\\n");
     const u32 scratchpads=((hcs2>>27)&0x1FU)<<5 | ((hcs2>>21)&0x1FU);
-    if(scratchpads) { mmio=nullptr; return false; }
+    if(scratchpads) { debug_marker("XHCI_SCRATCHPADS_UNSUPPORTED\\n"); mmio=nullptr; return false; }
     operational=reinterpret_cast<volatile u32*>(reinterpret_cast<volatile u8*>(mmio)+cap_length);
     const u32 max_slots= hcs1&0xFFU;
     const u32 max_ports=(hcs1>>24)&0xFFU;
     if(!max_slots || !(read32(cap_length+kPageSize)&1U)) { mmio=nullptr; operational=nullptr; return false; }
 
+    debug_marker("XHCI_PAGESIZE_OK\\n");
     if((read32(cap_length+kUsbSts)&kStsHalted)==0) {
         // Stop a controller that firmware left running, then wait for halt.
         write32(cap_length+kUsbCmd,read32(cap_length+kUsbCmd)&~kCmdRun);
@@ -123,17 +134,20 @@ bool initialize_controller(Device& device) {
             mmio=nullptr; operational=nullptr; return false;
         }
     }
+    debug_marker("XHCI_HALTED\\n");
     write32(cap_length+kUsbCmd,read32(cap_length+kUsbCmd)|kCmdReset);
     if(!wait_mask(cap_length+kUsbCmd,kCmdReset,0) ||
        !wait_mask(cap_length+kUsbSts,kStsControllerNotReady,0)) {
         mmio=nullptr; operational=nullptr; return false;
     }
+    debug_marker("XHCI_RESET_OK\\n");
     if(!(read32(cap_length+kPageSize)&1U)) { mmio=nullptr; operational=nullptr; return false; }
 
     if(!allocate_page(&dcbaa_physical) || !allocate_page(&command_ring_physical) ||
        !allocate_page(&event_ring_physical) || !allocate_page(&erst_physical)) {
         release_dma(); mmio=nullptr; operational=nullptr; return false;
     }
+    debug_marker("XHCI_DMA_OK\\n");
     auto* command_ring=static_cast<Trb*>(dma_ptr(command_ring_physical));
     auto* erst=static_cast<ErstEntry*>(dma_ptr(erst_physical));
     if(!command_ring || !erst) { release_dma(); mmio=nullptr; operational=nullptr; return false; }
@@ -150,11 +164,13 @@ bool initialize_controller(Device& device) {
     write32(runtime_offset+0x28,1);
     write64(runtime_offset+0x30,erst_physical);
     write64(runtime_offset+0x38,event_ring_physical);
+    debug_marker("XHCI_RINGS_CONFIGURED\\n");
     write32(op+kUsbCmd,read32(op+kUsbCmd)|kCmdRun);
     if(!wait_mask(op+kUsbSts,kStsHalted,0)) {
         write32(op+kUsbCmd,read32(op+kUsbCmd)&~kCmdRun);
         release_dma(); mmio=nullptr; operational=nullptr; return false;
     }
+    debug_marker("XHCI_RUN_OK\\n");
     info={version,static_cast<u8>(max_slots),static_cast<u8>(max_ports),
           read32(op+kPageSize),true};
     controller_ready=true;
