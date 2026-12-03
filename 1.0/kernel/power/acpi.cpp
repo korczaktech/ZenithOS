@@ -81,6 +81,40 @@ Status parse_fadt(const void* data, u64 available, FadtInfo* out) {
     *out = {reg, p[128], supported};
     return Status::Success;
 }
+
+Status execute_platform_reset(const FadtInfo& fadt) {
+    if (!fadt.reset_supported) return Status::Malformed;
+    const auto& reg = fadt.reset_register;
+    if (reg.address_space != 1) return Status::Unsupported;
+    if (!reg.address || reg.address > 0xFFFF || reg.bit_offset != 0)
+        return Status::Malformed;
+    if (reg.access_size != 0) {
+        const u8 expected = reg.access_size == 1 ? 8 : reg.access_size == 2 ? 16 :
+                            reg.access_size == 3 ? 32 : reg.access_size == 4 ? 64 : 0;
+        if (!expected || expected != reg.bit_width) return Status::Malformed;
+    }
+    switch (reg.bit_width) {
+        case 8: {
+            const u8 value = fadt.reset_value;
+            const u16 port = static_cast<u16>(reg.address);
+            asm volatile("outb %0, %w1" :: "a"(value), "Nd"(port) : "memory");
+            return Status::Success;
+        }
+        case 16: {
+            const u16 value = fadt.reset_value;
+            const u16 port = static_cast<u16>(reg.address);
+            asm volatile("outw %0, %w1" :: "a"(value), "Nd"(port) : "memory");
+            return Status::Success;
+        }
+        case 32: {
+            const u32 value = fadt.reset_value;
+            const u16 port = static_cast<u16>(reg.address);
+            asm volatile("outl %0, %w1" :: "a"(value), "Nd"(port) : "memory");
+            return Status::Success;
+        }
+        default: return Status::Unsupported;
+    }
+}
 Status request_reset(const FadtInfo& fadt, RegisterWriteCallback writer, void* context) {
     if (!writer) return Status::InvalidArgument;
     if (!fadt.reset_supported) return Status::Malformed;
