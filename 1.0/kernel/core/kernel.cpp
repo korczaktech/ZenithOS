@@ -16,6 +16,8 @@
 #include <zenith/syscall/syscall.hpp>
 #include <zenith/arch/x86_64/pci.hpp>
 #include <zenith/arch/x86_64/apic.hpp>
+#include <zenith/power/acpi.hpp>
+#include <zenith/smp/topology.hpp>
 #include <zenith/drivers/network/e1000.hpp>
 #include <zenith/network/interface.hpp>
 #include <zenith/drivers/usb/xhci.hpp>
@@ -115,6 +117,104 @@ bool validate_cpu_state() {
     if (cr4 & (1ULL << 18)) return false;
     if (flags & ((1ULL << 9) | (1ULL << 10))) return false;
     return x87_control == 0x037F && mxcsr == 0x1F80;
+}
+
+zenith::power::acpi::FadtInfo platform_fadt{};
+bool platform_fadt_valid=false;
+zenith::power::acpi::IoApic platform_ioapics[16]{};
+u32 platform_ioapic_count=0;
+zenith::power::acpi::Processor platform_processors[zenith::smp::kMaximumCpus]{};
+u32 platform_processor_count=0;
+u32 read_le32(const u8* p) {
+    return static_cast<u32>(p[0])|(static_cast<u32>(p[1])<<8)|
+           (static_cast<u32>(p[2])<<16)|(static_cast<u32>(p[3])<<24);
+}
+u64 read_le64(const u8* p) {
+    return static_cast<u64>(read_le32(p))|(static_cast<u64>(read_le32(p+4))<<32);
+}
+bool collect_acpi_processor(void* context,const zenith::power::acpi::Processor& processor) {
+    auto* count=static_cast<u32*>(context);
+    if(!count||*count>=zenith::smp::kMaximumCpus) return false;
+    platform_processors[(*count)++]=processor;
+    return true;
+}
+bool collect_acpi_ioapic(void*,const zenith::power::acpi::IoApic& ioapic) {
+    if(platform_ioapic_count>=16) return false;
+    platform_ioapics[platform_ioapic_count++]=ioapic;
+    return true;
+}
+bool initialize_acpi_and_smp(const zenith::abi::BootInfo* boot) {
+    if(!boot||!boot->rsdp_physical_address||boot->rsdp_physical_address>=0x100000000ULL)
+        return false;
+    const auto* rsdp=reinterpret_cast<const u8*>(boot->rsdp_physical_address);
+    zenith::power::acpi::RsdpInfo rsdp_info{};
+    if(zenith::power::acpi::validate_rsdp(rsdp,36,&rsdp_info)!=zenith::power::acpi::Status::Success)
+        return false;
+    u64 root_address=rsdp_info.xsdt_address;
+    u32 entry_size=8;
+    const char* root_signature="XSDT";
+    if(!root_address||root_address>=0x100000000ULL) {
+        root_address=rsdp_info.rsdt_address;
+        entry_size=4;
+        root_signature="RSDT";
+    }
+    if(!root_address||root_address>=0x100000000ULL) return false;
+    const auto* root=reinterpret_cast<const u8*>(root_address);
+    const u32 root_length=read_le32(root+4);
+    if(root_length<36||root_length>65536) return false;
+    zenith::power::acpi::SdtInfo root_info{};
+    if(zenith::power::acpi::validate_sdt(root,root_length,root_signature,&root_info)!=
+       zenith::power::acpi::Status::Success||(root_length-36)%entry_size) return false;
+    const u32 entries=(root_length-36)/entry_size;
+    if(entries>256) return false;
+    bool madt_found=false;
+    platform_fadt_valid=false;
+    platform_processor_count=0;
+    platform_ioapic_count=0;
+    for(u32 i=0;i<entries;++i) {
+        const u8* entry=root+36+static_cast<u64>(i)*entry_size;
+        const u64 address=entry_size==8?read_le64(entry):read_le32(entry);
+        if(!address||address>=0x100000000ULL) continue;
+        const auto* table=reinterpret_cast<const u8*>(address);
+        const u32 length=read_le32(table+4);
+        if(length<36||length>1024*1024) continue;
+        zenith::power::acpi::SdtInfo table_info{};
+        if(zenith::power::acpi::validate_sdt(table,length,nullptr,&table_info)!=
+           zenith::power::acpi::Status::Success) continue;
+        if(table_info.signature[0]=='F'&&table_info.signature[1]=='A'&&
+           table_info.signature[2]=='C'&&table_info.signature[3]=='P') {
+            platform_fadt_valid=zenith::power::acpi::parse_fadt(
+                table,length,&platform_fadt)==zenith::power::acpi::Status::Success;
+        } else if(table_info.signature[0]=='A'&&table_info.signature[1]=='P'&&
+                  table_info.signature[2]=='I'&&table_info.signature[3]=='C') {
+            u32 parsed_processors=0,parsed_ioapics=0;
+            const auto status=zenith::power::acpi::parse_madt(
+                table,length,collect_acpi_processor,collect_acpi_ioapic,
+                &platform_processor_count,&parsed_processors,&parsed_ioapics);
+            if(status==zenith::power::acpi::Status::Success) madt_found=true;
+        }
+    }
+    if(!madt_found||!platform_fadt_valid) return false;
+    u32 eax=1,ebx=0,ecx=0,edx=0;
+    asm volatile("cpuid":"+a"(eax),"=b"(ebx),"=c"(ecx),"=d"(edx));
+    const u32 bsp_apic_id=ebx>>24;
+    if(!zenith::smp::initialize()) return false;
+    bool bsp_added=false;
+    for(u32 i=0;i<platform_processor_count;++i) {
+        const auto& cpu=platform_processors[i];
+        if(cpu.apic_id==bsp_apic_id) {
+            if(!zenith::smp::add_cpu(cpu.apic_id,cpu.acpi_uid,true,cpu.enabled)) return false;
+            bsp_added=true;
+            break;
+        }
+    }
+    if(!bsp_added&&!zenith::smp::add_cpu(bsp_apic_id,bsp_apic_id,true,true)) return false;
+    for(u32 i=0;i<platform_processor_count;++i) {
+        const auto& cpu=platform_processors[i];
+        if(cpu.apic_id==bsp_apic_id) continue;
+        if(!zenith::smp::add_cpu(cpu.apic_id,cpu.acpi_uid,false,cpu.enabled)) return false;
+    }
+    return zenith::smp::validate()&&zenith::smp::online_count()==1;
 }
 
 bool validate_boot_info(const zenith::abi::BootInfo* info) {
@@ -350,6 +450,10 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     }
     debugcon_write("ZENITH_VMM_READY\n");
     debugcon_write("ZENITH_VMM_SELF_TEST_PASS\n");
+    if (!initialize_acpi_and_smp(boot)) panic("ACPI_SMP_DISCOVERY_FAILED");
+    debugcon_write("ZENITH_ACPI_FADT_PASS\\n");
+    debugcon_write("ZENITH_ACPI_MADT_PASS\\n");
+    debugcon_write("ZENITH_SMP_TOPOLOGY_PASS\\n");
 
     using zenith::mm::heap::allocate;
     using zenith::mm::heap::allocate_zeroed;
