@@ -62,6 +62,8 @@ grep -q ZENITH_UART_READY "$DEBUG" || { echo "UART 16550 não foi inicializada:"
 grep -q ZENITH_ZDF_READY "$DEBUG" || { echo "ZDF não foi inicializado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_E1000_READY "$DEBUG" || { echo "Driver E1000 não inicializou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_XHCI_READY "$DEBUG" || { echo "Controlador xHCI não inicializou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q XHCI_USB_PORT_CONNECTED "$DEBUG" || { echo "xHCI não detectou uma porta USB conectada:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q XHCI_USB_SLOT_ENABLED "$DEBUG" || { echo "xHCI não conseguiu habilitar um slot USB:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_NETWORK_INTERFACE_READY "$DEBUG" || { echo "Interface ARP/ICMPv4 não inicializou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_PCI_ENUMERATION_PASS "$DEBUG" || { echo "Enumeração PCI falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_DRIVER_FRAMEWORK_PASS "$DEBUG" || { echo "Invariantes do ZDF falharam:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
