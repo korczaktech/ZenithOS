@@ -9,5 +9,6 @@ const Driver* driver();
 Status send(const void* frame, u16 length);
 Status receive(void* frame, u16 capacity, u16* received_length);
 bool ready();
+bool mac_address(u8 output[6]);
 Statistics statistics();
 }
