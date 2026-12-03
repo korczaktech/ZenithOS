@@ -402,6 +402,9 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     if (!zenith::arch::x86_64::apic::self_test()) panic("LOCAL_APIC_SELF_TEST_FAILED");
     debugcon_write("ZENITH_LOCAL_APIC_READY\\n");
     debugcon_write("ZENITH_LOCAL_APIC_IPI_TEST_PASS\\n");
+    if (!zenith::arch::x86_64::apic::initialize_timer(100))
+        panic("LOCAL_APIC_TIMER_INITIALIZATION_FAILED");
+    debugcon_write("ZENITH_LOCAL_APIC_TIMER_READY\\n");
 
     if (!zenith::drivers::initialize()) panic("ZDF_INITIALIZATION_FAILED");
     if (!zenith::abi::succeeded(
