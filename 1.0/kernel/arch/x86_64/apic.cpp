@@ -1,0 +1,89 @@
+#include <zenith/arch/x86_64/apic.hpp>
+#include <zenith/arch/x86_64/registers.hpp>
+#include <zenith/mm/virtual.hpp>
+
+namespace zenith::arch::x86_64::apic {
+namespace {
+constexpr u32 kApicBaseMsr = 0x1B;
+constexpr u64 kApicGlobalEnable = 1ULL << 11;
+constexpr u64 kApicX2Mode = 1ULL << 10;
+constexpr u64 kPhysicalMask = 0x000FFFFFFFFFF000ULL;
+constexpr u64 kVirtualBase = 0xFFFFC10000000000ULL;
+constexpr u32 kId = 0x020;
+constexpr u32 kEoi = 0x0B0;
+constexpr u32 kTaskPriority = 0x080;
+constexpr u32 kSpuriousVector = 0x0F0;
+constexpr u32 kIcrLow = 0x300;
+constexpr u32 kIcrHigh = 0x310;
+volatile u32* registers = nullptr;
+u64 physical_base = 0;
+u32 local_id = 0;
+volatile u64 received_ipis = 0;
+bool initialized = false;
+u64 read_msr(u32 index) {
+    u32 low=0,high=0;
+    asm volatile("rdmsr":"=a"(low),"=d"(high):"c"(index));
+    return (static_cast<u64>(high)<<32)|low;
+}
+void write_msr(u32 index,u64 value) {
+    asm volatile("wrmsr"::"c"(index),"a"(static_cast<u32>(value)),
+                 "d"(static_cast<u32>(value>>32)):"memory");
+}
+u32 read_register(u32 offset) { return registers[offset/4]; }
+void write_register(u32 offset,u32 value) { registers[offset/4]=value; (void)registers[offset/4]; }
+bool wait_icr() {
+    for(u32 i=0;i<1000000;++i) {
+        if(!(read_register(kIcrLow)&(1U<<12))) return true;
+        asm volatile("pause");
+    }
+    return false;
+}
+}
+bool initialize() {
+    if(initialized) return true;
+    u64 base_msr=read_msr(kApicBaseMsr);
+    if(base_msr&kApicX2Mode) return false;
+    physical_base=base_msr&kPhysicalMask;
+    if(!physical_base || !mm::virtual_memory::map_kernel_mmio_page(kVirtualBase,physical_base))
+        return false;
+    base_msr|=kApicGlobalEnable;
+    write_msr(kApicBaseMsr,base_msr);
+    registers=reinterpret_cast<volatile u32*>(kVirtualBase);
+    write_register(kTaskPriority,0);
+    write_register(kSpuriousVector,0x100U|0xFFU);
+    local_id=read_register(kId)>>24;
+    initialized=true;
+    return true;
+}
+bool ready(){return initialized;}
+Information information(){return {physical_base,local_id,initialized};}
+void eoi(){if(initialized)write_register(kEoi,0);}
+void handle_ipi(){received_ipis=received_ipis+1;eoi();}
+u64 ipi_count(){return received_ipis;}
+bool send_ipi(u32 destination,u8 vector) {
+    if(!initialized || destination>255 || vector<32) return false;
+    if(!wait_icr()) return false;
+    write_register(kIcrHigh,destination<<24);
+    write_register(kIcrLow,static_cast<u32>(vector)|(1U<<14));
+    return wait_icr();
+}
+bool send_self_ipi(u8 vector) {
+    if(!initialized || vector<32 || !wait_icr()) return false;
+    write_register(kIcrLow,static_cast<u32>(vector)|(1U<<14)|(1U<<18));
+    return wait_icr();
+}
+bool self_test() {
+    if(!initialized) return false;
+    const u64 before=received_ipis;
+    const u64 flags=read_rflags();
+    enable_interrupts();
+    const bool sent=send_self_ipi(0xF1);
+    bool received=false;
+    for(u32 i=0;i<1000000;++i) {
+        if(received_ipis>before){received=true;break;}
+        asm volatile("pause");
+    }
+    if(!(flags&(1ULL<<9))) disable_interrupts();
+    return sent&&received&&received_ipis==before+1;
+}
+}
