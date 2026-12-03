@@ -1,7 +1,7 @@
 #pragma once
 #include <zenith/types.hpp>
 namespace zenith::arch::x86_64::apic {
-struct Information { u64 physical_base; u32 apic_id; bool enabled; };
+struct Information { u64 physical_base; u32 apic_id; u32 timer_hz; bool enabled; bool timer_enabled; };
 bool initialize();
 bool ready();
 Information information();
@@ -11,4 +11,6 @@ void eoi();
 void handle_ipi();
 u64 ipi_count();
 bool self_test();
+bool initialize_timer(u32 frequency_hz);
+bool timer_active();
 }
