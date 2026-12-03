@@ -102,6 +102,17 @@ int main(){
  const u64 expected_sleep=(1ULL|(5ULL<<10)|(1ULL<<13));
  ok&=expect(sleep_registers.a==expected_sleep&&sleep_registers.b==expected_sleep,"ACPI shutdown preserves SCI enable and sets SLP_TYP/SLP_EN");
  ok&=expect(power::acpi::request_shutdown(sleep_fadt,8,5,sleep_reader,sleep_writer,&sleep_registers)==power::acpi::Status::InvalidArgument,"ACPI rejects invalid sleep type");
+ u8 dsdt[49]{};dsdt[0]='D';dsdt[1]='S';dsdt[2]='D';dsdt[3]='T';dsdt[4]=49;
+ dsdt[36]=0x08;dsdt[37]=0x5C;dsdt[38]='_';dsdt[39]='S';dsdt[40]='5';dsdt[41]='_';
+ dsdt[42]=0x12;dsdt[43]=6;dsdt[44]=2;dsdt[45]=0x0A;dsdt[46]=5;dsdt[47]=0x0A;dsdt[48]=5;
+ dsdt[9]=static_cast<u8>(0U-power::acpi::checksum(dsdt,sizeof(dsdt)));
+ u8 sleep_a=0,sleep_b=0;
+ ok&=expect(power::acpi::parse_s5_sleep_types(dsdt,sizeof(dsdt),&sleep_a,&sleep_b)==
+     power::acpi::Status::Success&&sleep_a==5&&sleep_b==5,"ACPI AML _S5_ package parsing");
+ dsdt[43]=3;dsdt[9]=0;dsdt[9]=static_cast<u8>(0U-power::acpi::checksum(dsdt,sizeof(dsdt)));
+ ok&=expect(power::acpi::parse_s5_sleep_types(dsdt,sizeof(dsdt),&sleep_a,&sleep_b)!=
+     power::acpi::Status::Success,"ACPI AML malformed _S5_ rejection");
+
 
 
  ok&=expect(smp::initialize()&&smp::add_cpu(0,0,true,true)&&smp::add_cpu(2,2,false,true)&&smp::validate(),"SMP topology discovery");
