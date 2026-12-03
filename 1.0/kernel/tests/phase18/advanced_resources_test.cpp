@@ -133,6 +133,8 @@ int main(){
 
 
  ok&=expect(smp::initialize()&&smp::add_cpu(0,0,true,true)&&smp::add_cpu(2,2,false,true)&&smp::validate(),"SMP topology discovery");
+ ok&=expect(!smp::initialize(),"SMP topology rejects destructive reinitialization");
+ zenith::smp::CpuInfo cpu_snapshot{};ok&=expect(smp::get_cpu(2,&cpu_snapshot)&&cpu_snapshot.apic_id==2&&cpu_snapshot.state==smp::CpuState::Discovered,"SMP topology returns a consistent CPU snapshot");
  ok&=expect(smp::online_count()==1&&smp::set_state(2,smp::CpuState::Starting)&&smp::set_state(2,smp::CpuState::Online)&&smp::online_count()==2&&smp::validate(),"SMP lifecycle");
  ok&=expect(!smp::set_state(2,smp::CpuState::Discovered),"SMP invalid transition rejection");
  std::puts(ok?"PASS: Phase 18 advanced resource foundations":"FAIL: Phase 18 advanced resource foundations");return ok?0:1;
