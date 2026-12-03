@@ -6,7 +6,6 @@ namespace zenith::drivers::network::e1000 {
 namespace {
 constexpr u16 kVendor = 0x8086;
 constexpr u16 kDevice = 0x100E;
-constexpr u32 kRegisterSpan = 0x20000;
 constexpr u32 kRxCount = 8;
 constexpr u32 kTxCount = 8;
 constexpr u32 kBufferSize = 2048;
@@ -152,7 +151,6 @@ bool initialize_device(Device& device) {
     write_register(kRegCtrl, read_register(kRegCtrl) & ~(1U << 26));
     io_delay();
 
-    u64* ring_page = nullptr;
     void* ring_virtual = nullptr;
     if (!allocate_dma_page(&rx_ring_physical, &ring_virtual)) return false;
     rx_ring = static_cast<RxDescriptor*>(ring_virtual);
@@ -160,7 +158,6 @@ bool initialize_device(Device& device) {
         release_dma(); return false;
     }
     tx_ring = static_cast<TxDescriptor*>(ring_virtual);
-    (void)ring_page;
 
     for (u32 i = 0; i < kRxCount; ++i) {
         void* buffer = nullptr;
