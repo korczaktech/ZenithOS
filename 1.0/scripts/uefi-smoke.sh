@@ -26,6 +26,12 @@ set +e
 {
   # Wait for UEFI, ZBL, kernel initialization, and the Zeus prompt.
   sleep 6
+  tcp_response="$(timeout 4 bash -c 'exec 3<>/dev/tcp/127.0.0.1/44242; printf "ZENITH_TCP_ECHO_TEST\\n" >&3; IFS= read -r -t 2 response <&3; printf "%s" "$response"' 2>/dev/null || true)"
+  if [[ "$tcp_response" == "ZENITH_TCP_ECHO_TEST" ]]; then
+    printf 'ZENITH_TCP_HOST_TEST_PASS\\n' >> "$DEBUG"
+  else
+    printf 'TCP echo host test failed: %s\\n' "$tcp_response" >&2
+  fi
   send_command 'help'
   send_command 'uname'
   send_command 'version'
@@ -37,7 +43,7 @@ set +e
   send_command 'status'
   send_command 'clear'
   send_command 'exit'
-} | timeout 20s qemu-system-x86_64 -machine q35 -m 256M -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" -drive if=pflash,format=raw,file="$BUILD_DIR/OVMF_VARS.fd" -drive if=none,id=esp,format=raw,file="$BUILD_DIR/zenith-esp.img" -device qemu-xhci -device usb-storage,drive=esp -netdev user,id=net0 -device e1000,netdev=net0 -audiodev none,id=audio0 -device AC97,audiodev=audio0 -serial stdio -debugcon "file:$DEBUG" -global isa-debugcon.iobase=0xe9 -display none -monitor none -no-reboot -no-shutdown > "$SERIAL"
+} | timeout 20s qemu-system-x86_64 -machine q35 -m 256M -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" -drive if=pflash,format=raw,file="$BUILD_DIR/OVMF_VARS.fd" -drive if=none,id=esp,format=raw,file="$BUILD_DIR/zenith-esp.img" -device qemu-xhci -device usb-storage,drive=esp -netdev user,id=net0,hostfwd=tcp::44242-:4242 -device e1000,netdev=net0 -audiodev none,id=audio0 -device AC97,audiodev=audio0 -serial stdio -debugcon "file:$DEBUG" -global isa-debugcon.iobase=0xe9 -display none -monitor none -no-reboot -no-shutdown > "$SERIAL"
 QEMU_STATUS=${PIPESTATUS[1]}
 set -e
 grep -q ZENITH_ZBL_HANDOFF "$DEBUG" || { echo "ZBL não alcançou handoff:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
@@ -80,6 +86,7 @@ grep -q ZENITH_USB_BLOCK_DEVICE_READY "$DEBUG" || { echo "dispositivo de bloco U
 grep -q ZENITH_USB_BLOCK_READ_PASS "$DEBUG" || { echo "leitura de setor pela API de bloco falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_USB_BLOCK_FLUSH_PASS "$DEBUG" || { echo "flush do dispositivo de bloco USB falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_NETWORK_INTERFACE_READY "$DEBUG" || { echo "Interface ARP/ICMPv4 não inicializou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q ZENITH_TCP_HOST_TEST_PASS "$DEBUG" || { echo "TCP echo test through QEMU host forwarding failed:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_DHCP_BOUND "$DEBUG" || { echo "Cliente DHCP não recebeu uma concessão:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_PCI_ENUMERATION_PASS "$DEBUG" || { echo "Enumeração PCI falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_DRIVER_FRAMEWORK_PASS "$DEBUG" || { echo "Invariantes do ZDF falharam:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
