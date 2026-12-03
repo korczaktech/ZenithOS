@@ -13,6 +13,21 @@ Statistics counters{};
 struct UdpBinding { u16 port; UdpHandler handler; void* context; };
 UdpBinding udp_bindings[8]{};
 DhcpState dhcp_status = DhcpState::Disabled;
+struct TcpListener { u16 port; TcpHandler handler; void* context; };
+enum class TcpConnectionState : u8 { Closed, SynReceived, Established };
+struct TcpConnection {
+    TcpConnectionState state;
+    u32 remote_ipv4;
+    MacAddress remote_mac;
+    u16 local_port;
+    u16 remote_port;
+    u32 local_sequence;
+    u32 remote_sequence;
+    TcpHandler handler;
+    void* context;
+};
+TcpListener tcp_listeners[4]{};
+TcpConnection tcp_connections[8]{};
 constexpr u32 kDhcpXid = 0x5A454E49U;
 
 u32 read_be32(const u8* p) { return (static_cast<u32>(p[0])<<24)|(static_cast<u32>(p[1])<<16)|(static_cast<u32>(p[2])<<8)|p[3]; }
@@ -69,6 +84,127 @@ Status transmit_icmp_reply(const EthernetFrame& ethernet, const Ipv4Packet& ip,
     ++counters.icmp_replies;
     return Status::Success;
 }
+
+u32 read_timestamp() {
+    u32 low=0,high=0;
+    asm volatile("rdtsc":"=a"(low),"=d"(high));
+    return low^high;
+}
+Status transmit_tcp(u32 destination_ip,const MacAddress& destination_mac,
+                    u16 source_port,u16 destination_port,u32 sequence,u32 acknowledgement,
+                    u8 flags,const void* payload,u16 payload_size) {
+    if((!payload&&payload_size)||payload_size>1460) return Status::InvalidArgument;
+    u8 output[14+20+20+1460]{};
+    for(u32 i=0;i<6;++i) { output[i]=destination_mac.bytes[i]; output[6+i]=local_mac.bytes[i]; }
+    put16(output+12,0x0800);
+    u8* ip=output+14;
+    u8* tcp=ip+20;
+    put16(tcp,source_port); put16(tcp+2,destination_port);
+    put32(tcp+4,sequence); put32(tcp+8,acknowledgement);
+    tcp[12]=0x50; tcp[13]=flags; put16(tcp+14,65535); put16(tcp+16,0); put16(tcp+18,0);
+    const auto* input=static_cast<const u8*>(payload);
+    for(u16 i=0;i<payload_size;++i) tcp[20+i]=input[i];
+    const u16 tcp_size=static_cast<u16>(20+payload_size);
+    u8 pseudo[12+20+1460]{};
+    put32(pseudo,local_ipv4); put32(pseudo+4,destination_ip);
+    pseudo[9]=6; put16(pseudo+10,tcp_size);
+    for(u16 i=0;i<tcp_size;++i) pseudo[12+i]=tcp[i];
+    put16(tcp+16,checksum(pseudo,12+tcp_size));
+    ip[0]=0x45; put16(ip+2,static_cast<u16>(20+tcp_size));
+    put16(ip+4,ip_identification++); put16(ip+6,0x4000);
+    ip[8]=64; ip[9]=6; put32(ip+12,local_ipv4); put32(ip+16,destination_ip);
+    put16(ip+10,checksum(ip,20));
+    const u16 frame_size=static_cast<u16>(14+20+tcp_size);
+    if(drivers::network::e1000::send(output,frame_size)!=drivers::network::e1000::Status::Success)
+        return Status::DeviceError;
+    ++counters.frames_sent; ++counters.tcp_segments_sent;
+    return Status::Success;
+}
+TcpConnection* find_tcp_connection(u32 remote_ip,u16 local_port,u16 remote_port) {
+    for(auto& connection:tcp_connections)
+        if(connection.state!=TcpConnectionState::Closed&&connection.remote_ipv4==remote_ip&&
+           connection.local_port==local_port&&connection.remote_port==remote_port) return &connection;
+    return nullptr;
+}
+Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
+    if(ip.destination!=local_ipv4) return Status::Unsupported;
+    if(!verify_tcp_ipv4_checksum(ip.source,ip.destination,ip.payload,ip.payload_size)) {
+        ++counters.tcp_checksum_errors; ++counters.frames_dropped; return Status::Unsupported;
+    }
+    TcpSegment segment{};
+    if(parse_tcp(ip.payload,ip.payload_size,&segment)!=StackStatus::Success) {
+        ++counters.frames_dropped; return Status::Unsupported;
+    }
+    ++counters.tcp_segments_received;
+    MacAddress peer{};
+    for(u32 i=0;i<6;++i) peer.bytes[i]=ethernet.source[i];
+    TcpConnection* connection=find_tcp_connection(ip.source,segment.destination_port,segment.source_port);
+    const bool syn=(segment.flags&0x02U)!=0;
+    const bool ack=(segment.flags&0x10U)!=0;
+    const bool fin=(segment.flags&0x01U)!=0;
+    const bool rst=(segment.flags&0x04U)!=0;
+    if(rst) {
+        if(connection) *connection={};
+        return Status::Success;
+    }
+    if(!connection) {
+        if(!syn||ack) return Status::Unsupported;
+        TcpListener* listener=nullptr;
+        for(auto& item:tcp_listeners) if(item.handler&&item.port==segment.destination_port) { listener=&item; break; }
+        if(!listener) {
+            (void)transmit_tcp(ip.source,peer,segment.destination_port,segment.source_port,
+                               0,segment.sequence+1,0x14,nullptr,0);
+            return Status::Unsupported;
+        }
+        for(auto& item:tcp_connections) if(item.state==TcpConnectionState::Closed) { connection=&item; break; }
+        if(!connection) return Status::DeviceError;
+        *connection={TcpConnectionState::SynReceived,ip.source,peer,segment.destination_port,
+                     segment.source_port,read_timestamp(),segment.sequence+1,listener->handler,listener->context};
+        if(transmit_tcp(ip.source,peer,segment.destination_port,segment.source_port,
+                        connection->local_sequence,connection->remote_sequence,0x12,nullptr,0)!=Status::Success) {
+            *connection={}; return Status::DeviceError;
+        }
+        ++connection->local_sequence;
+        return Status::Success;
+    }
+    connection->remote_mac=peer;
+    if(connection->state==TcpConnectionState::SynReceived) {
+        if(syn) {
+            (void)transmit_tcp(ip.source,peer,connection->local_port,connection->remote_port,
+                               connection->local_sequence-1,connection->remote_sequence,0x12,nullptr,0);
+            return Status::Success;
+        }
+        if(!ack||segment.acknowledgement!=connection->local_sequence||
+           segment.sequence!=connection->remote_sequence) return Status::Unsupported;
+        connection->state=TcpConnectionState::Established;
+        ++counters.tcp_connections_accepted;
+        return Status::Success;
+    }
+    if(connection->state!=TcpConnectionState::Established) return Status::Unsupported;
+    if(segment.payload_size||fin) {
+        if(segment.sequence!=connection->remote_sequence) {
+            (void)transmit_tcp(ip.source,peer,connection->local_port,connection->remote_port,
+                               connection->local_sequence,connection->remote_sequence,0x10,nullptr,0);
+            return Status::Success;
+        }
+        connection->remote_sequence+=static_cast<u32>(segment.payload_size);
+        if(segment.payload_size) {
+            (void)transmit_tcp(ip.source,peer,connection->local_port,connection->remote_port,
+                               connection->local_sequence,connection->remote_sequence,0x10,nullptr,0);
+            if(connection->handler)
+                connection->handler(connection->local_port,ip.source,segment.source_port,
+                                     segment.payload,static_cast<u16>(segment.payload_size),connection->context);
+        }
+        if(fin) {
+            ++connection->remote_sequence;
+            (void)transmit_tcp(ip.source,peer,connection->local_port,connection->remote_port,
+                               connection->local_sequence,connection->remote_sequence,0x10,nullptr,0);
+            *connection={};
+        }
+    }
+    return Status::Success;
+}
+
 Status transmit_udp(u32 source_ip, u32 destination_ip, const MacAddress& destination_mac,
                     u16 source_port, u16 destination_port, const void* payload, u16 payload_size) {
     if ((!payload && payload_size) || payload_size > 1472) return Status::InvalidArgument;
@@ -192,6 +328,7 @@ Status handle_frame(const u8* bytes, u16 length) {
             ++counters.frames_dropped; return Status::Unsupported;
         }
         if (ip.protocol == 17) return handle_udp(ip);
+        if (ip.protocol == 6) return handle_tcp(ethernet,ip);
         if (ip.destination != local_ipv4 || ip.protocol != 1) {
             ++counters.frames_dropped; return Status::Unsupported;
         }
@@ -215,6 +352,8 @@ bool initialize(u32 ipv4) {
     local_ipv4 = ipv4;
     counters = {};
     for(u32 i=0;i<8;++i) udp_bindings[i]={};
+    for(auto& item:tcp_listeners) item={};
+    for(auto& item:tcp_connections) item={};
     dhcp_status=DhcpState::Disabled;
     active = true;
     return true;
@@ -236,6 +375,31 @@ Status send_udp(u32 destination,const MacAddress& mac,u16 source_port,u16 destin
     if(!destination||!source_port||!destination_port||(!payload&&size)) return Status::InvalidArgument;
     return transmit_udp(local_ipv4,destination,mac,source_port,destination_port,payload,size);
 }
+
+Status listen_tcp(u16 port,TcpHandler handler,void* context) {
+    if(!active) return Status::NotInitialized;
+    if(!port||!handler) return Status::InvalidArgument;
+    for(const auto& item:tcp_listeners) if(item.handler&&item.port==port) return Status::InvalidArgument;
+    for(auto& item:tcp_listeners) if(!item.handler) { item={port,handler,context}; return Status::Success; }
+    return Status::DeviceError;
+}
+Status send_tcp(u16 local_port,u32 remote_ip,u16 remote_port,const void* payload,u16 size) {
+    if(!active) return Status::NotInitialized;
+    if(!local_port||!remote_ip||!remote_port||(!payload&&size)||size>1460) return Status::InvalidArgument;
+    TcpConnection* connection=find_tcp_connection(remote_ip,local_port,remote_port);
+    if(!connection||connection->state!=TcpConnectionState::Established) return Status::Unsupported;
+    const Status result=transmit_tcp(remote_ip,connection->remote_mac,local_port,remote_port,
+                                     connection->local_sequence,connection->remote_sequence,
+                                     size?0x18:0x10,payload,size);
+    if(result==Status::Success) connection->local_sequence+=size;
+    return result;
+}
+u32 tcp_connection_count() {
+    u32 count=0;
+    for(const auto& item:tcp_connections) if(item.state==TcpConnectionState::Established) ++count;
+    return count;
+}
+
 Status dhcp_start() {
     if(!active) return Status::NotInitialized;
     if(dhcp_status==DhcpState::DiscoverSent||dhcp_status==DhcpState::RequestSent||dhcp_status==DhcpState::Bound)
