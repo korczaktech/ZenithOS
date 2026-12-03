@@ -27,6 +27,7 @@ set(KERNEL_PROCESS_ELF "${OUT_DIR}/kernel-process-elf.o")
 set(PROCESS_ELF_TEST "${OUT_DIR}/process-elf-tests.bin")
 set(KERNEL_NETWORK "${OUT_DIR}/kernel-network.o")
 set(KERNEL_NETWORK_STACK "${OUT_DIR}/kernel-network-stack.o")
+set(KERNEL_E1000 "${OUT_DIR}/kernel-e1000.o")
 set(KERNEL_AUDIO "${OUT_DIR}/kernel-audio.o")
 set(KERNEL_USB "${OUT_DIR}/kernel-usb.o")
 set(KERNEL_ACPI "${OUT_DIR}/kernel-acpi.o")
@@ -113,6 +114,9 @@ add_custom_command(OUTPUT "${KERNEL_NETWORK}"
 add_custom_command(OUTPUT "${KERNEL_NETWORK_STACK}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/network/stack.cpp" -o "${KERNEL_NETWORK_STACK}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/network/stack.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/network/stack.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/network/packet.hpp" VERBATIM)
+add_custom_command(OUTPUT "${KERNEL_E1000}"
+ COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/drivers/network/e1000.cpp" -o "${KERNEL_E1000}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/drivers/network/e1000.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/drivers/network/e1000.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/arch/x86_64/pci.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/physical.hpp" VERBATIM)
 add_custom_command(OUTPUT "${KERNEL_AUDIO}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/audio/pcm.cpp" -o "${KERNEL_AUDIO}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/audio/pcm.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/audio/pcm.hpp" VERBATIM)
@@ -160,7 +164,7 @@ add_custom_command(OUTPUT "${ABI_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/abi/abi_test.cpp" "${ABI_ASM}" VERBATIM)
 add_custom_target(abi-tests ALL DEPENDS "${ABI_TEST}")
 add_custom_command(OUTPUT "${KERNEL_ELF}"
- COMMAND "${LLD}" -m elf_x86_64 -nostdlib -static -z max-page-size=0x1000 -T "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" -Map=${OUT_DIR}/zenith.map "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_UART}" "${KERNEL_VFS}" "${KERNEL_ZENITHFS}" "${KERNEL_IO}" "${KERNEL_SECURITY}" "${KERNEL_SYSCALL}" "${KERNEL_PROCESS}" "${KERNEL_PROCESS_ELF}" "${KERNEL_NETWORK}" "${KERNEL_NETWORK_STACK}" "${KERNEL_AUDIO}" "${KERNEL_USB}" "${KERNEL_ACPI}" "${KERNEL_SMP}" -o "${KERNEL_ELF}"
+ COMMAND "${LLD}" -m elf_x86_64 -nostdlib -static -z max-page-size=0x1000 -T "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" -Map=${OUT_DIR}/zenith.map "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_UART}" "${KERNEL_VFS}" "${KERNEL_ZENITHFS}" "${KERNEL_IO}" "${KERNEL_SECURITY}" "${KERNEL_SYSCALL}" "${KERNEL_PROCESS}" "${KERNEL_PROCESS_ELF}" "${KERNEL_NETWORK}" "${KERNEL_NETWORK_STACK}" "${KERNEL_E1000}" "${KERNEL_AUDIO}" "${KERNEL_USB}" "${KERNEL_ACPI}" "${KERNEL_SMP}" -o "${KERNEL_ELF}"
  DEPENDS "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_UART}" "${KERNEL_VFS}" "${KERNEL_ZENITHFS}" "${KERNEL_IO}" "${KERNEL_SECURITY}" "${KERNEL_SYSCALL}" "${KERNEL_PROCESS}" "${KERNEL_PROCESS_ELF}" "${KERNEL_NETWORK}" "${KERNEL_NETWORK_STACK}" "${KERNEL_AUDIO}" "${KERNEL_USB}" "${KERNEL_ACPI}" "${KERNEL_SMP}" "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" VERBATIM)
 set(ZBL_FLAGS --target=x86_64-pc-windows-msvc -std=c++20 -O2 -ffreestanding -fno-builtin -fno-exceptions -fno-rtti -fno-stack-protector -fno-threadsafe-statics -fno-use-cxa-atexit -mno-red-zone -Wall -Wextra -Werror -I${CMAKE_CURRENT_SOURCE_DIR}/include -I${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/include)
 add_custom_command(OUTPUT "${ZBL_CPP}"
