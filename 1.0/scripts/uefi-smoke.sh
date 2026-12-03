@@ -35,6 +35,11 @@ set +e
   else
     printf 'TCP echo host test failed, response hex: %s\n' "$tcp_response_hex" >&2
   fi
+  send_command 'usbtest'
+  for attempt in $(seq 1 15); do
+    grep -q ZENITH_USB_RING_WRAP_PASS "$DEBUG" && break
+    sleep 1
+  done
   send_command 'reboot'
   for attempt in $(seq 1 20); do
     listener_count="$(grep -o ZENITH_TCP_LISTENER_READY "$DEBUG" | wc -l)"
@@ -99,6 +104,7 @@ grep -q XHCI_USB_MASS_STORAGE_READY "$DEBUG" || { echo "xHCI não concluiu SCSI 
 grep -q XHCI_USB_MASS_STORAGE_READ10_OK "$DEBUG" || { echo "xHCI não conseguiu ler o primeiro setor via SCSI READ(10):" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_USB_BLOCK_DEVICE_READY "$DEBUG" || { echo "dispositivo de bloco USB não foi publicado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_USB_BLOCK_READ_PASS "$DEBUG" || { echo "leitura de setor pela API de bloco falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q ZENITH_USB_RING_WRAP_PASS "$DEBUG" || { echo "xHCI transfer/event ring wraparound failed:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_USB_BLOCK_FLUSH_PASS "$DEBUG" || { echo "flush do dispositivo de bloco USB falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_NETWORK_INTERFACE_READY "$DEBUG" || { echo "Interface ARP/ICMPv4 não inicializou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q "^PASS$" "$TCP_RESULT" || { echo "TCP echo test through QEMU host forwarding failed:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
@@ -116,7 +122,7 @@ grep -q ZENITH_USERMODE_SELF_TEST_PASS "$DEBUG" || { echo "Execução/isolamento
 grep -q ZENITH_VFS_READY "$DEBUG" || { echo "VFS não foi inicializado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_ZENITHFS_SELF_TEST_PASS "$DEBUG" || { echo "Autoteste do ZenithFS falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_SHELL_READY "$DEBUG" || { echo "Shell Zeus não foi inicializado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
-grep -q "help clear uname version uptime session logout echo status reboot shutdown exit" "$SERIAL" || { echo "Comando help do Zeus falhou:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
+grep -q "help clear uname version uptime session logout echo status usbtest reboot shutdown exit" "$SERIAL" || { echo "Comando help do Zeus falhou:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
 grep -q "ZenithOS 1.0 x86_64 UEFI" "$SERIAL" || { echo "Comando uname do Zeus falhou:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
 grep -q "syscall ABI 1.1" "$SERIAL" || { echo "Comando version do Zeus falhou:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
 grep -q "PIT ticks:" "$SERIAL" || { echo "Comando uptime do Zeus falhou:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
