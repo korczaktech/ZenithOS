@@ -18,6 +18,7 @@
 #include <zenith/drivers/network/e1000.hpp>
 #include <zenith/network/interface.hpp>
 #include <zenith/drivers/usb/xhci.hpp>
+#include <zenith/drivers/audio/ac97.hpp>
 #include <zenith/storage/block.hpp>
 #include <zenith/filesystem/vfs.hpp>
 #include <zenith/filesystem/zenithfs.hpp>
@@ -457,6 +458,10 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
             zenith::drivers::register_driver(zenith::drivers::usb::xhci::driver()))) {
         panic("XHCI_DRIVER_REGISTRATION_FAILED");
     }
+    if (!zenith::abi::succeeded(
+            zenith::drivers::register_driver(zenith::drivers::audio::ac97::driver()))) {
+        panic("AC97_DRIVER_REGISTRATION_FAILED");
+    }
     zenith::arch::x86_64::pci::ConfigAccess pci_access{
         [](void*, u8 bus, u8 slot, u8 function, u16 offset) -> u32 {
             return zenith::arch::x86_64::pci::read_config32(bus, slot, function, offset);
@@ -469,6 +474,8 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     if (!zenith::drivers::network::e1000::ready()) panic("E1000_INITIALIZATION_FAILED");
     if (!zenith::drivers::usb::xhci::ready()) panic("XHCI_INITIALIZATION_FAILED");
     debugcon_write("ZENITH_XHCI_READY\\n");
+    if (zenith::drivers::audio::ac97::ready())
+        debugcon_write("ZENITH_AC97_READY\\n");
     debugcon_write("ZENITH_E1000_READY\\n");
     if (!zenith::network::interface::initialize(0x0A00020FU))
         panic("NETWORK_INTERFACE_INITIALIZATION_FAILED");
