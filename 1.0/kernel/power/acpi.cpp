@@ -225,7 +225,7 @@ Status execute_platform_reset(const FadtInfo& fadt) {
         default: break;
     }
     asm volatile("mfence" ::: "memory");
-    if(needs_second) (void)mm::virtual_memory::unmap_kernel_mmio_page(virtual_base+kPageSize);
+    if(needs_second) (void)mm::virtual_memory::unmap_kernel_mmio_page(virtual_base+mm::virtual_memory::kPageSize);
     (void)mm::virtual_memory::unmap_kernel_mmio_page(virtual_base);
     return Status::Success;
 }
