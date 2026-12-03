@@ -11,13 +11,16 @@ bool add_cpu(u32 id,u32 uid,bool bsp,bool enabled) {
 bool set_state(u32 id,CpuState state) {
     if(!initialized || state==CpuState::Empty || state==CpuState::Discovered) return false;
     for(u32 i=0;i<count;++i) if(cpus[i].apic_id==id) {
-        const CpuState old=static_cast<CpuState>(__atomic_load_n(reinterpret_cast<const u8*>(&cpus[i].state),__ATOMIC_ACQUIRE));
+        auto* state_byte=reinterpret_cast<u8*>(&cpus[i].state);
+        u8 expected=__atomic_load_n(state_byte,__ATOMIC_ACQUIRE);
+        const CpuState old=static_cast<CpuState>(expected);
         const bool allowed=(old==CpuState::Discovered && (state==CpuState::Starting || state==CpuState::Offline)) ||
             (old==CpuState::Starting && (state==CpuState::Online || state==CpuState::Failed)) ||
             (old==CpuState::Online && state==CpuState::Offline) ||
             (old==CpuState::Failed && state==CpuState::Starting);
         if(!allowed) return false;
-        __atomic_store_n(reinterpret_cast<u8*>(&cpus[i].state),static_cast<u8>(state),__ATOMIC_RELEASE); return true;
+        return __atomic_compare_exchange_n(state_byte,&expected,static_cast<u8>(state),false,
+                                            __ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE);
     }
     return false;
 }
