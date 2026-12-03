@@ -210,8 +210,16 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
         }
         for(auto& item:tcp_connections) if(item.state==TcpConnectionState::Closed) { connection=&item; break; }
         if(!connection) return Status::DeviceError;
-        *connection={TcpConnectionState::SynReceived,ip.source,peer,segment.destination_port,
-                     segment.source_port,read_timestamp(),segment.sequence+1,listener->handler,listener->context};
+        *connection={};
+        connection->state=TcpConnectionState::SynReceived;
+        connection->remote_ipv4=ip.source;
+        connection->remote_mac=peer;
+        connection->local_port=segment.destination_port;
+        connection->remote_port=segment.source_port;
+        connection->local_sequence=read_timestamp();
+        connection->remote_sequence=segment.sequence+1;
+        connection->handler=listener->handler;
+        connection->context=listener->context;
         if(transmit_tcp(ip.source,peer,segment.destination_port,segment.source_port,
                         connection->local_sequence,connection->remote_sequence,0x12,nullptr,0)!=Status::Success) {
             *connection={}; return Status::DeviceError;
