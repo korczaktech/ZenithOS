@@ -155,12 +155,11 @@ add_custom_command(OUTPUT "${PHASE18_TEST}"
   "${CMAKE_CURRENT_SOURCE_DIR}/kernel/audio/pcm.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/kernel/usb/descriptors.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/kernel/power/acpi.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/virtual.hpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/kernel/smp/topology.cpp" -o "${PHASE18_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/phase18/advanced_resources_test.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/kernel/network/packet.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/network/stack.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/audio/pcm.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/kernel/usb/descriptors.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/power/acpi.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/kernel/smp/topology.cpp" VERBATIM)
+  "${CMAKE_CURRENT_SOURCE_DIR}/kernel/smp/topology.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/virtual.hpp" VERBATIM)
 add_custom_target(phase18-tests ALL DEPENDS "${PHASE18_TEST}")
 add_custom_command(OUTPUT "${NET_INTERFACE_TEST}"
  COMMAND "${CLANGXX}" -std=c++20 -O1 -g -fsanitize=address -fno-omit-frame-pointer -DZENITH_NETWORK_HOST_TEST=1 -Wall -Wextra -Werror -I${CMAKE_CURRENT_SOURCE_DIR}/include
