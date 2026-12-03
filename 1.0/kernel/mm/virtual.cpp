@@ -3,6 +3,10 @@
 #include <zenith/arch/x86_64/registers.hpp>
 #include <zenith/kernel/spinlock.hpp>
 
+#if !defined(ZENITH_VMM_HOST_TEST)
+extern "C" void zenith_arch_tlb_shootdown(zenith::u64) __attribute__((weak));
+#endif
+
 namespace zenith::mm::virtual_memory {
 namespace {
 
@@ -157,6 +161,8 @@ void invalidate_if_active(const AddressSpace& space, u64 virtual_address) {
         (void)virtual_address;
 #else
         arch::x86_64::invalidate_page(reinterpret_cast<const void*>(virtual_address));
+        if(zenith_arch_tlb_shootdown)
+            zenith_arch_tlb_shootdown(virtual_address);
 #endif
     }
 }
