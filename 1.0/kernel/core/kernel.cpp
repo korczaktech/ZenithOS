@@ -15,6 +15,7 @@
 #include <zenith/security/security.hpp>
 #include <zenith/syscall/syscall.hpp>
 #include <zenith/arch/x86_64/pci.hpp>
+#include <zenith/arch/x86_64/apic.hpp>
 #include <zenith/drivers/network/e1000.hpp>
 #include <zenith/network/interface.hpp>
 #include <zenith/drivers/usb/xhci.hpp>
@@ -397,6 +398,10 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     debugcon_write("ZENITH_IDT_PIC_PIT_READY\n");
     if (zenith::arch::x86_64::zenith_interrupt_self_test() != 0) panic("INTERRUPT_SELF_TEST_FAILED");
     debugcon_write("ZENITH_INTERRUPT_TEST_PASS\n");
+    if (!zenith::arch::x86_64::apic::initialize()) panic("LOCAL_APIC_INITIALIZATION_FAILED");
+    if (!zenith::arch::x86_64::apic::self_test()) panic("LOCAL_APIC_SELF_TEST_FAILED");
+    debugcon_write("ZENITH_LOCAL_APIC_READY\\n");
+    debugcon_write("ZENITH_LOCAL_APIC_IPI_TEST_PASS\\n");
 
     if (!zenith::drivers::initialize()) panic("ZDF_INITIALIZATION_FAILED");
     if (!zenith::abi::succeeded(
