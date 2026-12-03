@@ -8,4 +8,5 @@ using DeviceCallback=bool(*)(void*,const DeviceInfo&);
 struct ScanResult{u32 discovered,delivered,truncated;};
 ScanResult enumerate(const ConfigAccess&,DeviceCallback,void*,u32 maximum_devices=256);
 u32 read_config32(u8,u8,u8,u16);
+bool write_config32(u8,u8,u8,u16,u32);
 }
