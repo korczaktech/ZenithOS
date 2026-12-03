@@ -488,7 +488,25 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     if (zenith::storage::read_blocks(usb_disk, 0, 1, usb_sector) !=
         zenith::storage::BlockStatus::Success)
         panic("USB_BLOCK_READ_FAILED");
-    debugcon_write("ZENITH_USB_BLOCK_READ_PASS\\n");
+    alignas(4096) u8 usb_backup[512]{};
+    alignas(4096) u8 usb_pattern[512]{};
+    const u64 usb_test_lba=usb_disk.sector_count-1;
+    if (zenith::storage::read_blocks(usb_disk, usb_test_lba, 1, usb_backup) !=
+        zenith::storage::BlockStatus::Success)
+        panic("USB_BLOCK_BACKUP_FAILED");
+    for (u32 i=0;i<512;++i) usb_pattern[i]=static_cast<u8>((i*37U+0x5AU)&0xFFU);
+    const bool usb_write_ok=zenith::storage::write_blocks(usb_disk,usb_test_lba,1,usb_pattern)==
+        zenith::storage::BlockStatus::Success;
+    const bool usb_readback_ok=usb_write_ok&&zenith::storage::read_blocks(
+        usb_disk,usb_test_lba,1,usb_sector)==zenith::storage::BlockStatus::Success;
+    bool usb_data_matches=usb_readback_ok;
+    for (u32 i=0;i<512&&usb_data_matches;++i) if(usb_sector[i]!=usb_pattern[i]) usb_data_matches=false;
+    const bool usb_restore_ok=zenith::storage::write_blocks(
+        usb_disk,usb_test_lba,1,usb_backup)==zenith::storage::BlockStatus::Success;
+    const bool usb_flush_ok=zenith::storage::flush(usb_disk)==zenith::storage::BlockStatus::Success;
+    if(!usb_write_ok||!usb_readback_ok||!usb_data_matches||!usb_restore_ok||!usb_flush_ok)
+        panic("USB_BLOCK_WRITE_READBACK_RESTORE_FAILED");
+    debugcon_write("ZENITH_USB_BLOCK_READ_WRITE_PASS\\n");
     debugcon_write("ZENITH_XHCI_READY\\n");
     if (zenith::drivers::audio::ac97::ready())
         debugcon_write("ZENITH_AC97_READY\\n");
