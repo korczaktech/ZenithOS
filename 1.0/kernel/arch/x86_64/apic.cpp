@@ -148,7 +148,16 @@ bool broadcast_tlb_shootdown(u64 virtual_address) {
                 complete=false; break;
             }
         }
-        if(complete) return true;
+        if(complete) {
+            static bool marker_logged=false;
+            if(!marker_logged) {
+                const char marker[]="ZENITH_SMP_TLB_SHOOTDOWN_PASS\\n";
+                for(const char* p=marker;*p;++p)
+                    asm volatile("outb %0,$0xE9"::"a"(*p));
+                marker_logged=true;
+            }
+            return true;
+        }
         asm volatile("pause");
     }
     return false;
