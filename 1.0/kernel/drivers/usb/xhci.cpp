@@ -116,7 +116,7 @@ bool initialize_controller(Device& device) {
     const u32 max_ports=(hcs1>>24)&0xFFU;
     if(!max_slots || !(read32(cap_length+kPageSize)&1U)) { mmio=nullptr; operational=nullptr; return false; }
 
-    if(!wait_mask(cap_length+kUsbSts,kStsHalted,kStsHalted)) {
+    if((read32(cap_length+kUsbSts)&kStsHalted)==0) {
         // Stop a controller that firmware left running, then wait for halt.
         write32(cap_length+kUsbCmd,read32(cap_length+kUsbCmd)&~kCmdRun);
         if(!wait_mask(cap_length+kUsbSts,kStsHalted,kStsHalted)) {
