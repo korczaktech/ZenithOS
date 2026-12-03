@@ -16,6 +16,7 @@
 #include <zenith/syscall/syscall.hpp>
 #include <zenith/arch/x86_64/pci.hpp>
 #include <zenith/drivers/network/e1000.hpp>
+#include <zenith/network/interface.hpp>
 #include <zenith/storage/block.hpp>
 #include <zenith/filesystem/vfs.hpp>
 #include <zenith/filesystem/zenithfs.hpp>
@@ -436,6 +437,9 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
         panic("PCI_ENUMERATION_FAILED");
     if (!zenith::drivers::network::e1000::ready()) panic("E1000_INITIALIZATION_FAILED");
     debugcon_write("ZENITH_E1000_READY\\n");
+    if (!zenith::network::interface::initialize(0x0A00020FU))
+        panic("NETWORK_INTERFACE_INITIALIZATION_FAILED");
+    debugcon_write("ZENITH_NETWORK_INTERFACE_READY\\n");
     if (!zenith::drivers::validate()) panic("ZDF_INVARIANT_FAILED");
     debugcon_write("ZENITH_ZDF_READY\n");
     debugcon_write("ZENITH_PCI_ENUMERATION_PASS\n");
@@ -608,6 +612,8 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
         zenith::drivers::serial::write("]$ ");
         command_length = 0;
         for (;;) {
+            u32 network_processed = 0;
+            (void)zenith::network::interface::poll(8, &network_processed);
             char ch = 0;
             if (!zenith::drivers::serial::read(&ch)) {
                 zenith::kernel::scheduler::yield();
