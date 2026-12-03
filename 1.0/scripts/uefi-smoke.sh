@@ -25,7 +25,10 @@ send_command() {
 set +e
 {
   # Wait for UEFI, ZBL, kernel initialization, and the Zeus prompt.
-  sleep 6
+  for attempt in $(seq 1 12); do
+    if grep -q ZENITH_TCP_LISTENER_READY "$DEBUG" && grep -q ZENITH_DHCP_BOUND "$DEBUG"; then break; fi
+    sleep 1
+  done
   tcp_response="$(timeout 4 bash -c 'exec 3<>/dev/tcp/127.0.0.1/44242; printf "ZENITH_TCP_ECHO_TEST\\n" >&3; IFS= read -r -t 2 response <&3; printf "%s" "$response"' 2>/dev/null || true)"
   if [[ "$tcp_response" == "ZENITH_TCP_ECHO_TEST" ]]; then
     printf 'ZENITH_TCP_HOST_TEST_PASS\\n' >> "$DEBUG"
