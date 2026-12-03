@@ -274,7 +274,7 @@ bool execute_scsi_command(u8 slot_id,u32 tag,const u8* command,u8 command_length
     if(!bulk_transfer(slot_id,false,cbw_physical,sizeof(CommandBlockWrapper))) {
         debug_marker("XHCI_USB_BOT_CBW_FAILED\\n"); return false;
     }
-    if(transfer_length&&(!data_physical||!bulk_transfer(slot_id,true,data_physical,transfer_length))) {
+    if(transfer_length&&(!data_physical||!bulk_transfer(slot_id,data_in,data_physical,transfer_length))) {
         debug_marker("XHCI_USB_BOT_DATA_FAILED\\n"); return false;
     }
     if(!bulk_transfer(slot_id,true,csw_physical,sizeof(CommandStatusWrapper))) {
