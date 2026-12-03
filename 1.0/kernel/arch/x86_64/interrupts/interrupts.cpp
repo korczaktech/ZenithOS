@@ -202,7 +202,10 @@ extern "C" InterruptFrame* zenith_interrupt_dispatch(InterruptFrame* frame) {
     if (vector == 32) {
         timer_ticks = timer_ticks + 1;
         dispatch_irq(0);
-        out8(kPicMasterCommand, 0x20);
+        if (zenith::arch::x86_64::apic::timer_active())
+            zenith::arch::x86_64::apic::eoi();
+        else
+            out8(kPicMasterCommand, 0x20);
         return zenith::kernel::scheduler::on_interrupt(frame);
     }
     if (vector >= 33 && vector <= 47) {
@@ -250,6 +253,9 @@ extern "C" void zenith_interrupts_initialize() {
 }
 
 extern "C" u64 zenith_interrupt_timer_ticks() { return timer_ticks; }
+extern "C" void zenith_interrupts_mask_pic_timer() {
+    if (irq_controller_initialized) set_irq_mask(0, true);
+}
 
 extern "C" int zenith_interrupt_self_test() {
     const u64 before_breakpoint = breakpoint_count;
