@@ -29,4 +29,5 @@ StackStatus parse_icmpv4(const void* data, u64 size, Icmpv4Message* output, bool
 StackStatus build_icmpv4_echo_reply(void* output, u64 capacity, const Icmpv4Message& request, u64* written);
 StackStatus parse_tcp(const void* data, u64 size, TcpSegment* output);
 bool verify_udp_ipv4_checksum(u32 source_ipv4, u32 destination_ipv4, const void* datagram, u64 size);
+bool verify_tcp_ipv4_checksum(u32 source_ipv4, u32 destination_ipv4, const void* segment, u64 size);
 }
