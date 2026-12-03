@@ -1,4 +1,5 @@
 #include <zenith/arch/x86_64/interrupts.hpp>
+#include <zenith/arch/x86_64/apic.hpp>
 #include <zenith/types.hpp>
 #include <zenith/arch/x86_64/registers.hpp>
 #include <zenith/mm/virtual.hpp>
@@ -219,6 +220,10 @@ extern "C" InterruptFrame* zenith_interrupt_dispatch(InterruptFrame* frame) {
         }
         dispatch_irq(irq);
         send_pic_eoi(irq);
+        return frame;
+    }
+    if (vector == 0xF1) {
+        zenith::arch::x86_64::apic::handle_ipi();
         return frame;
     }
     if (vector == 255) return frame; // APIC spurious vector: no EOI.
