@@ -42,6 +42,70 @@ Status parse_ipv4(const void* data, u64 size, bool verify, Ipv4Packet* out) {
     *out = {be32(p + 12), be32(p + 16), be16(p + 4), p[9], p + header_size, total - header_size};
     return Status::Success;
 }
+Status parse_ipv6(const void* data, u64 size, Ipv6Packet* out) {
+    if (!data || !out) return Status::InvalidArgument;
+    if (size < 40) return Status::Truncated;
+    const auto* p = static_cast<const u8*>(data);
+    if ((p[0] >> 4) != 6) return Status::Malformed;
+    const u16 payload_length = be16(p + 4);
+    if (static_cast<u64>(payload_length) > size - 40) return Status::Truncated;
+
+    Ipv6Packet value{};
+    value.traffic_class = static_cast<u8>(((p[0] & 0x0FU) << 4) | (p[1] >> 4));
+    value.flow_label = (static_cast<u32>(p[1] & 0x0FU) << 16) |
+                       (static_cast<u32>(p[2]) << 8) | p[3];
+    for (u32 i = 0; i < 16; ++i) {
+        value.source[i] = p[8 + i];
+        value.destination[i] = p[24 + i];
+    }
+    value.hop_limit = p[7];
+
+    u8 next = p[6];
+    u64 offset = 40;
+    const u64 end = 40 + payload_length;
+    // Bound extension-header traversal to prevent malicious chains from
+    // consuming unbounded CPU time.
+    for (u32 extensions = 0; extensions < 8; ++extensions) {
+        if (next == 0 || next == 43 || next == 60 || next == 135 || next == 139 || next == 140) {
+            if (end - offset < 2) return Status::Truncated;
+            const u8* header = p + offset;
+            const u64 length = (static_cast<u64>(header[1]) + 1) * 8;
+            if (length > end - offset) return Status::Truncated;
+            next = header[0];
+            offset += length;
+            continue;
+        }
+        if (next == 51) {
+            if (end - offset < 2) return Status::Truncated;
+            const u8* header = p + offset;
+            const u64 length = (static_cast<u64>(header[1]) + 2) * 4;
+            if (length < 8 || length > end - offset) return Status::Truncated;
+            next = header[0];
+            offset += length;
+            continue;
+        }
+        if (next == 44) {
+            if (end - offset < 8) return Status::Truncated;
+            const u8* header = p + offset;
+            const u16 fragment = be16(header + 2);
+            // Reassembly is deliberately not attempted here. Atomic fragments
+            // are safe to skip; fragmented datagrams must be handled upstream.
+            if ((fragment & 0xFFF9U) != 0) return Status::Unsupported;
+            next = header[0];
+            offset += 8;
+            continue;
+        }
+        break;
+    }
+    if (next == 0 || next == 43 || next == 44 || next == 51 ||
+        next == 60 || next == 135 || next == 139 || next == 140)
+        return Status::Unsupported; // More than eight extension headers.
+    value.next_header = next;
+    value.payload = p + offset;
+    value.payload_size = end - offset;
+    *out = value;
+    return Status::Success;
+}
 Status parse_udp(const void* data, u64 size, UdpDatagram* out) {
     if (!data || !out) return Status::InvalidArgument;
     if (size < 8) return Status::Truncated;
