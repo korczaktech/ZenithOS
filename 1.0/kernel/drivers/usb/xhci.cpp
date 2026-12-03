@@ -156,6 +156,7 @@ bool submit_command(u8 type, u64 parameter, u32 status, u8 slot_id,
     return false;
 }
 bool allocate_page(u64* physical);
+void* dma_ptr(u64 physical);
 void release_dma();
 bool address_device(u8 slot_id, u8 port_id, u8 speed) {
     if (!slot_id || slot_resources[slot_id].device_context) return false;
