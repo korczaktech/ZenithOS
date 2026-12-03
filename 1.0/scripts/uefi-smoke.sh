@@ -31,9 +31,9 @@ set +e
   done
   tcp_response_hex="$(timeout 4 bash -c 'exec 3<>/dev/tcp/127.0.0.1/44242; printf "ZENITH_TCP_ECHO_TEST" >&3; timeout 2 dd bs=1 count=20 status=none <&3 | od -An -tx1 | tr -d " \\n"' 2>/dev/null || true)"
   if [[ "$tcp_response_hex" == "5a454e4954485f5443505f4543484f5f54455354" ]]; then
-    printf 'PASS\\n' > "$TCP_RESULT"
+    printf 'PASS\n' > "$TCP_RESULT"
   else
-    printf 'TCP echo host test failed, response hex: %s\\n' "$tcp_response_hex" >&2
+    printf 'TCP echo host test failed, response hex: %s\n' "$tcp_response_hex" >&2
   fi
   send_command 'reboot'
   for attempt in $(seq 1 20); do
