@@ -1,0 +1,94 @@
+#include <zenith/network/stack.hpp>
+namespace zenith::network {
+namespace {
+u16 read_be16(const u8* p) { return static_cast<u16>((static_cast<u16>(p[0]) << 8) | p[1]); }
+u32 read_be32(const u8* p) { return (static_cast<u32>(p[0]) << 24) | (static_cast<u32>(p[1]) << 16) | (static_cast<u32>(p[2]) << 8) | p[3]; }
+void write_be16(u8* p, u16 v) { p[0] = static_cast<u8>(v >> 8); p[1] = static_cast<u8>(v); }
+void write_be32(u8* p, u32 v) { p[0] = static_cast<u8>(v >> 24); p[1] = static_cast<u8>(v >> 16); p[2] = static_cast<u8>(v >> 8); p[3] = static_cast<u8>(v); }
+u32 checksum_sum(const u8* p, u64 size, u32 sum = 0) {
+    while (size >= 2) { sum += read_be16(p); p += 2; size -= 2; }
+    if (size) sum += static_cast<u32>(p[0]) << 8;
+    while (sum >> 16) sum = (sum & 0xFFFFU) + (sum >> 16);
+    return sum;
+}
+}
+StackStatus parse_arp_ipv4(const void* data, u64 size, ArpIpv4Packet* out) {
+    if (!data || !out) return StackStatus::InvalidArgument;
+    if (size < 28) return StackStatus::Truncated;
+    const auto* p = static_cast<const u8*>(data);
+    if (read_be16(p) != 1 || read_be16(p + 2) != 0x0800 || p[4] != 6 || p[5] != 4)
+        return StackStatus::Unsupported;
+    const u16 operation = read_be16(p + 6);
+    if (operation != 1 && operation != 2) return StackStatus::Unsupported;
+    ArpIpv4Packet value{};
+    value.operation = operation;
+    for (u32 i = 0; i < 6; ++i) { value.sender_mac.bytes[i] = p[8 + i]; value.target_mac.bytes[i] = p[18 + i]; }
+    value.sender_ipv4 = read_be32(p + 14);
+    value.target_ipv4 = read_be32(p + 24);
+    *out = value;
+    return StackStatus::Success;
+}
+StackStatus build_arp_ipv4(void* output, u64 capacity, u16 operation,
+                           const MacAddress& sender_mac, u32 sender_ipv4,
+                           const MacAddress& target_mac, u32 target_ipv4) {
+    if (!output) return StackStatus::InvalidArgument;
+    if (operation != 1 && operation != 2) return StackStatus::Unsupported;
+    if (capacity < 28) return StackStatus::BufferTooSmall;
+    auto* p = static_cast<u8*>(output);
+    for (u32 i = 0; i < 28; ++i) p[i] = 0;
+    write_be16(p, 1); write_be16(p + 2, 0x0800); p[4] = 6; p[5] = 4; write_be16(p + 6, operation);
+    for (u32 i = 0; i < 6; ++i) { p[8 + i] = sender_mac.bytes[i]; p[18 + i] = target_mac.bytes[i]; }
+    write_be32(p + 14, sender_ipv4); write_be32(p + 24, target_ipv4);
+    return StackStatus::Success;
+}
+StackStatus parse_icmpv4(const void* data, u64 size, Icmpv4Message* out, bool verify) {
+    if (!data || !out) return StackStatus::InvalidArgument;
+    if (size < 8) return StackStatus::Truncated;
+    const auto* p = static_cast<const u8*>(data);
+    if (verify && checksum(p, size) != 0) return StackStatus::ChecksumError;
+    const u8 type = p[0], code = p[1];
+    if ((type == 0 || type == 8) && code != 0) return StackStatus::Malformed;
+    if (type != 0 && type != 8 && type != 3 && type != 11) return StackStatus::Unsupported;
+    *out = {type, code, read_be16(p + 4), read_be16(p + 6), p + 8, size - 8};
+    return StackStatus::Success;
+}
+StackStatus build_icmpv4_echo_reply(void* output, u64 capacity, const Icmpv4Message& request, u64* written) {
+    if (!output || !written || (!request.payload && request.payload_size)) return StackStatus::InvalidArgument;
+    *written = 0;
+    if (request.type != 8 || request.code != 0) return StackStatus::Unsupported;
+    if (request.payload_size > static_cast<u64>(~static_cast<u64>(0)) - 8) return StackStatus::Malformed;
+    const u64 required = 8 + request.payload_size;
+    if (capacity < required) return StackStatus::BufferTooSmall;
+    auto* p = static_cast<u8*>(output);
+    p[0] = 0; p[1] = 0; p[2] = p[3] = 0;
+    write_be16(p + 4, request.identifier); write_be16(p + 6, request.sequence);
+    for (u64 i = 0; i < request.payload_size; ++i) p[8 + i] = request.payload[i];
+    write_be16(p + 2, checksum(p, required));
+    *written = required;
+    return StackStatus::Success;
+}
+StackStatus parse_tcp(const void* data, u64 size, TcpSegment* out) {
+    if (!data || !out) return StackStatus::InvalidArgument;
+    if (size < 20) return StackStatus::Truncated;
+    const auto* p = static_cast<const u8*>(data);
+    const u64 header_size = static_cast<u64>(p[12] >> 4) * 4;
+    if (header_size < 20) return StackStatus::Malformed;
+    if (header_size > size) return StackStatus::Truncated;
+    *out = {read_be16(p), read_be16(p + 2), read_be32(p + 4), read_be32(p + 8),
+            static_cast<u8>(p[13]), read_be16(p + 14), p + header_size, size - header_size};
+    return StackStatus::Success;
+}
+bool verify_udp_ipv4_checksum(u32 source, u32 destination, const void* datagram, u64 size) {
+    if (!datagram || size < 8 || size > 0xFFFFU) return false;
+    const auto* p = static_cast<const u8*>(datagram);
+    const u16 length = read_be16(p + 4);
+    if (length < 8 || length != size) return false;
+    if (read_be16(p + 6) == 0) return true;
+    u32 sum = 0;
+    sum += (source >> 16) & 0xFFFFU; sum += source & 0xFFFFU;
+    sum += (destination >> 16) & 0xFFFFU; sum += destination & 0xFFFFU;
+    sum += 17; sum += static_cast<u32>(length);
+    sum = checksum_sum(p, size, sum);
+    return sum == 0xFFFFU;
+}
+}
