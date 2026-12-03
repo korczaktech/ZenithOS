@@ -356,7 +356,7 @@ bool configure_mass_storage(u8 slot_id) {
     }
     const u8 max_endpoint=out_endpoint>in_endpoint?out_endpoint:in_endpoint;
     slot_context[0]=(slot_context[0]&~(31U<<27))|(static_cast<u32>(max_endpoint)<<27);
-    input[1]=(1U<<0)|(1U<<out_endpoint)|(1U<<in_endpoint);
+    input[1]=(1U<<0)|(1U<<(out_endpoint-1U))|(1U<<(in_endpoint-1U));
     auto set_endpoint=[&](u8 endpoint_id,u8 endpoint_type,u16 packet,u64 ring_physical) {
         u32* context=input+(static_cast<u32>(endpoint_id)+1U)*context_dwords;
         context[1]=(3U<<1)|(static_cast<u32>(endpoint_type)<<3)|(static_cast<u32>(packet)<<16);
