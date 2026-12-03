@@ -75,6 +75,37 @@ bool send_ipi(u32 destination,u8 vector) {
     write_register(kIcrLow,static_cast<u32>(vector)|(1U<<14));
     return wait_icr();
 }
+bool send_init_assert(u32 destination) {
+    if(!initialized||destination>255||!wait_icr()) return false;
+    write_register(kIcrHigh,destination<<24);
+    write_register(kIcrLow,(5U<<8)|(1U<<14)|(1U<<15));
+    return wait_icr();
+}
+bool send_init_deassert(u32 destination) {
+    if(!initialized||destination>255||!wait_icr()) return false;
+    write_register(kIcrHigh,destination<<24);
+    write_register(kIcrLow,(5U<<8)|(1U<<15));
+    return wait_icr();
+}
+bool send_startup(u32 destination,u8 startup_vector) {
+    if(!initialized||destination>255||!startup_vector||!wait_icr()) return false;
+    write_register(kIcrHigh,destination<<24);
+    write_register(kIcrLow,(6U<<8)|startup_vector|(1U<<14));
+    return wait_icr();
+}
+bool initialize_local_cpu(u32 expected_apic_id) {
+    if(!initialized||!registers||expected_apic_id>255) return false;
+    const u64 base=read_msr(kApicBaseMsr);
+    if((base&kApicX2Mode)||((base&kPhysicalMask)!=physical_base)) return false;
+    write_msr(kApicBaseMsr,base|kApicGlobalEnable);
+    write_register(kTaskPriority,0);
+    write_register(kSpuriousVector,0x100U|0xFFU);
+    write_register(kLvtTimer,32U|(1U<<16));
+    write_register(0x350,1U<<16);
+    write_register(0x360,1U<<16);
+    write_register(0x370,1U<<16);
+    return (read_register(kId)>>24)==expected_apic_id;
+}
 bool send_self_ipi(u8 vector) {
     if(!initialized || vector<32 || !wait_icr()) return false;
     write_register(kIcrLow,static_cast<u32>(vector)|(1U<<14)|(1U<<18));
