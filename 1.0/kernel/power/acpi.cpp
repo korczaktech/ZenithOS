@@ -200,20 +200,20 @@ Status execute_platform_reset(const FadtInfo& fadt) {
             default: return Status::Unsupported;
         }
     }
-    if (reg.address_space != 0 || reg.address > kPhysicalAddressMask)
+    if (reg.address_space != 0 || reg.address > mm::virtual_memory::kPhysicalAddressMask)
         return Status::Unsupported;
     if (reg.bit_width != 8 && reg.bit_width != 16 && reg.bit_width != 32)
         return Status::Unsupported;
     const u64 access_bytes=reg.bit_width/8;
     if((reg.address&(access_bytes-1))!=0) return Status::Malformed;
     constexpr u64 virtual_base=0xFFFFC00000020000ULL;
-    const u64 physical_page=reg.address&~(kPageSize-1);
-    const u64 offset=reg.address&(kPageSize-1);
-    const bool needs_second=offset+access_bytes>kPageSize;
+    const u64 physical_page=reg.address&~(mm::virtual_memory::kPageSize-1);
+    const u64 offset=reg.address&(mm::virtual_memory::kPageSize-1);
+    const bool needs_second=offset+access_bytes>mm::virtual_memory::kPageSize;
     if(!mm::virtual_memory::map_kernel_mmio_page(virtual_base,physical_page))
         return Status::Malformed;
     if(needs_second&&!mm::virtual_memory::map_kernel_mmio_page(
-            virtual_base+kPageSize,physical_page+kPageSize)) {
+            virtual_base+mm::virtual_memory::kPageSize,physical_page+mm::virtual_memory::kPageSize)) {
         (void)mm::virtual_memory::unmap_kernel_mmio_page(virtual_base);
         return Status::Malformed;
     }
