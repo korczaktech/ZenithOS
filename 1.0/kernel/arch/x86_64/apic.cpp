@@ -15,11 +15,19 @@ constexpr u32 kTaskPriority = 0x080;
 constexpr u32 kSpuriousVector = 0x0F0;
 constexpr u32 kIcrLow = 0x300;
 constexpr u32 kIcrHigh = 0x310;
+constexpr u32 kLvtTimer = 0x320;
+constexpr u32 kInitialCount = 0x380;
+constexpr u32 kCurrentCount = 0x390;
+constexpr u32 kDivideConfig = 0x3E0;
+extern "C" u64 zenith_interrupt_timer_ticks();
+extern "C" void zenith_interrupts_mask_pic_timer();
 volatile u32* registers = nullptr;
 u64 physical_base = 0;
 u32 local_id = 0;
 volatile u64 received_ipis = 0;
 bool initialized = false;
+bool timer_enabled = false;
+u32 timer_frequency = 0;
 u64 read_msr(u32 index) {
     u32 low=0,high=0;
     asm volatile("rdmsr":"=a"(low),"=d"(high):"c"(index));
@@ -56,7 +64,7 @@ bool initialize() {
     return true;
 }
 bool ready(){return initialized;}
-Information information(){return {physical_base,local_id,initialized};}
+Information information(){return {physical_base,local_id,timer_frequency,initialized,timer_enabled};}
 void eoi(){if(initialized)write_register(kEoi,0);}
 void handle_ipi(){received_ipis=received_ipis+1;eoi();}
 u64 ipi_count(){return received_ipis;}
@@ -71,6 +79,30 @@ bool send_self_ipi(u8 vector) {
     if(!initialized || vector<32 || !wait_icr()) return false;
     write_register(kIcrLow,static_cast<u32>(vector)|(1U<<14)|(1U<<18));
     return wait_icr();
+}
+bool timer_active(){return timer_enabled;}
+bool initialize_timer(u32 frequency_hz) {
+    if(!initialized || !frequency_hz || frequency_hz>1000 || timer_enabled) return false;
+    write_register(kLvtTimer,32U|(1U<<16)); // Masked one-shot during PIT calibration.
+    write_register(kDivideConfig,3U); // Divide APIC input clock by 16.
+    write_register(kInitialCount,0xFFFFFFFFU);
+    const u64 start=zenith_interrupt_timer_ticks();
+    const u64 flags=read_rflags();
+    enable_interrupts();
+    while(zenith_interrupt_timer_ticks()<start+10) asm volatile("hlt");
+    if(!(flags&(1ULL<<9))) disable_interrupts();
+    const u32 current=read_register(kCurrentCount);
+    const u64 elapsed=0xFFFFFFFFULL-current;
+    write_register(kInitialCount,0);
+    if(elapsed<1000) return false;
+    const u64 period=(elapsed*10ULL)/frequency_hz;
+    if(!period || period>0xFFFFFFFFULL) return false;
+    write_register(kLvtTimer,32U|(1U<<17)); // Periodic mode, vector 32.
+    write_register(kInitialCount,static_cast<u32>(period));
+    timer_frequency=frequency_hz;
+    timer_enabled=true;
+    zenith_interrupts_mask_pic_timer();
+    return true;
 }
 bool self_test() {
     if(!initialized) return false;
