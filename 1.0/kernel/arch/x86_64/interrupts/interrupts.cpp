@@ -1,3 +1,4 @@
+#include <zenith/arch/x86_64/interrupts.hpp>
 #include <zenith/types.hpp>
 #include <zenith/arch/x86_64/registers.hpp>
 #include <zenith/mm/virtual.hpp>
