@@ -325,7 +325,7 @@ bool probe_mass_storage(u8 slot_id) {
         }
     }
     mm::physical::free_frame(cbw);mm::physical::free_frame(data);mm::physical::free_frame(csw);
-    return capacity_ok&&slot_resources[slot_id].block_size==512U&&slot_resources[slot_id].block_count>0&&info.mass_storage_sectors_read>0;
+    return capacity_ok&&sector_read_ok&&slot_resources[slot_id].block_size==512U&&slot_resources[slot_id].block_count>0;
 }
 bool configure_mass_storage(u8 slot_id) {
     SlotResources& resources=slot_resources[slot_id];
@@ -724,8 +724,10 @@ storage::BlockStatus usb_mass_storage_read(void* context,u64 lba,u32 count,void*
        static_cast<u64>(count)>0x100000000ULL-lba) return storage::BlockStatus::OutOfRange;
     u64 cbw=0,data=0,csw=0;
     if(!allocate_page(&cbw)||!allocate_page(&data)||!allocate_page(&csw)) {
-        if(cbw)mm::physical::free_frame(cbw); if(data)mm::physical::free_frame(data);
-        if(csw)mm::physical::free_frame(csw); return storage::BlockStatus::IoError;
+        if(cbw) mm::physical::free_frame(cbw);
+        if(data) mm::physical::free_frame(data);
+        if(csw) mm::physical::free_frame(csw);
+        return storage::BlockStatus::IoError;
     }
     auto* destination=static_cast<u8*>(output);
     bool ok=true;
@@ -776,7 +778,8 @@ storage::BlockStatus usb_mass_storage_flush(void* context) {
     if(!slot||!slot_resources[slot].block_size) return storage::BlockStatus::InvalidArgument;
     u64 cbw=0,csw=0;
     if(!allocate_page(&cbw)||!allocate_page(&csw)) {
-        if(cbw)mm::physical::free_frame(cbw); if(csw)mm::physical::free_frame(csw);
+        if(cbw) mm::physical::free_frame(cbw);
+        if(csw) mm::physical::free_frame(csw);
         return storage::BlockStatus::IoError;
     }
     const u8 cdb[10]={0x35,0,0,0,0,0,0,0,0,0};
