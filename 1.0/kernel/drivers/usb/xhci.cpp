@@ -205,6 +205,7 @@ struct EndpointScan {
     u8 configuration_value=0;
     u8 interface_number=0;
     bool mass_storage=false;
+    bool mass_storage_found=false;
     u8 bulk_in=0;
     u8 bulk_out=0;
     u16 bulk_in_packet=0;
@@ -216,8 +217,8 @@ bool scan_usb_descriptor(void* context,const zenith::usb::Descriptor& descriptor
     if(!scan||!bytes||descriptor.length<2) return false;
     if(descriptor.type==2&&descriptor.length>=9) scan->configuration_value=bytes[5];
     if(descriptor.type==4&&descriptor.length>=9) {
-        scan->interface_number=bytes[2];
         scan->mass_storage=bytes[5]==8&&bytes[6]==6&&bytes[7]==0x50;
+        if(scan->mass_storage) { scan->mass_storage_found=true; scan->interface_number=bytes[2]; }
     } else if(descriptor.type==5&&descriptor.length>=7&&scan->mass_storage&&
               (bytes[3]&3U)==2U) {
         const u8 endpoint=bytes[2];
@@ -260,7 +261,7 @@ bool read_configuration_descriptor(u8 slot_id) {
     slot_resources[slot_id].bulk_out_packet=scan.bulk_out_packet;
     ++info.configuration_descriptors_read;
     debug_marker("XHCI_USB_CONFIGURATION_READ\\n");
-    if(scan.mass_storage&&scan.bulk_in&&scan.bulk_out) {
+    if(scan.mass_storage_found&&scan.bulk_in&&scan.bulk_out) {
         ++info.mass_storage_interfaces;
         debug_marker("XHCI_USB_MASS_STORAGE_ENDPOINTS\\n");
     }
