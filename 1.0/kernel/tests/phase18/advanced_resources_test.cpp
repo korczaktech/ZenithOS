@@ -10,6 +10,11 @@ static bool expect(bool v,const char* m){if(!v)std::fprintf(stderr,"FAIL: %s\n",
 static u32 processors=0,ioapics=0;
 static bool cpu_cb(void*,const power::acpi::Processor& p){if(p.enabled)++processors;return true;}
 static bool io_cb(void*,const power::acpi::IoApic& a){if(a.address)++ioapics;return true;}
+static bool reset_write_seen=false;
+static bool reset_writer(void*,const power::acpi::GenericAddress& reg,u64 value){
+ reset_write_seen=reg.address_space==1&&reg.address==0xCF9&&reg.bit_width==8&&value==6;
+ return reset_write_seen;
+}
 int main(){
  bool ok=true;
  u8 eth[14+20+8+3]{}; eth[12]=0x08;eth[13]=0x00;u8* ip=eth+14;ip[0]=0x45;ip[2]=0;ip[3]=31;ip[8]=64;ip[9]=17;ip[12]=10;ip[15]=1;ip[16]=10;ip[19]=2;
@@ -48,6 +53,12 @@ int main(){
  madt[9]=static_cast<u8>(0U-power::acpi::checksum(madt,sizeof(madt)));
  u32 pc=0,aic=0;processors=ioapics=0;
  ok&=expect(power::acpi::parse_madt(madt,sizeof(madt),cpu_cb,io_cb,nullptr,&pc,&aic)==power::acpi::Status::Success&&pc==1&&aic==1&&processors==1&&ioapics==1,"ACPI MADT processor and IOAPIC parsing");
+ u8 fadt[129]{};fadt[0]='F';fadt[1]='A';fadt[2]='C';fadt[3]='P';fadt[4]=129;fadt[112]=0;fadt[113]=4;fadt[116]=1;fadt[117]=8;fadt[119]=1;fadt[120]=0xF9;fadt[121]=0x0C;fadt[128]=6;
+ fadt[9]=static_cast<u8>(0U-power::acpi::checksum(fadt,sizeof(fadt)));
+ power::acpi::FadtInfo fi{};ok&=expect(power::acpi::parse_fadt(fadt,sizeof(fadt),&fi)==power::acpi::Status::Success&&fi.reset_supported&&fi.reset_value==6,"ACPI FADT reset register parsing");
+ reset_write_seen=false;ok&=expect(power::acpi::request_reset(fi,reset_writer,nullptr)==power::acpi::Status::Success&&reset_write_seen,"ACPI reset register dispatch");
+ fadt[9]^=1;ok&=expect(power::acpi::parse_fadt(fadt,sizeof(fadt),&fi)==power::acpi::Status::BadChecksum,"ACPI FADT checksum rejection");
+
  ok&=expect(smp::initialize()&&smp::add_cpu(0,0,true,true)&&smp::add_cpu(2,2,false,true)&&smp::validate(),"SMP topology discovery");
  ok&=expect(smp::online_count()==1&&smp::set_state(2,smp::CpuState::Starting)&&smp::set_state(2,smp::CpuState::Online)&&smp::online_count()==2&&smp::validate(),"SMP lifecycle");
  ok&=expect(!smp::set_state(2,smp::CpuState::Discovered),"SMP invalid transition rejection");
