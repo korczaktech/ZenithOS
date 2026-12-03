@@ -31,6 +31,21 @@ ap_trampoline_start:
     mov ecx, 0xC0000080
     rdmsr
     or eax, 0x100
+    mov esi, eax
+    mov edi, edx
+    mov eax, 0x80000000
+    cpuid
+    cmp eax, 0x80000001
+    jb .write_efer
+    mov eax, 0x80000001
+    cpuid
+    test edx, (1 << 20)
+    jz .write_efer
+    or esi, 0x800
+.write_efer:
+    mov eax, esi
+    mov edx, edi
+    mov ecx, 0xC0000080
     wrmsr
 
     mov eax, cr0
