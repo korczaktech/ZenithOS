@@ -13,7 +13,11 @@
 - SMP: tabela fixa de CPUs descobertas e máquina de estados para acompanhar descoberta, inicialização, operação, falha e desligamento lógico.
 - Build: objetos freestanding integrados ao ELF do kernel e teste host-side adicionado ao CTest.
 
-## Driver Ethernet E1000 (QEMU)\n\nFoi adicionado um driver inicial para Intel 82540EM (PCI `8086:100E`), usado pelo dispositivo `e1000` do QEMU. O driver localiza o BAR MMIO, habilita memory decoding e bus mastering via PCI, inicializa rings RX/TX com DMA abaixo de 4 GiB, obtém o MAC pela EEPROM e oferece envio/recepção Ethernet por polling. Ele é registrado no boot antes da enumeração PCI. A interface IPv4 estática (`10.0.2.15` no smoke QEMU) integra ARP e ICMPv4: responde a ARP requests para o endereço local e a ICMP echo requests, com validação dos checksums de entrada e construção dos checksums de saída. O loop do Zeus chama o processamento de rede com orçamento limitado por iteração. Ainda não há DHCP, UDP/TCP em runtime, roteamento, sockets, interrupções de rede, filas múltiplas, offloads ou suporte a outros controladores.\n\n## Limites atuais — não anunciar como suporte funcional
+## Driver Ethernet E1000 (QEMU)
+
+Foi adicionado um driver inicial para Intel 82540EM (PCI `8086:100E`), usado pelo dispositivo `e1000` do QEMU. O driver localiza o BAR MMIO, habilita memory decoding e bus mastering via PCI, inicializa rings RX/TX com DMA abaixo de 4 GiB, obtém o MAC pela EEPROM e oferece envio/recepção Ethernet por polling. Ele é registrado no boot antes da enumeração PCI. A interface IPv4 estática (`10.0.2.15` no smoke QEMU) integra ARP e ICMPv4: responde a ARP requests para o endereço local e a ICMP echo requests, com validação dos checksums de entrada e construção dos checksums de saída. O loop do Zeus chama o processamento de rede com orçamento limitado por iteração. Ainda não há DHCP, UDP/TCP em runtime, roteamento, sockets, interrupções de rede, filas múltiplas, offloads ou suporte a outros controladores.
+
+## Limites atuais — não anunciar como suporte funcional
 
 - Rede possui driver E1000 com TX/RX DMA por polling e resposta ARP/ICMPv4 em runtime; ainda faltam DHCP, UDP/TCP em runtime, roteamento, IPv6, máquina de estados TCP, sockets e integração com processos. O tráfego real precisa de validação no QEMU e em hardware físico.
 - Áudio ainda não possui driver de controlador, mixer, temporização por hardware ou reprodução física.
@@ -46,4 +50,6 @@ A conclusão da Fase 18 exige, além desses testes, drivers e caminhos de hardwa
 5. Inicialização AP INIT/SIPI, TLB shootdown, locks SMP-safe e scheduler por CPU.
 6. Testes de integração, falhas de dispositivo, concorrência, estabilidade e compatibilidade.
 
-O teste `ethernet-arp-icmpv4-runtime-test` usa uma NIC simulada para validar respostas ARP e ICMPv4, endereços, checksums e estatísticas da interface. O smoke test OVMF também inicializa o driver E1000 e a interface IPv4 durante o boot.\n\nA fase permanece **incompleta** até que esses marcos sejam implementados e aprovados.
+O teste `ethernet-arp-icmpv4-runtime-test` usa uma NIC simulada para validar respostas ARP e ICMPv4, endereços, checksums e estatísticas da interface. O smoke test OVMF também inicializa o driver E1000 e a interface IPv4 durante o boot.
+
+A fase permanece **incompleta** até que esses marcos sejam implementados e aprovados.
