@@ -21,7 +21,7 @@ Foi adicionado um driver inicial para Intel 82540EM (PCI `8086:100E`), usado pel
 
 - Rede possui driver E1000 com TX/RX DMA por polling e resposta ARP/ICMPv4 em runtime; ainda faltam DHCP, UDP/TCP em runtime, roteamento, IPv6, máquina de estados TCP, sockets e integração com processos. O tráfego real precisa de validação no QEMU e em hardware físico.
 - Áudio ainda não possui driver de controlador, mixer, temporização por hardware ou reprodução física.
-- O controlador xHCI já é descoberto por PCI, reiniciado e colocado em estado Running com DCBAA, command ring, event ring e ERST em DMA; ainda faltam enumeração de dispositivos, processamento de eventos/commands, transferências de controle/bulk/interrupt, interrupções USB e USB mass storage. EHCI não é suportado.
+- Foi implementado o caminho inicial do controlador xHCI: descoberta PCI, reset, alocação DMA de DCBAA, command ring, event ring e ERST e tentativa de transição para Running. A inicialização ainda falha no smoke QEMU e está em diagnóstico; portanto, não declarar o controlador operacional. Enumeração, processamento de eventos/commands, transferências de controle/bulk/interrupt, interrupções USB e USB mass storage continuam ausentes. EHCI não é suportado.
 - ACPI possui execução do reset register em System I/O; reset por System Memory ainda não é suportado porque exige mapeamento MMIO seguro. Sleep/shutdown, gerenciamento térmico e bateria continuam ausentes.
 - SMP ainda não inicia APs por INIT/SIPI, não configura Local APIC por CPU e não possui scheduler multicore nem primitivas de sincronização SMP-safe.
 - Nenhum suporte físico é declarado com base apenas nos parsers e estruturas desta etapa.
@@ -45,11 +45,11 @@ A conclusão da Fase 18 exige, além desses testes, drivers e caminhos de hardwa
 
 1. Validar tráfego ARP/ICMPv4 no QEMU; implementar DHCP e UDP, depois máquina de estados TCP e sockets.
 2. Driver de áudio emulado, buffers DMA e reprodução PCM verificável.
-3. Completar enumeração xHCI, processamento de TRBs/eventos e transferências de controle/bulk/interrupt.
+3. Corrigir e validar a inicialização xHCI no QEMU; depois implementar enumeração, processamento de TRBs/eventos e transferências de controle/bulk/interrupt.
 4. ACPI MADT/FADT, Local APIC, temporizadores e operações seguras de reboot/shutdown.
 5. Inicialização AP INIT/SIPI, TLB shootdown, locks SMP-safe e scheduler por CPU.
 6. Testes de integração, falhas de dispositivo, concorrência, estabilidade e compatibilidade.
 
-O teste `ethernet-arp-icmpv4-runtime-test` usa uma NIC simulada para validar respostas ARP e ICMPv4, endereços, checksums e estatísticas da interface. O smoke test OVMF também inicializa o driver E1000 e a interface IPv4 durante o boot.
+O teste `ethernet-arp-icmpv4-runtime-test` usa uma NIC simulada para validar respostas ARP e ICMPv4, endereços, checksums e estatísticas da interface. O smoke test OVMF inicializa o driver E1000 e a interface IPv4 durante o boot. O teste xHCI ainda está falhando e não é considerado concluído.
 
 A fase permanece **incompleta** até que esses marcos sejam implementados e aprovados.
