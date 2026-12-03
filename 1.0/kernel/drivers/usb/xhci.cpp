@@ -223,6 +223,7 @@ bool bulk_transfer(u8 slot_id,bool input,u64 buffer_physical,u32 length) {
     auto* ring=static_cast<Trb*>(dma_ptr(ring_physical));
     if(!ring) return false;
     const u32 index=enqueue++;
+    debug_marker(input?"XHCI_BULK_IN_BEGIN\\n":"XHCI_BULK_OUT_BEGIN\\n");
     ring[index]={buffer_physical,length,(1U<<10)|(1U<<5)|1U};
     const u64 transfer_trb=ring_physical+static_cast<u64>(index)*sizeof(Trb);
     asm volatile("" ::: "memory");
@@ -233,10 +234,14 @@ bool bulk_transfer(u8 slot_id,bool input,u64 buffer_physical,u32 length) {
         const u32 type=(event.control>>10)&0x3FU;
         const u8 event_slot=static_cast<u8>(event.control>>24);
         const u8 event_endpoint=static_cast<u8>((event.control>>16)&0x1FU);
-        if(type!=32||event_slot!=slot_id||event_endpoint!=endpoint||event.parameter!=transfer_trb) continue;
+        if(type!=32||event_slot!=slot_id||event_endpoint!=endpoint) continue;
+        if(event.parameter!=transfer_trb) { debug_marker("XHCI_BULK_EVENT_POINTER_MISMATCH\\n"); continue; }
         asm volatile("" ::: "memory");
-        return static_cast<u8>(event.status>>24)==1;
+        const bool success=static_cast<u8>(event.status>>24)==1;
+        debug_marker(success?"XHCI_BULK_TRANSFER_OK\\n":"XHCI_BULK_TRANSFER_ERROR\\n");
+        return success;
     }
+    debug_marker("XHCI_BULK_TRANSFER_TIMEOUT\\n");
     return false;
 }
 struct __attribute__((packed)) CommandBlockWrapper {
@@ -288,8 +293,10 @@ bool probe_mass_storage(u8 slot_id) {
     }
     const u8 inquiry[6]={0x12,0,0,0,36,0};
     const bool inquiry_ok=execute_scsi_command(slot_id,1,inquiry,6,36,cbw,data,csw);
+    if(inquiry_ok) debug_marker("XHCI_SCSI_INQUIRY_OK\\n"); else debug_marker("XHCI_SCSI_INQUIRY_FAILED\\n");
     const u8 capacity[10]={0x25,0,0,0,0,0,0,0,0,0};
     const bool capacity_ok=inquiry_ok&&execute_scsi_command(slot_id,2,capacity,10,8,cbw,data,csw);
+    if(inquiry_ok) { if(capacity_ok) debug_marker("XHCI_SCSI_CAPACITY_OK\\n"); else debug_marker("XHCI_SCSI_CAPACITY_FAILED\\n"); }
     if(capacity_ok) {
         const auto* response=static_cast<const u8*>(dma_ptr(data));
         if(response) {
