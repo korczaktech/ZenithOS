@@ -1,6 +1,6 @@
 # Fase 16 — Ambiente de usuário
 
-**Estado:** implementada; aguardando validação final da CI no commit desta fase.  
+**Estado:** concluída e validada pela CI #364 (build, 16 testes CTest, QEMU/OVMF e GDB).  
 **Plataforma:** x86_64, long mode, paginação de quatro níveis, C++20 freestanding.  
 **Dependências:** fases 6–15.
 
@@ -63,6 +63,7 @@ Executar programas sem privilégios de kernel, com espaços de endereço isolado
 - Até 8 processos e 16 slots totais do scheduler; tabelas e stacks são estáticas.
 - Uma thread por processo; sem fork, threads de usuário, espera/joins ou sinais.
 - O acesso físico direto usado pelo carregador está limitado aos frames abaixo de 4 GiB, conforme o resolver físico atual.
+- O carregador recebe uma imagem ELF já presente em memória do kernel; ainda não há busca/abertura de executáveis pelo VFS.
 - ELF é ET_EXEC estático; sem PIE, relocations, PT_DYNAMIC, PT_INTERP, bibliotecas compartilhadas ou linker dinâmico.
 - A biblioteca de usuário é somente uma camada de wrappers de syscalls; ainda não existe libc, startup CRT, heap de usuário, argumentos argv/envp ou construtores de executáveis.
 - Syscalls não recebem ponteiros; sem copy_from_user/copy_to_user, VFS, descritores por processo ou I/O de usuário.
@@ -82,4 +83,10 @@ Executar programas sem privilégios de kernel, com espaços de endereço isolado
 
 ## Resultado da validação
 
-Será preenchido após a CI do commit da Fase 16 concluir. Não anunciar a fase como validada enquanto build, CTest, QEMU/OVMF e GDB não estiverem verdes.
+- Workflow: [ZenithOS Build #364](https://github.com/korczaktech/ZenithOS/actions/runs/46999374693).
+- Commit de implementação: 58a3ecbe2ae2dbc67d700ee57d9a3b66c096cbd3.
+- Commit de correção de build/teste: d1217baf4f0050127b8f6843af6bce1fe132733e.
+- Build freestanding e validação de formatos ELF/PE aprovados.
+- CTest: 16/16 testes aprovados, incluindo validação ELF64.
+- QEMU/OVMF: carregamento ELF, entrada Ring 3, syscalls GetAbiVersion/GetProcessId/Yield/Exit e isolamento de UD2 aprovados.
+- GDB remoto: conexão e resolução de símbolos aprovadas.
