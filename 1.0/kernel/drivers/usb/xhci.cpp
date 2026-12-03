@@ -250,7 +250,7 @@ bool address_device(u8 slot_id, u8 port_id, u8 speed) {
         mm::physical::free_frame(ep0_ring);
         return false;
     }
-    slot_resources[slot_id] = {device_context, input_context, ep0_ring};
+    slot_resources[slot_id] = {device_context, input_context, ep0_ring, 0, 0};
     ++info.addressed_devices;
     debug_marker("XHCI_USB_DEVICE_ADDRESSED\\n");
     (void)read_device_descriptor(slot_id);
