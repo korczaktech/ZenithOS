@@ -18,7 +18,7 @@
 - Fase 14 — Segurança: principals, ACLs, capabilities e autorização aplicada a handles de I/O concluídos e validados em build, 14 testes CTest, QEMU/OVMF e GDB (workflow #347, run ID 46982777805).
 - Fase 15 — Syscalls: ABI x86_64 v1.0 via int 0x80, despacho, validação CPL0 e integração com scheduler/temporizador implementados e validados em build, 15 testes CTest, QEMU/OVMF e GDB (workflow #352, run ID 46984954998).
 - Fase 16 — Ambiente de usuário: concluída e validada em build, 16 testes CTest, QEMU/OVMF e GDB (workflow #364, run ID 46999374693).
-- Fase 17 — Interface do sistema: Zeus serial COM1 integrado ao boot; prompt, edição de linha, dez comandos nativos e ciclo logout/nova sessão implementados; smoke test QEMU atualizado para enviar comandos e validar as respostas; validação do commit final pendente.
+- Fase 17 — Interface do sistema: Zeus serial COM1 integrado ao boot; prompt, edição de linha, dez comandos nativos e ciclo logout/nova sessão implementados; smoke test QEMU aprovado em build, CTest, QEMU/OVMF e GDB (workflow #382).\n- Fase 18 — Recursos avançados: fundações de parsing Ethernet/IPv4/UDP, buffer PCM, descritores USB, validação ACPI RSDP/SDT/MADT e topologia SMP implementadas; build, CTest, boot QEMU/OVMF e GDB aprovados (workflow #383). Fase ainda incompleta: drivers de NIC, xHCI, áudio, ACPI power, AP startup e scheduler multicore pendentes.
 - Versão: 0.0.1.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
@@ -58,7 +58,7 @@
 | Segurança | Implementada e validada: principals, níveis de privilégio, ACL owner/group/other, capabilities e prevenção de elevação | include/zenith/security/security.hpp e kernel/security/security.cpp |
 | Syscalls | ABI v1.1 via int 0x80, gate DPL3 condicionado a processo válido, GetThreadId/GetUptimeTicks/Yield/GetAbiVersion/Exit/GetProcessId; validada em QEMU/OVMF e CTest | include/zenith/syscall/syscall.hpp e kernel/syscall/syscall.cpp |
 | Autorização de dispositivos | ACL aplicada em open_as e revalidada em read/write/control/poll | include/zenith/io/io.hpp e kernel/io/io.cpp |
-| Outros drivers (USB, armazenamento, rede, gráficos) | Planejados | fases posteriores |
+| Fundamentos de rede | Parsers Ethernet/IPv4/UDP implementados e testados; sem driver NIC ou TCP | include/zenith/network/packet.hpp e kernel/network/packet.cpp |\n| Fundamentos de áudio | Buffer circular PCM implementado e testado; sem controlador físico | include/zenith/audio/pcm.hpp e kernel/audio/pcm.cpp |\n| Fundamentos USB | Caminhador e validador de descritores implementados e testados; sem xHCI/transferências | include/zenith/usb/descriptors.hpp e kernel/usb/descriptors.cpp |\n| Fundamentos ACPI | RSDP/SDT/MADT validados e processadores/IOAPIC lidos; sem operações de energia | include/zenith/power/acpi.hpp e kernel/power/acpi.cpp |\n| Topologia SMP | Registro e máquina de estados de CPUs implementados; sem INIT/SIPI ou scheduler multicore | include/zenith/smp/topology.hpp e kernel/smp/topology.cpp |\n| Outros drivers (USB, armazenamento, rede, gráficos) | Em desenvolvimento / planejados | xHCI, NIC, áudio, AHCI/NVMe e gráficos |
 | Interface de bloco | Implementada e testada; backend físico ainda não disponível | include/zenith/storage/block.hpp |
 | VFS | Implementado e validado: mounts, paths, handles, read/write/seek/stat/create/remove/readdir | include/zenith/filesystem/vfs.hpp e kernel/filesystem/vfs/vfs.cpp |
 | ZenithFS v1 | Implementado e validado: metadados redundantes, CRC32, copy-on-write e recuperação de geração | include/zenith/filesystem/zenithfs.hpp e kernel/filesystem/zenithfs/zenithfs.cpp |
@@ -69,9 +69,9 @@
 | Carregador de usuário | Parser ELF64 ET_EXEC estático, validação de segmentos e mapeamento W^X; validado em CTest e QEMU/OVMF; sem linker dinâmico | include/zenith/process/elf.hpp e kernel/process/elf.cpp |
 | Biblioteca de syscalls de usuário | Wrappers freestanding para syscalls ABI v1.1; compilação validada em CI | include/zenith/user/syscall.hpp |
 | User space | GDT/TSS, processos, carregador ELF64 estático, memória isolada, Ring 3, syscalls CPL3 e wrappers mínimos; fase 16 validada em CI | docs/PHASE-16.md e kernel/process |
-| Zeus / interface do sistema | Implementado; validação do commit final pendente | kernel/core/kernel.cpp, scripts/uefi-smoke.sh e docs/PHASE-17.md; shell COM1 em Ring 0, sessão local única, sem desktop |
+| Zeus / interface do sistema | Implementado e validado em CI (workflow #382) | kernel/core/kernel.cpp, scripts/uefi-smoke.sh e docs/PHASE-17.md; shell COM1 em Ring 0, sessão local única, sem desktop |
 
-## Classificação
+| Fase 18 / recursos avançados | Parcial; fundações integradas e validadas em CI (workflow #383), mas sem drivers físicos nem recursos completos | docs/PHASE-18.md e kernel/{network,audio,usb,power,smp} |\n\n## Classificação
 
 - **Planejado:** requisito documentado, sem implementação funcional.
 - **Em desenvolvimento:** código sendo produzido, sem aceitação completa.
