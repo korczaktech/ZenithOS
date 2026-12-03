@@ -11,10 +11,13 @@ struct Information {
     u32 descriptors_completed;
     u32 fifo_errors;
     u32 underruns;
+    u32 queued_frames;
 };
 const Driver* driver();
 bool ready();
 Information information();
+u32 write_samples(const i16* interleaved_stereo, u32 frames);
+u32 queued_frames();
 void poll();
 void stop();
 }
