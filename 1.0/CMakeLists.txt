@@ -34,6 +34,7 @@ set(KERNEL_USB "${OUT_DIR}/kernel-usb.o")
 set(KERNEL_ACPI "${OUT_DIR}/kernel-acpi.o")
 set(KERNEL_SMP "${OUT_DIR}/kernel-smp.o")
 set(PHASE18_TEST "${OUT_DIR}/phase18-tests.bin")
+set(NET_INTERFACE_TEST "${OUT_DIR}/network-interface-tests.bin")
 set(USER_ABI_OBJECT "${OUT_DIR}/user-syscall-abi.o")
 set(SYSCALL_TEST "${OUT_DIR}/syscall-tests.bin")
 set(SECURITY_TEST "${OUT_DIR}/security-tests.bin")
@@ -147,6 +148,20 @@ add_custom_command(OUTPUT "${PHASE18_TEST}"
   "${CMAKE_CURRENT_SOURCE_DIR}/kernel/usb/descriptors.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/power/acpi.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/kernel/smp/topology.cpp" VERBATIM)
 add_custom_target(phase18-tests ALL DEPENDS "${PHASE18_TEST}")
+add_custom_command(OUTPUT "${NET_INTERFACE_TEST}"
+ COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -I${CMAKE_CURRENT_SOURCE_DIR}/include
+  "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/network/interface_test.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/kernel/network/interface.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/kernel/network/packet.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/kernel/network/stack.cpp" -o "${NET_INTERFACE_TEST}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/network/interface_test.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/kernel/network/interface.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/kernel/network/packet.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/kernel/network/stack.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/network/interface.hpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/drivers/network/e1000.hpp" VERBATIM)
+add_custom_target(network-interface-tests ALL DEPENDS "${NET_INTERFACE_TEST}")
+
 add_custom_command(OUTPUT "${PROCESS_ELF_TEST}"
  COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -I${CMAKE_CURRENT_SOURCE_DIR}/include -I${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/process "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/process/elf_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/process/elf.cpp" -o "${PROCESS_ELF_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/process/elf_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/process/user_smoke_elf.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/process/elf.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/process/elf.hpp" VERBATIM)
@@ -256,5 +271,6 @@ add_test(NAME zenith-security-policy-test COMMAND "${SECURITY_TEST}")
 add_test(NAME syscall-abi-and-dispatch-test COMMAND "${SYSCALL_TEST}")
 add_test(NAME user-elf64-validation-test COMMAND "${PROCESS_ELF_TEST}")
 add_test(NAME phase18-advanced-resource-foundations COMMAND "${PHASE18_TEST}")
+add_test(NAME ethernet-arp-icmpv4-runtime-test COMMAND "${NET_INTERFACE_TEST}")
 add_test(NAME artifact-format-validation COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/validate-artifacts.py" "${KERNEL_ELF}" "${BOOT_EFI}")
 add_custom_target(toolchain-info COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/toolchain-info.sh" USES_TERMINAL)
