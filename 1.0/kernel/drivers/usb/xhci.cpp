@@ -236,7 +236,7 @@ bool configure_mass_storage(u8 slot_id) {
     for(u32 i=0;i<context_dwords;++i)slot_context[i]=output[i];
     const u8 out_endpoint=static_cast<u8>((resources.bulk_out_endpoint&0x0FU)*2U);
     const u8 in_endpoint=static_cast<u8>((resources.bulk_in_endpoint&0x0FU)*2U+1U);
-    if(!out_endpoint||!in_endpoint||out_endpoint>=31||in_endpoint>=31) {
+    if(!out_endpoint||!in_endpoint||out_endpoint>31||in_endpoint>31) {
         mm::physical::free_frame(input_context);mm::physical::free_frame(bulk_in_ring);
         mm::physical::free_frame(bulk_out_ring);return false;
     }
