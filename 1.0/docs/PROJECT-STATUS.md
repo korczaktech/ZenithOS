@@ -50,7 +50,7 @@
 | Spinlock | Implementado para single-core com IRQ local desabilitada | include/zenith/kernel/spinlock.hpp |
 | QEMU/OVMF | Smoke test inclui execução ELF64 em Ring 3, syscalls de usuário e isolamento de UD2; workflow #364 aprovado | scripts/uefi-smoke.sh |
 | GDB remoto | Smoke test de conexão e símbolos aprovado | scripts/gdb-smoke.sh |
-| Workflow de CI | Fases 6–8 e integração atual validadas: build, 15 testes CTest, boot QEMU/OVMF e GDB (workflow #360, run ID 46988611789) | .github/workflows/build.yml |
+| Workflow de CI | Fase 16 validada: build, 16 testes CTest, boot QEMU/OVMF com Ring 3 e GDB (workflow #364, run ID 46999374693) | .github/workflows/build.yml |
 | ZDF | Implementado e validado em CI/QEMU | include/zenith/drivers/device.hpp e kernel/drivers/core/framework.cpp |
 | PCI x86_64 | Implementado e validado em CI/QEMU | include/zenith/arch/x86_64/pci.hpp e kernel/arch/x86_64/pci.cpp |
 | UART 16550 COM1 | Implementado e validado em CI/QEMU | include/zenith/drivers/serial.hpp e kernel/drivers/serial/uart16550.cpp |

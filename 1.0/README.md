@@ -27,7 +27,6 @@ As Fases 0 e 1 definiram a fundação e os contratos arquiteturais. A Fase 2 est
 - Evidência da Fase 14: [workflow #347](https://github.com/korczaktech/ZenithOS/actions/runs/46982777805).
 - Fase 15: concluída e validada em CI (15 testes CTest, QEMU/OVMF e GDB).
 - Evidência da Fase 15: [workflow #351](https://github.com/korczaktech/ZenithOS/actions/runs/46984685760).
-- Fase 15: concluída e validada em CI (15 testes CTest, QEMU/OVMF e GDB).
 - Fase 16: concluída e validada em CI (16 testes CTest, QEMU/OVMF com execução Ring 3 e GDB).
 - Evidência da Fase 16: [workflow #364](https://github.com/korczaktech/ZenithOS/actions/runs/46999374693).
 - Próxima fase: 17 — interface do sistema.
