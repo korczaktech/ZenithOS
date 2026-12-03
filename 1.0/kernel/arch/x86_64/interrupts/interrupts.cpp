@@ -57,6 +57,10 @@ void initialize_gdt_tss() {
 }
 volatile u64 timer_ticks = 0;
 volatile u64 breakpoint_count = 0;
+struct IrqRegistration { zenith::arch::x86_64::IrqHandler handler; void* context; };
+IrqRegistration irq_handlers[16]{};
+bool irq_controller_initialized = false;
+
 constexpr u16 kPicMasterCommand = 0x20;
 constexpr u16 kPicMasterData = 0x21;
 constexpr u16 kPicSlaveCommand = 0xA0;
@@ -136,6 +140,26 @@ void remap_pic() {
     out8(kPicMasterData, master_mask);
     out8(kPicSlaveData, slave_mask);
 }
+
+void set_irq_mask(u8 irq, bool masked) {
+    const u16 port = irq < 8 ? kPicMasterData : kPicSlaveData;
+    const u8 bit = static_cast<u8>(1U << (irq & 7U));
+    u8 mask = in8(port);
+    mask = masked ? static_cast<u8>(mask | bit) : static_cast<u8>(mask & ~bit);
+    out8(port, mask);
+    if (!masked && irq >= 8) {
+        const u8 master_mask = in8(kPicMasterData);
+        out8(kPicMasterData, static_cast<u8>(master_mask & ~(1U << 2)));
+    }
+}
+void dispatch_irq(u8 irq) {
+    if (irq < 16 && irq_handlers[irq].handler)
+        irq_handlers[irq].handler(irq_handlers[irq].context);
+}
+void send_pic_eoi(u8 irq) {
+    if (irq >= 8) out8(kPicSlaveCommand, 0x20);
+    out8(kPicMasterCommand, 0x20);
+}
 void configure_pit(u32 frequency) {
     constexpr u32 input_hz = 1193182;
     u32 divisor = input_hz / frequency;
@@ -173,23 +197,25 @@ extern "C" InterruptFrame* zenith_interrupt_dispatch(InterruptFrame* frame) {
     }
     if (vector == 32) {
         timer_ticks = timer_ticks + 1;
+        dispatch_irq(0);
         out8(kPicMasterCommand, 0x20);
         return zenith::kernel::scheduler::on_interrupt(frame);
     }
     if (vector >= 33 && vector <= 47) {
-        if (vector == 39) {
+        const u8 irq = static_cast<u8>(vector - 32);
+        if (irq == 7) {
             out8(kPicMasterCommand, 0x0B);
             if ((in8(kPicMasterCommand) & 0x80) == 0) return frame;
         }
-        if (vector == 47) {
+        if (irq == 15) {
             out8(kPicSlaveCommand, 0x0B);
             if ((in8(kPicSlaveCommand) & 0x80) == 0) {
                 out8(kPicMasterCommand, 0x20);
                 return frame;
             }
         }
-        if (vector >= 40) out8(kPicSlaveCommand, 0x20);
-        out8(kPicMasterCommand, 0x20);
+        dispatch_irq(irq);
+        send_pic_eoi(irq);
         return frame;
     }
     if (vector == 255) return frame; // APIC spurious vector: no EOI.
@@ -211,6 +237,7 @@ extern "C" void zenith_interrupts_initialize() {
     // until their device drivers register handlers in a later phase.
     out8(kPicMasterData, 0xFE);
     out8(kPicSlaveData, 0xFF);
+    irq_controller_initialized = true;
     configure_pit(100);
 }
 
@@ -232,3 +259,32 @@ extern "C" int zenith_interrupt_self_test() {
 
 extern "C" void zenith_arch_set_kernel_stack(zenith::u64 stack_top) { if (user_mode_initialized && stack_top) tss.rsp0 = stack_top; }
 extern "C" bool zenith_arch_user_mode_ready() { return user_mode_initialized; }
+
+namespace zenith::arch::x86_64 {
+bool register_irq_handler(u8 irq, IrqHandler handler, void* context) {
+    if (irq >= 16 || irq == 2 || !handler || !irq_controller_initialized) return false;
+    const u64 flags = read_rflags();
+    disable_interrupts();
+    if (irq_handlers[irq].handler) {
+        if (flags & (1ULL << 9)) enable_interrupts();
+        return false;
+    }
+    irq_handlers[irq] = {handler, context};
+    set_irq_mask(irq, false);
+    if (flags & (1ULL << 9)) enable_interrupts();
+    return true;
+}
+bool unregister_irq_handler(u8 irq) {
+    if (irq >= 16 || irq == 2 || !irq_controller_initialized) return false;
+    const u64 flags = read_rflags();
+    disable_interrupts();
+    if (!irq_handlers[irq].handler) {
+        if (flags & (1ULL << 9)) enable_interrupts();
+        return false;
+    }
+    set_irq_mask(irq, true);
+    irq_handlers[irq] = {};
+    if (flags & (1ULL << 9)) enable_interrupts();
+    return true;
+}
+}
