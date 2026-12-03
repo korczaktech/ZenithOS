@@ -44,6 +44,13 @@ int main(){
  ok&=expect(network::parse_ethernet(eth,sizeof(eth),&ef)==network::Status::Success&&ef.ether_type==0x0800,"Ethernet frame");
  ok&=expect(network::parse_ipv4(ef.payload,ef.payload_size,true,&packet)==network::Status::Success&&packet.protocol==17,"IPv4 validation/checksum");
  ok&=expect(network::parse_udp(packet.payload,packet.payload_size,&datagram)==network::Status::Success&&datagram.destination_port==53&&datagram.payload_size==3,"UDP datagram");
+ u8 ipv6[40+8+11]{};ipv6[0]=0x60;ipv6[4]=0;ipv6[5]=19;ipv6[6]=0;ipv6[7]=64;ipv6[8]=0x20;ipv6[23]=1;ipv6[24]=0x20;ipv6[39]=2;
+ ipv6[40]=17;ipv6[41]=0;ipv6[48]=0x12;ipv6[49]=0x34;ipv6[50]=0;ipv6[51]=53;ipv6[52]=0;ipv6[53]=11;ipv6[56]='v';ipv6[57]='6';ipv6[58]='!';
+ network::Ipv6Packet ipv6_packet{};ok&=expect(network::parse_ipv6(ipv6,sizeof(ipv6),&ipv6_packet)==network::Status::Success&&ipv6_packet.next_header==17&&ipv6_packet.payload_size==11&&ipv6_packet.source[0]==0x20&&ipv6_packet.destination[15]==2,"IPv6 hop-by-hop extension parsing");
+ ipv6[5]=16;ipv6[6]=44;ipv6[40]=17;ipv6[42]=0;ipv6[43]=8;
+ ok&=expect(network::parse_ipv6(ipv6,sizeof(ipv6),&ipv6_packet)==network::Status::Unsupported,"IPv6 fragmented datagram rejected without reassembly");
+ ipv6[6]=17;ipv6[5]=19;ipv6[0]=0x40;
+ ok&=expect(network::parse_ipv6(ipv6,sizeof(ipv6),&ipv6_packet)==network::Status::Malformed,"IPv6 version validation");
  ip[10]^=1;ok&=expect(network::parse_ipv4(ip,31,true,&packet)==network::Status::ChecksumError,"IPv4 checksum rejection");
  u8 arp[28]{};network::MacAddress sm{{0x02,0,0,0,0,1}},tm{{0x02,0,0,0,0,2}};network::ArpIpv4Packet arp_packet{};
  ok&=expect(network::build_arp_ipv4(arp,sizeof(arp),1,sm,0x0A000001,tm,0x0A000002)==network::StackStatus::Success,"ARP request build");
