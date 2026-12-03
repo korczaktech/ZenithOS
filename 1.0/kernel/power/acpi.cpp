@@ -1,4 +1,5 @@
 #include <zenith/power/acpi.hpp>
+#include <zenith/mm/virtual.hpp>
 namespace zenith::power::acpi {
 namespace {
 u32 le32(const u8* p) { return static_cast<u32>(p[0]) | (static_cast<u32>(p[1]) << 8) | (static_cast<u32>(p[2]) << 16) | (static_cast<u32>(p[3]) << 24); }
@@ -169,35 +170,64 @@ Status parse_s5_sleep_types(const void* data,u64 available,u8* type_a,u8* type_b
 Status execute_platform_reset(const FadtInfo& fadt) {
     if (!fadt.reset_supported) return Status::Malformed;
     const auto& reg = fadt.reset_register;
-    if (reg.address_space != 1) return Status::Unsupported;
-    if (!reg.address || reg.address > 0xFFFF || reg.bit_offset != 0)
-        return Status::Malformed;
+    if (!reg.address || reg.bit_offset != 0) return Status::Malformed;
     if (reg.access_size != 0) {
         const u8 expected = reg.access_size == 1 ? 8 : reg.access_size == 2 ? 16 :
                             reg.access_size == 3 ? 32 : reg.access_size == 4 ? 64 : 0;
         if (!expected || expected != reg.bit_width) return Status::Malformed;
     }
-    switch (reg.bit_width) {
-        case 8: {
-            const u8 value = fadt.reset_value;
-            const u16 port = static_cast<u16>(reg.address);
-            asm volatile("outb %0, %w1" :: "a"(value), "Nd"(port) : "memory");
-            return Status::Success;
+    if (reg.address_space == 1) {
+        if (reg.address > 0xFFFF) return Status::Malformed;
+        switch (reg.bit_width) {
+            case 8: {
+                const u8 value = fadt.reset_value;
+                const u16 port = static_cast<u16>(reg.address);
+                asm volatile("outb %0, %w1" :: "a"(value), "Nd"(port) : "memory");
+                return Status::Success;
+            }
+            case 16: {
+                const u16 value = fadt.reset_value;
+                const u16 port = static_cast<u16>(reg.address);
+                asm volatile("outw %0, %w1" :: "a"(value), "Nd"(port) : "memory");
+                return Status::Success;
+            }
+            case 32: {
+                const u32 value = fadt.reset_value;
+                const u16 port = static_cast<u16>(reg.address);
+                asm volatile("outl %0, %w1" :: "a"(value), "Nd"(port) : "memory");
+                return Status::Success;
+            }
+            default: return Status::Unsupported;
         }
-        case 16: {
-            const u16 value = fadt.reset_value;
-            const u16 port = static_cast<u16>(reg.address);
-            asm volatile("outw %0, %w1" :: "a"(value), "Nd"(port) : "memory");
-            return Status::Success;
-        }
-        case 32: {
-            const u32 value = fadt.reset_value;
-            const u16 port = static_cast<u16>(reg.address);
-            asm volatile("outl %0, %w1" :: "a"(value), "Nd"(port) : "memory");
-            return Status::Success;
-        }
-        default: return Status::Unsupported;
     }
+    if (reg.address_space != 0 || reg.address > kPhysicalAddressMask)
+        return Status::Unsupported;
+    if (reg.bit_width != 8 && reg.bit_width != 16 && reg.bit_width != 32)
+        return Status::Unsupported;
+    const u64 access_bytes=reg.bit_width/8;
+    if((reg.address&(access_bytes-1))!=0) return Status::Malformed;
+    constexpr u64 virtual_base=0xFFFFC00000020000ULL;
+    const u64 physical_page=reg.address&~(kPageSize-1);
+    const u64 offset=reg.address&(kPageSize-1);
+    const bool needs_second=offset+access_bytes>kPageSize;
+    if(!mm::virtual_memory::map_kernel_mmio_page(virtual_base,physical_page))
+        return Status::Malformed;
+    if(needs_second&&!mm::virtual_memory::map_kernel_mmio_page(
+            virtual_base+kPageSize,physical_page+kPageSize)) {
+        (void)mm::virtual_memory::unmap_kernel_mmio_page(virtual_base);
+        return Status::Malformed;
+    }
+    volatile u8* address=reinterpret_cast<volatile u8*>(virtual_base+offset);
+    switch(reg.bit_width) {
+        case 8: *address=static_cast<u8>(fadt.reset_value); break;
+        case 16: *reinterpret_cast<volatile u16*>(address)=static_cast<u16>(fadt.reset_value); break;
+        case 32: *reinterpret_cast<volatile u32*>(address)=static_cast<u32>(fadt.reset_value); break;
+        default: break;
+    }
+    asm volatile("mfence" ::: "memory");
+    if(needs_second) (void)mm::virtual_memory::unmap_kernel_mmio_page(virtual_base+kPageSize);
+    (void)mm::virtual_memory::unmap_kernel_mmio_page(virtual_base);
+    return Status::Success;
 }
 
 Status request_shutdown(const FadtInfo& fadt, u8 type_a, u8 type_b,
