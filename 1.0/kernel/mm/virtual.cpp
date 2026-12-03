@@ -373,6 +373,50 @@ bool map_page(const AddressSpace& space, u64 virtual_address,
     return true;
 }
 
+bool map_kernel_mmio_page(u64 virtual_address, u64 physical_address) {
+    zenith::kernel::synchronization::LockGuard guard(vmm_lock);
+    if (!ready || !valid_space_root(kernel_root) ||
+        (virtual_address & kPageMask) || (physical_address & kPageMask) ||
+        (physical_address & ~kPhysicalAddressMask) ||
+        !is_canonical(virtual_address)) return false;
+    const u64 pml4_index = (virtual_address >> 39) & 0x1FF;
+    // Reserve PML4 slots 256..509 for supervisor device mappings.
+    if (pml4_index < 256 || pml4_index >= kRecursivePml4Index) return false;
+    auto* pml4 = table(kernel_root);
+    if (!pml4) return false;
+    u64* pdpt = nullptr;
+    u64* pd = nullptr;
+    u64* pt = nullptr;
+    const u64 i3 = (virtual_address >> 30) & 0x1FF;
+    const u64 i2 = (virtual_address >> 21) & 0x1FF;
+    const u64 i1 = (virtual_address >> 12) & 0x1FF;
+    if (!ensure_child(pml4, pml4_index, false, pdpt)) return false;
+    if (!ensure_child(pdpt, i3, false, pd)) return false;
+    if (!ensure_child(pd, i2, false, pt)) return false;
+    if (pt[i1] & kPresent) return false;
+    // PCD|PWT make device registers uncached/write-through.
+    pt[i1] = (physical_address & kTableAddressMask) |
+             kPresent | kWritable | (1ULL << 3) | (1ULL << 4) | kNoExecute;
+    invalidate_if_active(kernel_address_space(), virtual_address);
+    return true;
+}
+
+bool unmap_kernel_mmio_page(u64 virtual_address, u64* old_physical_address) {
+    zenith::kernel::synchronization::LockGuard guard(vmm_lock);
+    if (!ready || !valid_space_root(kernel_root) ||
+        !is_canonical(virtual_address) || (virtual_address & kPageMask)) return false;
+    const u64 pml4_index = (virtual_address >> 39) & 0x1FF;
+    if (pml4_index < 256 || pml4_index >= kRecursivePml4Index) return false;
+    u64* leaf = nullptr;
+    if (!find_leaf(kernel_address_space(), virtual_address, &leaf) ||
+        !(*leaf & kPresent)) return false;
+    const u64 old = *leaf & kTableAddressMask;
+    *leaf = 0;
+    if (old_physical_address) *old_physical_address = old;
+    invalidate_if_active(kernel_address_space(), virtual_address);
+    return true;
+}
+
 bool unmap_page(const AddressSpace& space, u64 virtual_address,
                 u64* old_physical_address) {
     zenith::kernel::synchronization::LockGuard guard(vmm_lock);
