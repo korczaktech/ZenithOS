@@ -121,6 +121,27 @@ int main() {
     check(!virtual_memory::is_user_address(0xFFFF800000000000ULL),
           "rejects upper-half addresses as user pointers");
 
+    constexpr u64 mmio_virtual = 0xFFFFC00000000000ULL;
+    constexpr u64 mmio_physical = 0x000000C000000000ULL;
+    check(virtual_memory::map_kernel_mmio_page(mmio_virtual, mmio_physical),
+          "maps high physical MMIO into the supervisor virtual range");
+    u64 mmio_translation = 0;
+    PagePermissions mmio_permissions{};
+    check(virtual_memory::translate(virtual_memory::kernel_address_space(),
+                                    mmio_virtual + 0x345, &mmio_translation,
+                                    &mmio_permissions),
+          "translates high physical MMIO mapping");
+    check(mmio_translation == mmio_physical + 0x345 &&
+          mmio_permissions.writable && !mmio_permissions.user &&
+          !mmio_permissions.executable,
+          "MMIO mapping preserves offset and supervisor NX permissions");
+    check(virtual_memory::unmap_kernel_mmio_page(mmio_virtual, &mmio_translation) &&
+          mmio_translation == mmio_physical,
+          "unmaps high physical MMIO mapping");
+    check(!virtual_memory::translate(virtual_memory::kernel_address_space(),
+                                     mmio_virtual, &mmio_translation),
+          "does not translate an unmapped MMIO page");
+
     u64 huge_translation = 0;
     PagePermissions huge_permissions{};
     constexpr u64 huge_1g_va = (3ULL << 39) + 0x01234567ULL;
