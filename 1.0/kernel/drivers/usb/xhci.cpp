@@ -55,6 +55,9 @@ u8 event_cycle = 1;
 u32 xhci_doorbell_offset = 0;
 u32 xhci_runtime_offset = 0;
 u32 xhci_operational_offset = 0;
+u32 xhci_context_size = 32;
+struct SlotResources { u64 device_context; u64 input_context; u64 ep0_ring; };
+SlotResources slot_resources[256]{};
 Information info{};
 bool controller_ready = false;
 void debug_marker(const char* value) {
@@ -152,9 +155,58 @@ bool submit_command(u8 type, u64 parameter, u32 status, u8 slot_id,
     }
     return false;
 }
+bool allocate_page(u64* physical);
+void release_dma();
+bool address_device(u8 slot_id, u8 port_id, u8 speed) {
+    if (!slot_id || slot_resources[slot_id].device_context) return false;
+    u64 device_context = 0, input_context = 0, ep0_ring = 0;
+    if (!allocate_page(&device_context) || !allocate_page(&input_context) ||
+        !allocate_page(&ep0_ring)) {
+        if (device_context) mm::physical::free_frame(device_context);
+        if (input_context) mm::physical::free_frame(input_context);
+        if (ep0_ring) mm::physical::free_frame(ep0_ring);
+        return false;
+    }
+    auto* dcbaa = static_cast<volatile u64*>(dma_ptr(dcbaa_physical));
+    auto* input = static_cast<u32*>(dma_ptr(input_context));
+    auto* ring = static_cast<Trb*>(dma_ptr(ep0_ring));
+    if (!dcbaa || !input || !ring) {
+        mm::physical::free_frame(device_context);
+        mm::physical::free_frame(input_context);
+        mm::physical::free_frame(ep0_ring);
+        return false;
+    }
+    const u32 context_dwords = xhci_context_size / sizeof(u32);
+    u32* slot_context = input + context_dwords;
+    u32* ep0_context = slot_context + context_dwords;
+    input[1] = 0x3U; // Add Slot Context and EP0 Context.
+    slot_context[0] = (static_cast<u32>(speed) << 20) | (1U << 27);
+    slot_context[1] = static_cast<u32>(port_id) << 16;
+    const u32 max_packet = speed <= 2 ? 8U : (speed == 3 ? 64U : 512U);
+    ep0_context[1] = (3U << 1) | (4U << 3) | (max_packet << 16);
+    ep0_context[2] = static_cast<u32>(ep0_ring) | 1U;
+    ep0_context[3] = static_cast<u32>(ep0_ring >> 32);
+    ep0_context[4] = 8U;
+    ring[kCommandRingEntries - 1].parameter = ep0_ring;
+    ring[kCommandRingEntries - 1].status = 0;
+    ring[kCommandRingEntries - 1].control = (6U << 10) | (1U << 1) | 1U;
+    dcbaa[slot_id] = device_context;
+    if (!submit_command(11, input_context, 0, slot_id)) {
+        dcbaa[slot_id] = 0;
+        mm::physical::free_frame(device_context);
+        mm::physical::free_frame(input_context);
+        mm::physical::free_frame(ep0_ring);
+        return false;
+    }
+    slot_resources[slot_id] = {device_context, input_context, ep0_ring};
+    ++info.addressed_devices;
+    debug_marker("XHCI_USB_DEVICE_ADDRESSED\\n");
+    return true;
+}
 void enumerate_connected_ports(u8 max_ports) {
     info.connected_ports = 0;
     info.enabled_slots = 0;
+    info.addressed_devices = 0;
     const u32 limit = (kMmioSpan - xhci_operational_offset - kPortStatusBase) / kPortStride;
     if (max_ports > limit) max_ports = static_cast<u8>(limit);
     for (u32 port = 1; port <= max_ports; ++port) {
@@ -182,6 +234,7 @@ void enumerate_connected_ports(u8 max_ports) {
         if (submit_command(9, 0, 0, 0, &slot_id) && slot_id != 0) {
             ++info.enabled_slots;
             debug_marker("XHCI_USB_SLOT_ENABLED\\n");
+            (void)address_device(slot_id, static_cast<u8>(port), static_cast<u8>(speed));
         }
     }
 }
@@ -201,6 +254,16 @@ bool allocate_page(u64* physical) {
     return true;
 }
 void release_dma() {
+    auto* dcbaa = static_cast<volatile u64*>(dma_ptr(dcbaa_physical));
+    for (u32 slot = 1; slot < 256; ++slot) {
+        if (slot_resources[slot].device_context) {
+            if (dcbaa) dcbaa[slot] = 0;
+            mm::physical::free_frame(slot_resources[slot].device_context);
+            mm::physical::free_frame(slot_resources[slot].input_context);
+            mm::physical::free_frame(slot_resources[slot].ep0_ring);
+            slot_resources[slot] = {};
+        }
+    }
     if(dcbaa_physical) mm::physical::free_frame(dcbaa_physical);
     if(command_ring_physical) mm::physical::free_frame(command_ring_physical);
     if(event_ring_physical) mm::physical::free_frame(event_ring_physical);
@@ -240,6 +303,7 @@ bool initialize_controller(Device& device) {
         unmap_mmio(); return false;
     }
     debug_marker("XHCI_CAPS_OK\n");
+    xhci_context_size = (hcc1 & (1U << 2)) ? 64U : 32U;
     const u32 scratchpads=((hcs2>>27)&0x1FU)<<5 | ((hcs2>>21)&0x1FU);
     if(scratchpads) { debug_marker("XHCI_SCRATCHPADS_UNSUPPORTED\n"); unmap_mmio(); return false; }
     operational=reinterpret_cast<volatile u32*>(reinterpret_cast<volatile u8*>(mmio)+cap_length);
@@ -297,7 +361,7 @@ bool initialize_controller(Device& device) {
         release_dma(); unmap_mmio(); return false;
     }
     debug_marker("XHCI_RUN_OK\n");
-    info={version,static_cast<u8>(max_slots),static_cast<u8>(max_ports),0,0,
+    info={version,static_cast<u8>(max_slots),static_cast<u8>(max_ports),0,0,0,
           read32(op+kPageSize),true};
     enumerate_connected_ports(static_cast<u8>(max_ports));
     controller_ready=true;
