@@ -7,8 +7,9 @@ struct SdtInfo { char signature[5]; u32 length; u8 revision; };
 struct Processor { u32 apic_id; u32 acpi_uid; bool enabled; };
 struct IoApic { u8 id; u32 address; u32 global_interrupt_base; };
 struct GenericAddress { u8 address_space; u8 bit_width; u8 bit_offset; u8 access_size; u64 address; };
-struct FadtInfo { GenericAddress reset_register; u8 reset_value; bool reset_supported; };
+struct FadtInfo { GenericAddress reset_register; u8 reset_value; bool reset_supported; GenericAddress pm1a_control; GenericAddress pm1b_control; u8 pm1_control_length; bool sleep_control_supported; };
 using RegisterWriteCallback = bool(*)(void*, const GenericAddress&, u64);
+using RegisterReadCallback = bool(*)(void*, const GenericAddress&, u64*);
 using ProcessorCallback = bool(*)(void*, const Processor&);
 using IoApicCallback = bool(*)(void*, const IoApic&);
 u8 checksum(const void* data, u64 size);
@@ -18,4 +19,8 @@ Status parse_madt(const void* data, u64 available, ProcessorCallback processor_c
 Status parse_fadt(const void* data, u64 available, FadtInfo* output);
 Status request_reset(const FadtInfo& fadt, RegisterWriteCallback write_register, void* context);
 Status execute_platform_reset(const FadtInfo& fadt);
+Status request_shutdown(const FadtInfo& fadt, u8 sleep_type_a, u8 sleep_type_b,
+                        RegisterReadCallback read_register, RegisterWriteCallback write_register,
+                        void* context);
+Status execute_platform_shutdown(const FadtInfo& fadt, u8 sleep_type_a, u8 sleep_type_b);
 }
