@@ -41,6 +41,9 @@ u64 active_root_physical();
 
 bool map_page(const AddressSpace& space, u64 virtual_address,
               u64 physical_address, PagePermissions permissions);
+// Maps supervisor-only, uncached device MMIO in the kernel virtual range.
+bool map_kernel_mmio_page(u64 virtual_address, u64 physical_address);
+bool unmap_kernel_mmio_page(u64 virtual_address, u64* old_physical_address = nullptr);
 bool unmap_page(const AddressSpace& space, u64 virtual_address,
                 u64* old_physical_address = nullptr);
 bool protect_page(const AddressSpace& space, u64 virtual_address,
