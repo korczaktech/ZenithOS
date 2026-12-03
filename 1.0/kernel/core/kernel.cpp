@@ -577,15 +577,6 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     debugcon_write("ZENITH_SMP_TOPOLOGY_PASS\\n");
     if (platform_processor_count >= 2)
         debugcon_write("ZENITH_SMP_MULTICORE_DISCOVERED\\n");
-    if (platform_processor_count > 1) {
-        if (!start_application_processors()) panic("SMP_AP_STARTUP_FAILED");
-        u32 expected_online=0;
-        for(u32 i=0;i<platform_processor_count;++i)
-            if(platform_processors[i].enabled) ++expected_online;
-        if (zenith::smp::online_count() != expected_online)
-            panic("SMP_AP_ONLINE_COUNT_MISMATCH");
-        debugcon_write("ZENITH_SMP_AP_STARTUP_PASS\\n");
-    }
     if (zenith::smp::online_count() < platform_processor_count)
         debugcon_write("ZENITH_SMP_AP_STARTUP_PENDING\\n");
     if (platform_s5_valid) debugcon_write("ZENITH_ACPI_S5_READY\\n");
@@ -644,6 +635,15 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     if (!zenith::arch::x86_64::apic::initialize_timer(100))
         panic("LOCAL_APIC_TIMER_INITIALIZATION_FAILED");
     debugcon_write("ZENITH_LOCAL_APIC_TIMER_READY\\n");
+    if (platform_processor_count > 1) {
+        if (!start_application_processors()) panic("SMP_AP_STARTUP_FAILED");
+        u32 expected_online=0;
+        for(u32 i=0;i<platform_processor_count;++i)
+            if(platform_processors[i].enabled&&platform_processors[i].apic_id<=255) ++expected_online;
+        if (zenith::smp::online_count() != expected_online)
+            panic("SMP_AP_ONLINE_COUNT_MISMATCH");
+        debugcon_write("ZENITH_SMP_AP_STARTUP_PASS\\n");
+    }
 
     if (!zenith::drivers::initialize()) panic("ZDF_INITIALIZATION_FAILED");
     if (!zenith::abi::succeeded(
