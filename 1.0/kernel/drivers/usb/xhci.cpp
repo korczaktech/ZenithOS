@@ -155,8 +155,8 @@ bool initialize_controller(Device& device) {
         write32(op+kUsbCmd,read32(op+kUsbCmd)&~kCmdRun);
         release_dma(); mmio=nullptr; operational=nullptr; return false;
     }
-    info={version,static_cast<u8>(max_slots>255?255:max_slots),
-          static_cast<u8>(max_ports>255?255:max_ports),read32(op+kPageSize),true};
+    info={version,static_cast<u8>(max_slots),static_cast<u8>(max_ports),
+          read32(op+kPageSize),true};
     controller_ready=true;
     (void)hcc1;
     return true;
