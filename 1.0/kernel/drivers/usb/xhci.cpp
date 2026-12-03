@@ -58,7 +58,7 @@ u32 xhci_doorbell_offset = 0;
 u32 xhci_runtime_offset = 0;
 u32 xhci_operational_offset = 0;
 u32 xhci_context_size = 32;
-struct SlotResources { u64 device_context; u64 input_context; u64 ep0_ring; u64 descriptor_buffer; u64 configuration_buffer; u32 ep0_enqueue_index; u8 configuration_value; u8 mass_storage_interface; u8 bulk_in_endpoint; u8 bulk_out_endpoint; u16 bulk_in_packet; u16 bulk_out_packet; u64 bulk_in_ring; u64 bulk_out_ring; u32 bulk_in_enqueue_index; u32 bulk_out_enqueue_index; u32 block_size; u64 block_count; };
+struct SlotResources { u64 device_context; u64 input_context; u64 ep0_ring; u64 descriptor_buffer; u64 configuration_buffer; u32 ep0_enqueue_index; u8 configuration_value; u8 mass_storage_interface; u8 bulk_in_endpoint; u8 bulk_out_endpoint; u16 bulk_in_packet; u16 bulk_out_packet; u64 bulk_in_ring; u64 bulk_out_ring; u32 bulk_in_enqueue_index; u32 bulk_out_enqueue_index; u32 block_size; u64 block_count; bool media_ready; };
 SlotResources slot_resources[256]{};
 Information info{};
 bool controller_ready = false;
@@ -316,6 +316,7 @@ bool probe_mass_storage(u8 slot_id) {
                 const bool read_ok=execute_scsi_command(slot_id,3,read10,10,512,true,cbw,data,csw);
                 if(read_ok) {
                     sector_read_ok=true;
+                    slot_resources[slot_id].media_ready=true;
                     ++info.mass_storage_ready_devices;
                     ++info.mass_storage_media_ready;
                     ++info.mass_storage_sectors_read;
@@ -720,7 +721,7 @@ storage::BlockStatus usb_mass_storage_read(void* context,u64 lba,u32 count,void*
     const u8 slot=static_cast<u8>(reinterpret_cast<u64>(context));
     if(!slot||!output||!count||count>32) return storage::BlockStatus::InvalidArgument;
     SlotResources& resources=slot_resources[slot];
-    if(!resources.block_size||resources.block_size!=512U||lba>=resources.block_count||
+    if(!resources.media_ready||!resources.block_size||resources.block_size!=512U||lba>=resources.block_count||
        static_cast<u64>(count)>resources.block_count-lba||lba>0xFFFFFFFFULL||
        static_cast<u64>(count)>0x100000000ULL-lba) return storage::BlockStatus::OutOfRange;
     u64 cbw=0,data=0,csw=0;
@@ -752,7 +753,7 @@ storage::BlockStatus usb_mass_storage_write(void* context,u64 lba,u32 count,cons
     const u8 slot=static_cast<u8>(reinterpret_cast<u64>(context));
     if(!slot||!input||!count||count>32) return storage::BlockStatus::InvalidArgument;
     SlotResources& resources=slot_resources[slot];
-    if(resources.block_size!=512U||lba>=resources.block_count||
+    if(!resources.media_ready||resources.block_size!=512U||lba>=resources.block_count||
        static_cast<u64>(count)>resources.block_count-lba||lba>0xFFFFFFFFULL||
        static_cast<u64>(count)>0x100000000ULL-lba) return storage::BlockStatus::OutOfRange;
     u64 cbw=0,data=0,csw=0;
@@ -776,7 +777,7 @@ storage::BlockStatus usb_mass_storage_write(void* context,u64 lba,u32 count,cons
 }
 storage::BlockStatus usb_mass_storage_flush(void* context) {
     const u8 slot=static_cast<u8>(reinterpret_cast<u64>(context));
-    if(!slot||!slot_resources[slot].block_size) return storage::BlockStatus::InvalidArgument;
+    if(!slot||!slot_resources[slot].media_ready||!slot_resources[slot].block_size) return storage::BlockStatus::InvalidArgument;
     u64 cbw=0,csw=0;
     if(!allocate_page(&cbw)||!allocate_page(&csw)) {
         if(cbw) mm::physical::free_frame(cbw);
@@ -794,7 +795,7 @@ bool block_device(storage::BlockDevice* output) {
     if(!controller_ready||!output) return false;
     for(u32 slot=1;slot<256;++slot) {
         const SlotResources& resources=slot_resources[slot];
-        if(!resources.device_context||resources.block_size!=512U||!resources.block_count) continue;
+        if(!resources.device_context||!resources.media_ready||resources.block_size!=512U||!resources.block_count) continue;
         *output={reinterpret_cast<void*>(static_cast<u64>(slot)),resources.block_count,512,
                  usb_mass_storage_read,usb_mass_storage_write,usb_mass_storage_flush};
         return storage::valid(*output);
