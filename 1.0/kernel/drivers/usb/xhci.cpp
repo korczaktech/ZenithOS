@@ -57,7 +57,7 @@ u32 xhci_doorbell_offset = 0;
 u32 xhci_runtime_offset = 0;
 u32 xhci_operational_offset = 0;
 u32 xhci_context_size = 32;
-struct SlotResources { u64 device_context; u64 input_context; u64 ep0_ring; u64 descriptor_buffer; u64 configuration_buffer; u32 ep0_enqueue_index; u8 configuration_value; u8 mass_storage_interface; u8 bulk_in_endpoint; u8 bulk_out_endpoint; u16 bulk_in_packet; u16 bulk_out_packet; u64 bulk_in_ring; u64 bulk_out_ring; };
+struct SlotResources { u64 device_context; u64 input_context; u64 ep0_ring; u64 descriptor_buffer; u64 configuration_buffer; u32 ep0_enqueue_index; u8 configuration_value; u8 mass_storage_interface; u8 bulk_in_endpoint; u8 bulk_out_endpoint; u16 bulk_in_packet; u16 bulk_out_packet; u64 bulk_in_ring; u64 bulk_out_ring; u8 bulk_in_cycle; u8 bulk_out_cycle; };
 SlotResources slot_resources[256]{};
 Information info{};
 bool controller_ready = false;
@@ -211,6 +211,7 @@ bool control_out_no_data(u8 slot_id,u64 setup) {
     }
     return false;
 }
+bool probe_mass_storage(u8 slot_id);
 bool configure_mass_storage(u8 slot_id) {
     SlotResources& resources=slot_resources[slot_id];
     if(!slot_id||!resources.bulk_in_endpoint||!resources.bulk_out_endpoint||
@@ -263,10 +264,116 @@ bool configure_mass_storage(u8 slot_id) {
     }
     resources.bulk_in_ring=bulk_in_ring;
     resources.bulk_out_ring=bulk_out_ring;
+    resources.bulk_in_cycle=1;
+    resources.bulk_out_cycle=1;
     const u64 set_configuration=(9ULL<<8)|(static_cast<u64>(resources.configuration_value)<<16);
     if(!control_out_no_data(slot_id,set_configuration)) return false;
     ++info.configured_devices;
     debug_marker("XHCI_USB_MASS_STORAGE_CONFIGURED\\n");
+    return probe_mass_storage(slot_id);
+}
+
+void store_le32(u8* out,u32 value) {
+    out[0]=static_cast<u8>(value); out[1]=static_cast<u8>(value>>8);
+    out[2]=static_cast<u8>(value>>16); out[3]=static_cast<u8>(value>>24);
+}
+u32 load_be32(const u8* in) {
+    return (static_cast<u32>(in[0])<<24)|(static_cast<u32>(in[1])<<16)|
+           (static_cast<u32>(in[2])<<8)|static_cast<u32>(in[3]);
+}
+bool bulk_transfer(u8 slot_id,bool input,u64 buffer,u32 length) {
+    if(!slot_id||!buffer||!length||length>65536) return false;
+    SlotResources& resources=slot_resources[slot_id];
+    const u8 endpoint_address=input?resources.bulk_in_endpoint:resources.bulk_out_endpoint;
+    const u8 endpoint_id=static_cast<u8>((endpoint_address&0x0FU)*2U+(input?1U:0U));
+    const u64 ring_physical=input?resources.bulk_in_ring:resources.bulk_out_ring;
+    u8& cycle=input?resources.bulk_in_cycle:resources.bulk_out_cycle;
+    auto* ring=static_cast<Trb*>(dma_ptr(ring_physical));
+    if(!ring||!endpoint_address||!endpoint_id||endpoint_id>31) return false;
+    ring[0]={buffer,length,(1U<<10)|(1U<<5)|(cycle&1U)};
+    ring[kCommandRingEntries-1]={ring_physical,0,(6U<<10)|(1U<<1)|(cycle&1U)};
+    asm volatile("" ::: "memory");
+    write32(xhci_doorbell_offset+static_cast<u32>(slot_id)*4U,endpoint_id);
+    for(u32 attempt=0;attempt<10000000;++attempt) {
+        Trb event{};
+        if(!consume_event(&event)){asm volatile("pause");continue;}
+        const u32 type=(event.control>>10)&0x3FU;
+        const u8 event_slot=static_cast<u8>(event.control>>24);
+        const u8 event_endpoint=static_cast<u8>((event.control>>16)&0x1FU);
+        if(type!=32||event_slot!=slot_id||event_endpoint!=endpoint_id||
+           event.parameter!=ring_physical) continue;
+        const bool success=static_cast<u8>(event.status>>24)==1;
+        cycle^=1U;
+        asm volatile("" ::: "memory");
+        return success;
+    }
+    return false;
+}
+bool bot_command(u8 slot_id,const u8* cdb,u8 cdb_length,bool data_in,
+                 u32 data_length,u64 data_physical) {
+    if(!cdb||!cdb_length||cdb_length>16||(data_length&&!data_physical)) return false;
+    u64 command_status_buffer=0;
+    if(!allocate_page(&command_status_buffer)) return false;
+    auto* bytes=static_cast<u8*>(dma_ptr(command_status_buffer));
+    if(!bytes) { mm::physical::free_frame(command_status_buffer); return false; }
+    for(u32 i=0;i<64;++i) bytes[i]=0;
+    static u32 next_tag=1;
+    const u32 tag=next_tag++;
+    store_le32(bytes,0x43425355U);
+    store_le32(bytes+4,tag);
+    store_le32(bytes+8,data_length);
+    bytes[12]=data_length&&data_in?0x80U:0;
+    bytes[13]=0;
+    bytes[14]=cdb_length;
+    for(u8 i=0;i<cdb_length;++i) bytes[15+i]=cdb[i];
+    bool ok=bulk_transfer(slot_id,false,command_status_buffer,31);
+    if(ok&&data_length) ok=bulk_transfer(slot_id,data_in,data_physical,data_length);
+    if(ok) {
+        for(u32 i=0;i<13;++i) bytes[i]=0;
+        ok=bulk_transfer(slot_id,true,command_status_buffer,13);
+    }
+    if(ok) {
+        const u32 signature=static_cast<u32>(bytes[0])|
+            (static_cast<u32>(bytes[1])<<8)|(static_cast<u32>(bytes[2])<<16)|
+            (static_cast<u32>(bytes[3])<<24);
+        const u32 returned_tag=static_cast<u32>(bytes[4])|
+            (static_cast<u32>(bytes[5])<<8)|(static_cast<u32>(bytes[6])<<16)|
+            (static_cast<u32>(bytes[7])<<24);
+        ok=signature==0x53425355U&&returned_tag==tag&&bytes[12]==0;
+    }
+    mm::physical::free_frame(command_status_buffer);
+    return ok;
+}
+bool probe_mass_storage(u8 slot_id) {
+    u64 data_buffer=0;
+    if(!allocate_page(&data_buffer)) return false;
+    auto* data=static_cast<u8*>(dma_ptr(data_buffer));
+    if(!data) { mm::physical::free_frame(data_buffer); return false; }
+    const u8 inquiry[6]={0x12,0,0,0,36,0};
+    if(!bot_command(slot_id,inquiry,6,true,36,data_buffer)) {
+        mm::physical::free_frame(data_buffer); return false;
+    }
+    debug_marker("XHCI_USB_MASS_STORAGE_INQUIRY_OK\\n");
+    const u8 capacity_command[10]={0x25,0,0,0,0,0,0,0,0,0};
+    if(!bot_command(slot_id,capacity_command,10,true,8,data_buffer)) {
+        mm::physical::free_frame(data_buffer); return false;
+    }
+    const u64 sectors=static_cast<u64>(load_be32(data))+1ULL;
+    const u32 block_size=load_be32(data+4);
+    if(!sectors||block_size!=512U) {
+        mm::physical::free_frame(data_buffer); return false;
+    }
+    info.mass_storage_capacity_blocks=sectors;
+    info.mass_storage_block_size=block_size;
+    debug_marker("XHCI_USB_MASS_STORAGE_CAPACITY_OK\\n");
+    const u8 read10[10]={0x28,0,0,0,0,0,0,0,1,0};
+    if(!bot_command(slot_id,read10,10,true,512,data_buffer)) {
+        mm::physical::free_frame(data_buffer); return false;
+    }
+    ++info.mass_storage_media_ready;
+    ++info.mass_storage_sectors_read;
+    debug_marker("XHCI_USB_MASS_STORAGE_READ10_OK\\n");
+    mm::physical::free_frame(data_buffer);
     return true;
 }
 bool read_device_descriptor(u8 slot_id) {
