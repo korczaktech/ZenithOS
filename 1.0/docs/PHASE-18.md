@@ -6,7 +6,7 @@
 
 ## Entregas desta etapa
 
-- Rede: analisadores sem alocação dinâmica para Ethernet (incluindo VLAN simples), IPv4 e UDP; validação de tamanhos, fragmentação IPv4 e checksum do cabeçalho.
+- Rede: analisadores sem alocação dinâmica para Ethernet (incluindo VLAN simples), IPv4, UDP e TCP; parsing e construção de ARP IPv4; parsing de ICMPv4 e geração de resposta echo; validação de checksum UDP sobre pseudo-cabeçalho IPv4.
 - Áudio: buffer circular de PCM com formatos mono/estéreo de 8, 16, 24 e 32 bits, controle de capacidade e estatísticas de underrun/overrun.
 - USB: caminhamento seguro de descritores e validação de descritores de configuração, interfaces e endpoints.
 - Energia/ACPI: validação de RSDP e tabelas SDT, checksums e leitura de entradas de processadores e IOAPIC da MADT.
@@ -15,7 +15,7 @@
 
 ## Limites atuais — não anunciar como suporte funcional
 
-- Rede ainda não possui driver de NIC, transmissão/recepção DMA, ARP, IPv6, ICMP, TCP, sockets ou integração com processos.
+- Rede possui primitivas de protocolo testadas, mas ainda não possui driver de NIC, transmissão/recepção DMA, resolução ARP em runtime, roteamento, IPv6, controle ICMP completo, máquina de estados TCP, sockets ou integração com processos.
 - Áudio ainda não possui driver de controlador, mixer, temporização por hardware ou reprodução física.
 - USB ainda não possui controlador xHCI/EHCI, enumeração no barramento, transferências, interrupções ou USB mass storage.
 - ACPI ainda não executa transições de energia, sleep, reboot ou shutdown; não há gerenciamento térmico/bateria.
@@ -26,6 +26,10 @@
 
 O teste `phase18-advanced-resource-foundations` verifica:
 - parsing Ethernet/IPv4/UDP, limites e checksum IPv4;
+- construção/parsing ARP IPv4, validação de formato e endereços;
+- parsing de ICMPv4, geração de echo reply e checksum;
+- parsing de cabeçalho TCP e validação do data offset;
+- validação do checksum UDP com pseudo-cabeçalho IPv4;
 - escrita/leitura PCM, preservação da ordem e underrun;
 - validação de descritores USB e rejeição de contagem inconsistente;
 - checksums RSDP e parsing de entradas MADT de CPU/IOAPIC;
@@ -35,7 +39,7 @@ A conclusão da Fase 18 exige, além desses testes, drivers e caminhos de hardwa
 
 ## Próximos marcos obrigatórios
 
-1. Driver de rede para NIC emulada no QEMU e pilha ARP/IPv4/ICMP/UDP; depois TCP e sockets.
+1. Driver de rede para NIC emulada no QEMU, integração de ARP/IPv4/ICMP/UDP com TX/RX; depois máquina de estados TCP e sockets.
 2. Driver de áudio emulado, buffers DMA e reprodução PCM verificável.
 3. Controlador xHCI, enumeração e transferências de controle/bulk/interrupt.
 4. ACPI MADT/FADT, Local APIC, temporizadores e operações seguras de reboot/shutdown.
