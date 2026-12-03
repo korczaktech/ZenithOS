@@ -57,7 +57,7 @@ u32 xhci_doorbell_offset = 0;
 u32 xhci_runtime_offset = 0;
 u32 xhci_operational_offset = 0;
 u32 xhci_context_size = 32;
-struct SlotResources { u64 device_context; u64 input_context; u64 ep0_ring; u64 descriptor_buffer; u64 configuration_buffer; u32 ep0_enqueue_index; };
+struct SlotResources { u64 device_context; u64 input_context; u64 ep0_ring; u64 descriptor_buffer; u64 configuration_buffer; u32 ep0_enqueue_index; u8 configuration_value; u8 mass_storage_interface; u8 bulk_in_endpoint; u8 bulk_out_endpoint; u16 bulk_in_packet; u16 bulk_out_packet; };
 SlotResources slot_resources[256]{};
 Information info{};
 bool controller_ready = false;
@@ -201,6 +201,32 @@ bool read_device_descriptor(u8 slot_id) {
     debug_marker("XHCI_USB_DEVICE_DESCRIPTOR_READ\\n");
     return true;
 }
+struct EndpointScan {
+    u8 configuration_value=0;
+    u8 interface_number=0;
+    bool mass_storage=false;
+    u8 bulk_in=0;
+    u8 bulk_out=0;
+    u16 bulk_in_packet=0;
+    u16 bulk_out_packet=0;
+};
+bool scan_usb_descriptor(void* context,const zenith::usb::Descriptor& descriptor) {
+    auto* scan=static_cast<EndpointScan*>(context);
+    const u8* bytes=descriptor.bytes;
+    if(!scan||!bytes||descriptor.length<2) return false;
+    if(descriptor.type==2&&descriptor.length>=9) scan->configuration_value=bytes[5];
+    if(descriptor.type==4&&descriptor.length>=9) {
+        scan->interface_number=bytes[2];
+        scan->mass_storage=bytes[5]==8&&bytes[6]==6&&bytes[7]==0x50;
+    } else if(descriptor.type==5&&descriptor.length>=7&&scan->mass_storage&&
+              (bytes[3]&3U)==2U) {
+        const u8 endpoint=bytes[2];
+        const u16 packet=static_cast<u16>((bytes[4]|(static_cast<u16>(bytes[5])<<8))&0x07FFU);
+        if(endpoint&0x80U) { scan->bulk_in=endpoint; scan->bulk_in_packet=packet; }
+        else { scan->bulk_out=endpoint; scan->bulk_out_packet=packet; }
+    }
+    return true;
+}
 bool read_configuration_descriptor(u8 slot_id) {
     if(!slot_id||!slot_resources[slot_id].ep0_ring) return false;
     u64 buffer=0;
@@ -220,9 +246,24 @@ bool read_configuration_descriptor(u8 slot_id) {
        !descriptor_count||!interface_count||!endpoint_count) {
         mm::physical::free_frame(buffer); return false;
     }
+    EndpointScan scan{};
+    u32 walked=0;
+    if(zenith::usb::walk_descriptors(descriptor,total,scan_usb_descriptor,&scan,&walked)!=zenith::usb::Status::Success) {
+        mm::physical::free_frame(buffer); return false;
+    }
     slot_resources[slot_id].configuration_buffer=buffer;
+    slot_resources[slot_id].configuration_value=scan.configuration_value;
+    slot_resources[slot_id].mass_storage_interface=scan.interface_number;
+    slot_resources[slot_id].bulk_in_endpoint=scan.bulk_in;
+    slot_resources[slot_id].bulk_out_endpoint=scan.bulk_out;
+    slot_resources[slot_id].bulk_in_packet=scan.bulk_in_packet;
+    slot_resources[slot_id].bulk_out_packet=scan.bulk_out_packet;
     ++info.configuration_descriptors_read;
     debug_marker("XHCI_USB_CONFIGURATION_READ\\n");
+    if(scan.mass_storage&&scan.bulk_in&&scan.bulk_out) {
+        ++info.mass_storage_interfaces;
+        debug_marker("XHCI_USB_MASS_STORAGE_ENDPOINTS\\n");
+    }
     return true;
 }
 bool address_device(u8 slot_id, u8 port_id, u8 speed) {
@@ -266,7 +307,7 @@ bool address_device(u8 slot_id, u8 port_id, u8 speed) {
         mm::physical::free_frame(ep0_ring);
         return false;
     }
-    slot_resources[slot_id] = {device_context, input_context, ep0_ring, 0, 0, 0};
+    slot_resources[slot_id] = {device_context, input_context, ep0_ring, 0, 0, 0, 0, 0, 0, 0, 0, 0};
     ++info.addressed_devices;
     debug_marker("XHCI_USB_DEVICE_ADDRESSED\\n");
     if (read_device_descriptor(slot_id)) (void)read_configuration_descriptor(slot_id);
@@ -436,7 +477,7 @@ bool initialize_controller(Device& device) {
         release_dma(); unmap_mmio(); return false;
     }
     debug_marker("XHCI_RUN_OK\n");
-    info={version,static_cast<u8>(max_slots),static_cast<u8>(max_ports),0,0,0,0,0,
+    info={version,static_cast<u8>(max_slots),static_cast<u8>(max_ports),0,0,0,0,0,0,
           read32(op+kPageSize),true};
     enumerate_connected_ports(static_cast<u8>(max_ports));
     controller_ready=true;
