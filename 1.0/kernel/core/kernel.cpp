@@ -810,6 +810,7 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     u32 command_length = 0;
     bool dhcp_bound_logged = false;
     bool audio_progress_logged = false;
+bool audio_queue_logged = false;
     for (;;) {
         zenith::drivers::serial::write("zeus[");
         char digits[21]{};
@@ -827,6 +828,10 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
             if (!audio_progress_logged && audio_status.descriptors_completed > 0) {
                 debugcon_write("ZENITH_AC97_DMA_PROGRESS\\n");
                 audio_progress_logged = true;
+            }
+            if (!audio_queue_logged && audio_status.queued_batches_started > 0) {
+                debugcon_write("ZENITH_AC97_PCM_BATCH_STARTED\\n");
+                audio_queue_logged = true;
             }
             if (!dhcp_bound_logged &&
                 zenith::network::interface::dhcp_state() == zenith::network::interface::DhcpState::Bound) {
