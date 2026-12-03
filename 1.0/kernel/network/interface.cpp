@@ -30,6 +30,9 @@ TcpListener tcp_listeners[4]{};
 TcpConnection tcp_connections[8]{};
 constexpr u32 kDhcpXid = 0x5A454E49U;
 
+void debug_marker(const char* value) {
+    while(*value) { const u8 byte=static_cast<u8>(*value++); asm volatile("outb %0, $0xE9"::"a"(byte)); }
+}
 u32 read_be32(const u8* p) { return (static_cast<u32>(p[0])<<24)|(static_cast<u32>(p[1])<<16)|(static_cast<u32>(p[2])<<8)|p[3]; }
 void put16(u8* p, u16 value) { p[0] = static_cast<u8>(value >> 8); p[1] = static_cast<u8>(value); }
 void put32(u8* p, u32 value) {
@@ -127,15 +130,17 @@ TcpConnection* find_tcp_connection(u32 remote_ip,u16 local_port,u16 remote_port)
     return nullptr;
 }
 Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
-    if(ip.destination!=local_ipv4) return Status::Unsupported;
+    debug_marker("ZENITH_TCP_RX\\n");
+    if(ip.destination!=local_ipv4) { debug_marker("ZENITH_TCP_WRONG_IP\\n"); return Status::Unsupported; }
     if(!verify_tcp_ipv4_checksum(ip.source,ip.destination,ip.payload,ip.payload_size)) {
-        ++counters.tcp_checksum_errors; ++counters.frames_dropped; return Status::Unsupported;
+        ++counters.tcp_checksum_errors; ++counters.frames_dropped; debug_marker("ZENITH_TCP_BAD_CHECKSUM\\n"); return Status::Unsupported;
     }
     TcpSegment segment{};
     if(parse_tcp(ip.payload,ip.payload_size,&segment)!=StackStatus::Success) {
         ++counters.frames_dropped; return Status::Unsupported;
     }
     ++counters.tcp_segments_received;
+    debug_marker("ZENITH_TCP_SEGMENT_VALID\\n");
     MacAddress peer{};
     for(u32 i=0;i<6;++i) peer.bytes[i]=ethernet.source[i];
     TcpConnection* connection=find_tcp_connection(ip.source,segment.destination_port,segment.source_port);
@@ -149,9 +154,10 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
     }
     if(!connection) {
         if(!syn||ack) return Status::Unsupported;
+        debug_marker("ZENITH_TCP_SYN\\n");
         TcpListener* listener=nullptr;
         for(auto& item:tcp_listeners) if(item.handler&&item.port==segment.destination_port) { listener=&item; break; }
-        if(!listener) {
+        if(!listener) { debug_marker("ZENITH_TCP_NO_LISTENER\\n");
             (void)transmit_tcp(ip.source,peer,segment.destination_port,segment.source_port,
                                0,segment.sequence+1,0x14,nullptr,0);
             return Status::Unsupported;
@@ -165,6 +171,7 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
             *connection={}; return Status::DeviceError;
         }
         ++connection->local_sequence;
+        debug_marker("ZENITH_TCP_SYNACK_SENT\\n");
         return Status::Success;
     }
     connection->remote_mac=peer;
@@ -178,6 +185,7 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
            segment.sequence!=connection->remote_sequence) return Status::Unsupported;
         connection->state=TcpConnectionState::Established;
         ++counters.tcp_connections_accepted;
+        debug_marker("ZENITH_TCP_ESTABLISHED\\n");
         return Status::Success;
     }
     if(connection->state!=TcpConnectionState::Established) return Status::Unsupported;
@@ -189,6 +197,7 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
         }
         connection->remote_sequence+=static_cast<u32>(segment.payload_size);
         if(segment.payload_size) {
+            debug_marker("ZENITH_TCP_PAYLOAD\\n");
             (void)transmit_tcp(ip.source,peer,connection->local_port,connection->remote_port,
                                connection->local_sequence,connection->remote_sequence,0x10,nullptr,0);
             if(connection->handler)
@@ -380,18 +389,19 @@ Status listen_tcp(u16 port,TcpHandler handler,void* context) {
     if(!active) return Status::NotInitialized;
     if(!port||!handler) return Status::InvalidArgument;
     for(const auto& item:tcp_listeners) if(item.handler&&item.port==port) return Status::InvalidArgument;
-    for(auto& item:tcp_listeners) if(!item.handler) { item={port,handler,context}; return Status::Success; }
+    for(auto& item:tcp_listeners) if(!item.handler) { item={port,handler,context}; debug_marker("ZENITH_TCP_LISTENING\\n"); return Status::Success; }
     return Status::DeviceError;
 }
 Status send_tcp(u16 local_port,u32 remote_ip,u16 remote_port,const void* payload,u16 size) {
     if(!active) return Status::NotInitialized;
     if(!local_port||!remote_ip||!remote_port||(!payload&&size)||size>1460) return Status::InvalidArgument;
     TcpConnection* connection=find_tcp_connection(remote_ip,local_port,remote_port);
-    if(!connection||connection->state!=TcpConnectionState::Established) return Status::Unsupported;
+    if(!connection||connection->state!=TcpConnectionState::Established) { debug_marker("ZENITH_TCP_SEND_NO_CONNECTION\\n"); return Status::Unsupported; }
     const Status result=transmit_tcp(remote_ip,connection->remote_mac,local_port,remote_port,
                                      connection->local_sequence,connection->remote_sequence,
                                      size?0x18:0x10,payload,size);
-    if(result==Status::Success) connection->local_sequence+=size;
+    if(result==Status::Success) { connection->local_sequence+=size; debug_marker("ZENITH_TCP_SEND_OK\\n"); }
+    else debug_marker("ZENITH_TCP_SEND_FAILED\\n");
     return result;
 }
 u32 tcp_connection_count() {
