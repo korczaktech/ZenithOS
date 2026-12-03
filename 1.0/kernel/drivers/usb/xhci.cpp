@@ -182,6 +182,7 @@ bool read_device_descriptor(u8 slot_id) {
     const u64 status_trb = slot_resources[slot_id].ep0_ring +
                            static_cast<u64>(index + 2) * sizeof(Trb);
     slot_resources[slot_id].ep0_enqueue_index = index + 3;
+    asm volatile("" ::: "memory");
     write32(xhci_doorbell_offset + static_cast<u32>(slot_id) * 4U, 1U);
     bool completed = false;
     for (u32 attempt = 0; attempt < 10000000; ++attempt) {
@@ -196,6 +197,7 @@ bool read_device_descriptor(u8 slot_id) {
         if (event_type != 32 || event_slot != slot_id || endpoint_id != 1 ||
             event.parameter != status_trb) continue;
         completed = static_cast<u8>(event.status >> 24) == 1;
+        asm volatile("" ::: "memory");
         break;
     }
     if (!completed || descriptor[0] != 18 || descriptor[1] != 1) {
