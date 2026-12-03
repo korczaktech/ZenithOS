@@ -892,13 +892,15 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
                 halt();
             }
         } else if (equals("shutdown")) {
-            if (!platform_fadt_valid || !platform_s5_valid ||
-                zenith::power::acpi::execute_platform_shutdown(
-                    platform_fadt,platform_s5_type_a,platform_s5_type_b) !=
-                    zenith::power::acpi::Status::Success) {
+            if (!platform_fadt_valid || !platform_s5_valid) {
                 zenith::drivers::serial::write("ACPI S5 indisponivel.\\r\\n");
             } else {
                 debugcon_write("ZENITH_SHUTDOWN_REQUESTED\\n");
+                zenith::drivers::serial::write("Solicitando desligamento ACPI S5...\\r\\n");
+                if (zenith::power::acpi::execute_platform_shutdown(
+                        platform_fadt,platform_s5_type_a,platform_s5_type_b) !=
+                        zenith::power::acpi::Status::Success)
+                    zenith::drivers::serial::write("Falha ao solicitar ACPI S5.\\r\\n");
                 halt();
             }
         } else if (equals("exit")) {
