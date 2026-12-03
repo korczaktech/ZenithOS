@@ -11,23 +11,33 @@ if [[ -z "$OVMF_VARS" ]]; then for p in /usr/share/OVMF/OVMF_VARS_4M.fd /usr/sha
 [[ -f "$OVMF_CODE" && -f "$OVMF_VARS" ]] || { echo "OVMF ausente" >&2; exit 1; }
 bash scripts/create-esp.sh "$BUILD_DIR"; cp "$OVMF_VARS" "$BUILD_DIR/OVMF_VARS.fd"
 SERIAL="$BUILD_DIR/uefi-smoke.log"; DEBUG="$BUILD_DIR/kernel-debug.log"; rm -f "$SERIAL" "$DEBUG"
+send_command() {
+  local command="$1"
+  local i
+  # UART RX FIFO is finite; pace characters to avoid overruns.
+  for ((i=0; i<${#command}; ++i)); do
+    printf '%s' "${command:i:1}"
+    sleep 0.01
+  done
+  printf '\r'
+  sleep 0.2
+}
 set +e
 {
-  # Allow UEFI, ZBL, kernel initialization, and the Zeus prompt to come up
-  # before injecting keystrokes through the emulated COM1 terminal.
+  # Wait for UEFI, ZBL, kernel initialization, and the Zeus prompt.
   sleep 3
-  printf 'help\r'; sleep 0.2
-  printf 'uname\r'; sleep 0.2
-  printf 'version\r'; sleep 0.2
-  printf 'uptime\r'; sleep 0.2
-  printf 'session\r'; sleep 0.2
-  printf 'echo zenith-shell-smoke-pass\r'; sleep 0.2
-  printf 'logout\r'; sleep 0.2
-  printf 'session\r'; sleep 0.2
-  printf 'status\r'; sleep 0.2
-  printf 'clear\r'; sleep 0.2
-  printf 'exit\r'
-} | timeout 20s qemu-system-x86_64 -machine q35 -m 256M -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" -drive if=pflash,format=raw,file="$BUILD_DIR/OVMF_VARS.fd" -drive if=none,id=esp,format=raw,file="$BUILD_DIR/zenith-esp.img" -device qemu-xhci -device usb-storage,drive=esp -serial stdio -debugcon "file:$DEBUG" -global isa-debugcon.iobase=0xe9 -display none -monitor none -no-reboot -no-shutdown > "$SERIAL"
+  send_command 'help'
+  send_command 'uname'
+  send_command 'version'
+  send_command 'uptime'
+  send_command 'session'
+  send_command 'echo zenith-shell-smoke-pass'
+  send_command 'logout'
+  send_command 'session'
+  send_command 'status'
+  send_command 'clear'
+  send_command 'exit'
+} } | timeout 20s qemu-system-x86_64 -machine q35 -m 256M -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" -drive if=pflash,format=raw,file="$BUILD_DIR/OVMF_VARS.fd" -drive if=none,id=esp,format=raw,file="$BUILD_DIR/zenith-esp.img" -device qemu-xhci -device usb-storage,drive=esp -serial stdio -debugcon "file:$DEBUG" -global isa-debugcon.iobase=0xe9 -display none -monitor none -no-reboot -no-shutdown > "$SERIAL"
 QEMU_STATUS=${PIPESTATUS[1]}
 set -e
 grep -q ZENITH_ZBL_HANDOFF "$DEBUG" || { echo "ZBL não alcançou handoff:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
