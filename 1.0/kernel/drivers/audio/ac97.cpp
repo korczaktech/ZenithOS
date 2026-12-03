@@ -26,6 +26,7 @@ u64 bdl_physical = 0;
 u64 pcm_physical[kDescriptors]{};
 Information info{};
 bool initialized = false;
+u8 last_descriptor = 0;
 
 u8 in8(u16 port) {
     u8 value;
@@ -122,6 +123,8 @@ bool start_playback() {
         const u16 status=in16(static_cast<u16>(busmaster_base+kBmPoSr));
         if (!(status&1U)) {
             info.current_descriptor=in8(static_cast<u16>(busmaster_base+kBmPoCiv));
+            last_descriptor=info.current_descriptor;
+            info.descriptors_completed=0; info.fifo_errors=0; info.underruns=0;
             info.playback_running=true;
             return true;
         }
@@ -160,6 +163,26 @@ const Driver kDriver{"intel-ac97",
 const Driver* driver(){return &kDriver;}
 bool ready(){return initialized;}
 Information information(){return info;}
+void poll() {
+    if(!initialized||!busmaster_base) return;
+    const u8 current=in8(static_cast<u16>(busmaster_base+kBmPoCiv));
+    const u16 status=in16(static_cast<u16>(busmaster_base+kBmPoSr));
+    if(current!=last_descriptor) {
+        const u8 delta=static_cast<u8>((current+ kDescriptors-last_descriptor)%kDescriptors);
+        info.descriptors_completed+=delta;
+        last_descriptor=current;
+        info.current_descriptor=current;
+    }
+    if(status&(1U<<3)) out16(static_cast<u16>(busmaster_base+kBmPoSr),1U<<3);
+    if(status&(1U<<4)) {
+        ++info.fifo_errors;
+        out16(static_cast<u16>(busmaster_base+kBmPoSr),1U<<4);
+    }
+    if(status&1U) {
+        ++info.underruns;
+        info.playback_running=false;
+    }
+}
 void stop() {
     if (busmaster_base) out8(static_cast<u16>(busmaster_base+kBmPoCr),0);
     initialized=false;
