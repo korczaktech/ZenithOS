@@ -25,6 +25,11 @@ volatile u32* registers = nullptr;
 u64 physical_base = 0;
 u32 local_id = 0;
 volatile u64 received_ipis = 0;
+u32 online_apic_ids[64]{};
+u32 online_apic_count=0;
+volatile u64 tlb_request_address=0;
+volatile u64 tlb_request_generation=0;
+volatile u64 tlb_ack_generation[256]{};
 bool initialized = false;
 bool timer_enabled = false;
 u32 timer_frequency = 0;
@@ -111,6 +116,44 @@ bool send_self_ipi(u8 vector) {
     write_register(kIcrLow,static_cast<u32>(vector)|(1U<<14)|(1U<<18));
     return wait_icr();
 }
+
+bool register_online_cpu(u32 apic_id) {
+    if(!initialized||apic_id>255||apic_id==local_id) return false;
+    for(u32 i=0;i<online_apic_count;++i) if(online_apic_ids[i]==apic_id) return true;
+    if(online_apic_count>=64) return false;
+    online_apic_ids[online_apic_count++]=apic_id;
+    return true;
+}
+void handle_tlb_shootdown() {
+    const u32 id=read_register(kId)>>24;
+    const u64 generation=__atomic_load_n(&tlb_request_generation,__ATOMIC_ACQUIRE);
+    const u64 address=__atomic_load_n(&tlb_request_address,__ATOMIC_ACQUIRE);
+    asm volatile("invlpg (%0)"::"r"(address):"memory");
+    if(id<256) __atomic_store_n(&tlb_ack_generation[id],generation,__ATOMIC_RELEASE);
+    eoi();
+}
+bool broadcast_tlb_shootdown(u64 virtual_address) {
+    if(!initialized) return true;
+    if(!virtual_address) return false;
+    if(!online_apic_count) return true;
+    __atomic_store_n(&tlb_request_address,virtual_address,__ATOMIC_RELEASE);
+    const u64 generation=__atomic_add_fetch(&tlb_request_generation,1ULL,__ATOMIC_ACQ_REL);
+    for(u32 i=0;i<online_apic_count;++i)
+        if(!send_ipi(online_apic_ids[i],0xF2)) return false;
+    for(u32 attempt=0;attempt<10000000;++attempt) {
+        bool complete=true;
+        for(u32 i=0;i<online_apic_count;++i) {
+            const u32 id=online_apic_ids[i];
+            if(__atomic_load_n(&tlb_ack_generation[id],__ATOMIC_ACQUIRE)!=generation) {
+                complete=false; break;
+            }
+        }
+        if(complete) return true;
+        asm volatile("pause");
+    }
+    return false;
+}
+
 bool timer_active(){return timer_enabled;}
 bool initialize_timer(u32 frequency_hz) {
     if(!initialized || !frequency_hz || frequency_hz>1000 || timer_enabled) return false;
@@ -149,4 +192,8 @@ bool self_test() {
     if(!(flags&(1ULL<<9))) disable_interrupts();
     return sent&&received&&received_ipis==before+1;
 }
+}
+
+extern "C" void zenith_arch_tlb_shootdown(zenith::u64 virtual_address) {
+    (void)zenith::arch::x86_64::apic::broadcast_tlb_shootdown(virtual_address);
 }
