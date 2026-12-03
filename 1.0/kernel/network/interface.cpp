@@ -247,7 +247,11 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
     if(connection->state!=TcpConnectionState::Established) return Status::Unsupported;
     if(ack&&connection->transmit_pending) {
         const u32 expected_ack=connection->unacked_sequence+connection->unacked_length;
-        if(static_cast<i32>(segment.acknowledgement-expected_ack)>=0)
+        const bool acknowledges_pending=
+            static_cast<i32>(segment.acknowledgement-expected_ack)>=0;
+        const bool not_beyond_sent=
+            static_cast<i32>(connection->local_sequence-segment.acknowledgement)>=0;
+        if(acknowledges_pending&&not_beyond_sent)
             connection->transmit_pending=false;
     }
     if(segment.payload_size||fin) {
@@ -458,6 +462,7 @@ Status send_tcp(u16 local_port,u32 remote_ip,u16 remote_port,const void* payload
     if(!local_port||!remote_ip||!remote_port||(!payload&&size)||size>1460) return Status::InvalidArgument;
     TcpConnection* connection=find_tcp_connection(remote_ip,local_port,remote_port);
     if(!connection||connection->state!=TcpConnectionState::Established) { debug_marker("ZENITH_TCP_SEND_NO_CONNECTION\\n"); return Status::Unsupported; }
+    if(size&&connection->transmit_pending) return Status::Unsupported;
     const Status result=transmit_tcp(remote_ip,connection->remote_mac,local_port,remote_port,
                                      connection->local_sequence,connection->remote_sequence,
                                      size?0x18:0x10,payload,size);
