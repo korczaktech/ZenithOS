@@ -58,6 +58,8 @@ void initialize_gdt_tss() {
 }
 volatile u64 timer_ticks = 0;
 volatile u64 breakpoint_count = 0;
+volatile u64 irq_self_test_ticks = 0;
+void irq_self_test_handler(void*) { irq_self_test_ticks = irq_self_test_ticks + 1; }
 struct IrqRegistration { zenith::arch::x86_64::IrqHandler handler; void* context; };
 IrqRegistration irq_handlers[16]{};
 bool irq_controller_initialized = false;
@@ -249,13 +251,18 @@ extern "C" int zenith_interrupt_self_test() {
     asm volatile("int3");
     if (breakpoint_count != before_breakpoint + 1) return 1;
 
+    if (!zenith::arch::x86_64::register_irq_handler(0, irq_self_test_handler, nullptr))
+        return 3;
+    irq_self_test_ticks = 0;
     const u64 before_timer = timer_ticks;
     zenith::arch::x86_64::enable_interrupts();
     while (timer_ticks < before_timer + 3) {
         asm volatile("hlt");
     }
     zenith::arch::x86_64::disable_interrupts();
-    return timer_ticks >= before_timer + 3 ? 0 : 2;
+    const bool delivered = irq_self_test_ticks >= 3;
+    if (!zenith::arch::x86_64::unregister_irq_handler(0)) return 4;
+    return delivered && timer_ticks >= before_timer + 3 ? 0 : 2;
 }
 
 extern "C" void zenith_arch_set_kernel_stack(zenith::u64 stack_top) { if (user_mode_initialized && stack_top) tss.rsp0 = stack_top; }
@@ -283,7 +290,7 @@ bool unregister_irq_handler(u8 irq) {
         if (flags & (1ULL << 9)) enable_interrupts();
         return false;
     }
-    set_irq_mask(irq, true);
+    if (irq != 0) set_irq_mask(irq, true); // PIT IRQ0 remains enabled for the scheduler.
     irq_handlers[irq] = {};
     if (flags & (1ULL << 9)) enable_interrupts();
     return true;
