@@ -62,6 +62,7 @@ u32 rx_head = 0;
 u32 tx_tail = 0;
 bool initialized = false;
 Statistics stats{};
+u8 device_mac[6]{};
 
 u32 read_register(u32 offset) {
     return registers[offset / 4];
@@ -187,6 +188,7 @@ bool initialize_device(Device& device) {
     const u32 ral = static_cast<u32>(mac_words[0]) |
                     (static_cast<u32>(mac_words[1]) << 16);
     const u32 rah = static_cast<u32>(mac_words[2]) | (1U << 31);
+    for (u32 i = 0; i < 6; ++i) device_mac[i] = static_cast<u8>(mac_words[i / 2] >> ((i & 1U) * 8));
     write_register(kRegRal, ral);
     write_register(kRegRah, rah);
 
@@ -228,6 +230,11 @@ const Driver kDriver{
 
 const Driver* driver() { return &kDriver; }
 bool ready() { return initialized; }
+bool mac_address(u8 output[6]) {
+    if (!initialized || !output) return false;
+    for (u32 i = 0; i < 6; ++i) output[i] = device_mac[i];
+    return true;
+}
 Statistics statistics() { return stats; }
 
 Status send(const void* frame, u16 length) {
