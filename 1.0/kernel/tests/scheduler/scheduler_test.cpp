@@ -13,12 +13,15 @@ bool expect(bool value, const char* message) {
 int main() {
     bool ok = true;
     ok &= expect(initialize(), "scheduler initializes once");
+    ok &= expect(!initialize(), "scheduler rejects duplicate initialization");
     const auto first_id = create_thread(empty_thread);
     const auto second_id = create_thread(empty_thread);
     ok &= expect(first_id != 0 && second_id != 0 && first_id != second_id, "thread IDs are unique");
     ok &= expect(create_thread(nullptr) == 0, "null entry is rejected");
     ok &= expect(created_threads() == 2, "created thread count");
     ok &= expect(start(), "scheduler host test starts");
+    ok &= expect(create_thread(empty_thread) == 0, "thread creation is rejected after scheduling starts");
+    ok &= expect(created_threads() == 2, "thread count remains stable after start");
     InterruptFrame boot_frame{};
     auto* first_frame = on_interrupt(&boot_frame);
     ok &= expect(first_frame && first_frame != &boot_frame, "boot context switches to first ready thread");
