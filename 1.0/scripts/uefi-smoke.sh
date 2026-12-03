@@ -10,7 +10,7 @@ if [[ -z "$OVMF_CODE" ]]; then for p in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/sha
 if [[ -z "$OVMF_VARS" ]]; then for p in /usr/share/OVMF/OVMF_VARS_4M.fd /usr/share/OVMF/OVMF_VARS.fd /usr/share/edk2/ovmf/OVMF_VARS.fd; do [[ -f "$p" ]] && OVMF_VARS="$p" && break; done; fi
 [[ -f "$OVMF_CODE" && -f "$OVMF_VARS" ]] || { echo "OVMF ausente" >&2; exit 1; }
 bash scripts/create-esp.sh "$BUILD_DIR"; cp "$OVMF_VARS" "$BUILD_DIR/OVMF_VARS.fd"
-SERIAL="$BUILD_DIR/uefi-smoke.log"; DEBUG="$BUILD_DIR/kernel-debug.log"; rm -f "$SERIAL" "$DEBUG"
+SERIAL="$BUILD_DIR/uefi-smoke.log"; DEBUG="$BUILD_DIR/kernel-debug.log"; TCP_RESULT="$BUILD_DIR/tcp-test-result.log"; rm -f "$SERIAL" "$DEBUG" "$TCP_RESULT"
 send_command() {
   local command="$1"
   local i
@@ -31,7 +31,7 @@ set +e
   done
   tcp_response_hex="$(timeout 4 bash -c 'exec 3<>/dev/tcp/127.0.0.1/44242; printf "ZENITH_TCP_ECHO_TEST" >&3; timeout 2 dd bs=1 count=20 status=none <&3 | od -An -tx1 | tr -d " \\n"' 2>/dev/null || true)"
   if [[ "$tcp_response_hex" == "5a454e4954485f5443505f4543484f5f54455354" ]]; then
-    printf 'ZENITH_TCP_HOST_TEST_PASS\\n' >> "$DEBUG"
+    printf 'PASS\\n' > "$TCP_RESULT"
   else
     printf 'TCP echo host test failed, response hex: %s\\n' "$tcp_response_hex" >&2
   fi
@@ -99,7 +99,7 @@ grep -q ZENITH_USB_BLOCK_DEVICE_READY "$DEBUG" || { echo "dispositivo de bloco U
 grep -q ZENITH_USB_BLOCK_READ_PASS "$DEBUG" || { echo "leitura de setor pela API de bloco falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_USB_BLOCK_FLUSH_PASS "$DEBUG" || { echo "flush do dispositivo de bloco USB falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_NETWORK_INTERFACE_READY "$DEBUG" || { echo "Interface ARP/ICMPv4 não inicializou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
-grep -q ZENITH_TCP_HOST_TEST_PASS "$DEBUG" || { echo "TCP echo test through QEMU host forwarding failed:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q "^PASS$" "$TCP_RESULT" || { echo "TCP echo test through QEMU host forwarding failed:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_DHCP_BOUND "$DEBUG" || { echo "Cliente DHCP não recebeu uma concessão:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_PCI_ENUMERATION_PASS "$DEBUG" || { echo "Enumeração PCI falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_DRIVER_FRAMEWORK_PASS "$DEBUG" || { echo "Invariantes do ZDF falharam:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
