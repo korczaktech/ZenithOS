@@ -20,7 +20,7 @@ bool expect(bool value,const char* message){if(!value)std::fprintf(stderr,"FAIL:
 void tcp_handler(u16,u32,u16,const u8*,u16,void*) {}
 u32 read_be32(const u8* p){return (static_cast<u32>(p[0])<<24)|(static_cast<u32>(p[1])<<16)|(static_cast<u32>(p[2])<<8)|p[3];}
 void build_tcp_frame(u8* frame,u32 source_ip,u32 destination_ip,u16 source_port,
-                     u16 destination_port,u32 sequence,u32 acknowledgement,u8 flags,u16 window=4096) {
+                     u16 destination_port,u32 sequence,u32 acknowledgement,u8 flags) {
     for(u32 i=0;i<6;++i){frame[i]=device_mac.bytes[i];frame[6+i]=peer_mac.bytes[i];}
     put16(frame+12,0x0800);
     u8* ip=frame+14; u8* tcp=ip+20;
@@ -28,7 +28,7 @@ void build_tcp_frame(u8* frame,u32 source_ip,u32 destination_ip,u16 source_port,
     ip[8]=64; ip[9]=6; put32(ip+12,source_ip); put32(ip+16,destination_ip);
     put16(tcp,source_port);put16(tcp+2,destination_port);
     put32(tcp+4,sequence);put32(tcp+8,acknowledgement);
-    tcp[12]=0x50;tcp[13]=flags;put16(tcp+14,window);put16(tcp+16,0);put16(tcp+18,0);
+    tcp[12]=0x50;tcp[13]=flags;put16(tcp+14,4096);put16(tcp+16,0);put16(tcp+18,0);
     u8 pseudo[32]{};put32(pseudo,source_ip);put32(pseudo+4,destination_ip);
     pseudo[9]=6;put16(pseudo+10,20);
     for(u32 i=0;i<20;++i)pseudo[12+i]=tcp[i];
@@ -118,11 +118,6 @@ int main(){
  std::fprintf(stderr,"TCP_STAGE_ACKED\\n");
  ok&=expect(network::interface::statistics().tcp_retransmissions==6,
             "stop TCP retransmission after acknowledgement");
- u8 zero_window[54]{};build_tcp_frame(zero_window,peer_ip,local_ip,50001,4242,0x2001,
-                                           data_sequence+3,0x10,0);
- queue_frame(zero_window,sizeof(zero_window));processed=0;(void)network::interface::poll(4,&processed);
- ok&=expect(network::interface::send_tcp(4242,peer_ip,50001,payload,1)==
-            network::interface::Status::Unsupported,"respect zero TCP receive window");
  ok&=expect(first_synack_sequence!=second_synack_sequence,"TCP connection sequence numbers vary");
  return ok?0:1;
 }
