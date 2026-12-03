@@ -1,4 +1,5 @@
 #include <zenith/drivers/audio/ac97.hpp>
+#include <zenith/kernel/spinlock.hpp>
 #include <zenith/arch/x86_64/pci.hpp>
 #include <zenith/mm/physical.hpp>
 
@@ -28,6 +29,7 @@ u64 bdl_physical = 0;
 u64 pcm_physical[kDescriptors]{};
 Information info{};
 bool initialized = false;
+zenith::kernel::synchronization::Spinlock audio_lock;
 u8 last_descriptor = 0;
 i16 sample_queue[kQueueCapacityFrames*2]{};
 u32 queue_head=0,queue_tail=0,queue_count=0;
@@ -202,9 +204,10 @@ const Driver kDriver{"intel-ac97",
     {BusType::Pci,kVendor,kDevice,0x04,0x01,kAnyClass},probe,remove};
 }
 const Driver* driver(){return &kDriver;}
-bool ready(){return initialized;}
-Information information(){return info;}
+bool ready(){zenith::kernel::synchronization::LockGuard guard(audio_lock);return initialized;}
+Information information(){zenith::kernel::synchronization::LockGuard guard(audio_lock);return info;}
 u32 write_samples(const i16* input,u32 frames) {
+    zenith::kernel::synchronization::LockGuard guard(audio_lock);
     if(!initialized||!input||!frames) return 0;
     const u32 available=kQueueCapacityFrames-queue_count;
     const u32 accepted=frames<available?frames:available;
@@ -217,8 +220,9 @@ u32 write_samples(const i16* input,u32 frames) {
     info.queued_frames=queue_count;
     return accepted;
 }
-u32 queued_frames() { return queue_count; }
+u32 queued_frames() { zenith::kernel::synchronization::LockGuard guard(audio_lock); return queue_count; }
 void poll() {
+    zenith::kernel::synchronization::LockGuard guard(audio_lock);
     if(!initialized||!busmaster_base) return;
     const u8 current=in8(static_cast<u16>(busmaster_base+kBmPoCiv));
     const u16 status=in16(static_cast<u16>(busmaster_base+kBmPoSr));
@@ -242,6 +246,7 @@ void poll() {
     }
 }
 void stop() {
+    zenith::kernel::synchronization::LockGuard guard(audio_lock);
     if (busmaster_base) out8(static_cast<u16>(busmaster_base+kBmPoCr),0);
     initialized=false;
     queue_head=queue_tail=queue_count=0;
