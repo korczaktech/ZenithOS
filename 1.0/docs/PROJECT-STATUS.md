@@ -18,7 +18,7 @@
 - Fase 14 — Segurança: principals, ACLs, capabilities e autorização aplicada a handles de I/O concluídos e validados em build, 14 testes CTest, QEMU/OVMF e GDB (workflow #347, run ID 46982777805).
 - Fase 15 — Syscalls: ABI x86_64 v1.0 via int 0x80, despacho, validação CPL0 e integração com scheduler/temporizador implementados e validados em build, 15 testes CTest, QEMU/OVMF e GDB (workflow #352, run ID 46984954998).
 - Fase 16 — Ambiente de usuário: concluída e validada em build, 16 testes CTest, QEMU/OVMF e GDB (workflow #364, run ID 46999374693).
-- Próxima fase: 17 — Interface do sistema.
+- Fase 17 — Interface do sistema: shell Zeus serial integrado ao boot, comandos nativos básicos, prompt e sessão local; validação CI pendente.
 - Versão: 0.0.1.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
@@ -69,7 +69,7 @@
 | Carregador de usuário | Parser ELF64 ET_EXEC estático, validação de segmentos e mapeamento W^X; validado em CTest e QEMU/OVMF; sem linker dinâmico | include/zenith/process/elf.hpp e kernel/process/elf.cpp |
 | Biblioteca de syscalls de usuário | Wrappers freestanding para syscalls ABI v1.1; compilação validada em CI | include/zenith/user/syscall.hpp |
 | User space | GDT/TSS, processos, carregador ELF64 estático, memória isolada, Ring 3, syscalls CPL3 e wrappers mínimos; fase 16 validada em CI | docs/PHASE-16.md e kernel/process |
-| Zeus / interface do sistema | Planejados | Fase 17 |
+| Zeus / interface do sistema | Implementação inicial integrada; validação CI pendente | kernel/core/kernel.cpp, docs/PHASE-17.md; shell serial em Ring 0, sem desktop ou sessões autenticadas |
 
 ## Classificação
 
