@@ -1,0 +1,45 @@
+# Fase 18 — Recursos avançados
+
+**Estado:** em desenvolvimento; fundações de protocolos e formatos implementadas, integração com hardware pendente.  
+**Plataforma-alvo:** x86_64 / UEFI.  
+**Dependências:** fases 6, 10, 11, 13 e 16.
+
+## Entregas desta etapa
+
+- Rede: analisadores sem alocação dinâmica para Ethernet (incluindo VLAN simples), IPv4 e UDP; validação de tamanhos, fragmentação IPv4 e checksum do cabeçalho.
+- Áudio: buffer circular de PCM com formatos mono/estéreo de 8, 16, 24 e 32 bits, controle de capacidade e estatísticas de underrun/overrun.
+- USB: caminhamento seguro de descritores e validação de descritores de configuração, interfaces e endpoints.
+- Energia/ACPI: validação de RSDP e tabelas SDT, checksums e leitura de entradas de processadores e IOAPIC da MADT.
+- SMP: tabela fixa de CPUs descobertas e máquina de estados para acompanhar descoberta, inicialização, operação, falha e desligamento lógico.
+- Build: objetos freestanding integrados ao ELF do kernel e teste host-side adicionado ao CTest.
+
+## Limites atuais — não anunciar como suporte funcional
+
+- Rede ainda não possui driver de NIC, transmissão/recepção DMA, ARP, IPv6, ICMP, TCP, sockets ou integração com processos.
+- Áudio ainda não possui driver de controlador, mixer, temporização por hardware ou reprodução física.
+- USB ainda não possui controlador xHCI/EHCI, enumeração no barramento, transferências, interrupções ou USB mass storage.
+- ACPI ainda não executa transições de energia, sleep, reboot ou shutdown; não há gerenciamento térmico/bateria.
+- SMP ainda não inicia APs por INIT/SIPI, não configura Local APIC por CPU e não possui scheduler multicore nem primitivas de sincronização SMP-safe.
+- Nenhum suporte físico é declarado com base apenas nos parsers e estruturas desta etapa.
+
+## Testes
+
+O teste `phase18-advanced-resource-foundations` verifica:
+- parsing Ethernet/IPv4/UDP, limites e checksum IPv4;
+- escrita/leitura PCM, preservação da ordem e underrun;
+- validação de descritores USB e rejeição de contagem inconsistente;
+- checksums RSDP e parsing de entradas MADT de CPU/IOAPIC;
+- invariantes e transições permitidas da topologia SMP.
+
+A conclusão da Fase 18 exige, além desses testes, drivers e caminhos de hardware funcionais, integração de rede/áudio/USB/ACPI/SMP no boot, testes QEMU com dispositivos emulados e validação em hardware para cada classe declarada suportada.
+
+## Próximos marcos obrigatórios
+
+1. Driver de rede para NIC emulada no QEMU e pilha ARP/IPv4/ICMP/UDP; depois TCP e sockets.
+2. Driver de áudio emulado, buffers DMA e reprodução PCM verificável.
+3. Controlador xHCI, enumeração e transferências de controle/bulk/interrupt.
+4. ACPI MADT/FADT, Local APIC, temporizadores e operações seguras de reboot/shutdown.
+5. Inicialização AP INIT/SIPI, TLB shootdown, locks SMP-safe e scheduler por CPU.
+6. Testes de integração, falhas de dispositivo, concorrência, estabilidade e compatibilidade.
+
+A fase permanece **incompleta** até que esses marcos sejam implementados e aprovados.

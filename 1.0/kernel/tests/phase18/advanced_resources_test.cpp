@@ -1,0 +1,43 @@
+#include <zenith/network/packet.hpp>
+#include <zenith/audio/pcm.hpp>
+#include <zenith/usb/descriptors.hpp>
+#include <zenith/power/acpi.hpp>
+#include <zenith/smp/topology.hpp>
+#include <cstdio>
+using namespace zenith;
+static bool expect(bool v,const char* m){if(!v)std::fprintf(stderr,"FAIL: %s\n",m);return v;}
+static u32 processors=0,ioapics=0;
+static bool cpu_cb(void*,const power::acpi::Processor& p){if(p.enabled)++processors;return true;}
+static bool io_cb(void*,const power::acpi::IoApic& a){if(a.address)++ioapics;return true;}
+int main(){
+ bool ok=true;
+ u8 eth[14+20+8+3]{}; eth[12]=0x08;eth[13]=0x00;u8* ip=eth+14;ip[0]=0x45;ip[2]=0;ip[3]=31;ip[8]=64;ip[9]=17;ip[12]=10;ip[15]=1;ip[16]=10;ip[19]=2;
+ u8* udp=ip+20;udp[0]=0x04;udp[1]=0xD2;udp[2]=0x00;udp[3]=0x35;udp[4]=0;udp[5]=11;udp[8]='a';udp[9]='b';udp[10]='c';
+ const u16 sum=network::checksum(ip,20);ip[10]=static_cast<u8>(sum>>8);ip[11]=static_cast<u8>(sum);
+ network::EthernetFrame ef{};network::Ipv4Packet packet{};network::UdpDatagram datagram{};
+ ok&=expect(network::parse_ethernet(eth,sizeof(eth),&ef)==network::Status::Success&&ef.ether_type==0x0800,"Ethernet frame");
+ ok&=expect(network::parse_ipv4(ef.payload,ef.payload_size,true,&packet)==network::Status::Success&&packet.protocol==17,"IPv4 validation/checksum");
+ ok&=expect(network::parse_udp(packet.payload,packet.payload_size,&datagram)==network::Status::Success&&datagram.destination_port==53&&datagram.payload_size==3,"UDP datagram");
+ ip[10]^=1;ok&=expect(network::parse_ipv4(ip,31,true,&packet)==network::Status::ChecksumError,"IPv4 checksum rejection");
+ u8 audio_storage[16]{};audio::RingBuffer ring{};ok&=expect(ring.initialize(audio_storage,sizeof(audio_storage),{48000,2,16}),"PCM initialization");
+ i16 samples[6]={1,2,3,4,5,6};u64 count=0;ok&=expect(ring.write(samples,3,&count)==audio::Status::Success&&count==3,"PCM write");
+ i16 output[6]{};ok&=expect(ring.read(output,3,&count)==audio::Status::Success&&output[5]==6&&ring.validate(),"PCM read/order");
+ ok&=expect(ring.read(output,1,&count)==audio::Status::Empty&&count==0,"PCM underrun");
+ u8 config[]={9,2,25,0,1,1,0,0x80,50,9,4,0,0,1,0xFF,0,0,0,7,5,0x81,2,64,0,1};
+ u32 dc=0,ic=0,ec=0;ok&=expect(usb::validate_configuration(config,sizeof(config),&dc,&ic,&ec)==usb::Status::Success&&dc==3&&ic==1&&ec==1,"USB configuration descriptors");
+ config[13]=0;ok&=expect(usb::validate_configuration(config,sizeof(config),&dc,&ic,&ec)==usb::Status::Malformed,"USB endpoint count mismatch");
+ u8 rsdp[36]{};const char sig[]="RSD PTR ";for(u32 i=0;i<8;++i)rsdp[i]=sig[i];rsdp[15]=2;rsdp[20]=36;
+ rsdp[8]=static_cast<u8>(0U-power::acpi::checksum(rsdp,20));rsdp[32]=static_cast<u8>(0U-power::acpi::checksum(rsdp,36));
+ power::acpi::RsdpInfo ri{};ok&=expect(power::acpi::validate_rsdp(rsdp,sizeof(rsdp),&ri)==power::acpi::Status::Success&&ri.revision==2,"ACPI RSDP checksums");
+ rsdp[8]^=1;ok&=expect(power::acpi::validate_rsdp(rsdp,sizeof(rsdp),&ri)==power::acpi::Status::BadChecksum,"ACPI checksum rejection");
+ u8 madt[64]{};madt[0]='A';madt[1]='P';madt[2]='I';madt[3]='C';madt[4]=64;madt[36]=0x00;madt[37]=0x00;madt[38]=0x00;madt[39]=0xFE;
+ madt[44]=0;madt[45]=8;madt[46]=0;madt[47]=0;madt[48]=1;
+ madt[52]=1;madt[53]=12;madt[54]=1;madt[56]=0x00;madt[57]=0x00;madt[58]=0xC0;madt[59]=0xFE;
+ madt[9]=static_cast<u8>(0U-power::acpi::checksum(madt,sizeof(madt)));
+ u32 pc=0,aic=0;processors=ioapics=0;
+ ok&=expect(power::acpi::parse_madt(madt,sizeof(madt),cpu_cb,io_cb,nullptr,&pc,&aic)==power::acpi::Status::Success&&pc==1&&aic==1&&processors==1&&ioapics==1,"ACPI MADT processor and IOAPIC parsing");
+ ok&=expect(smp::initialize()&&smp::add_cpu(0,0,true,true)&&smp::add_cpu(2,2,false,true)&&smp::validate(),"SMP topology discovery");
+ ok&=expect(smp::online_count()==1&&smp::set_state(2,smp::CpuState::Starting)&&smp::set_state(2,smp::CpuState::Online)&&smp::online_count()==2&&smp::validate(),"SMP lifecycle");
+ ok&=expect(!smp::set_state(2,smp::CpuState::Discovered),"SMP invalid transition rejection");
+ std::puts(ok?"PASS: Phase 18 advanced resource foundations":"FAIL: Phase 18 advanced resource foundations");return ok?0:1;
+}

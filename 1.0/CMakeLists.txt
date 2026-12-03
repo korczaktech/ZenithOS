@@ -25,6 +25,12 @@ set(KERNEL_SYSCALL "${OUT_DIR}/kernel-syscall.o")
 set(KERNEL_PROCESS "${OUT_DIR}/kernel-process.o")
 set(KERNEL_PROCESS_ELF "${OUT_DIR}/kernel-process-elf.o")
 set(PROCESS_ELF_TEST "${OUT_DIR}/process-elf-tests.bin")
+set(KERNEL_NETWORK "${OUT_DIR}/kernel-network.o")
+set(KERNEL_AUDIO "${OUT_DIR}/kernel-audio.o")
+set(KERNEL_USB "${OUT_DIR}/kernel-usb.o")
+set(KERNEL_ACPI "${OUT_DIR}/kernel-acpi.o")
+set(KERNEL_SMP "${OUT_DIR}/kernel-smp.o")
+set(PHASE18_TEST "${OUT_DIR}/phase18-tests.bin")
 set(USER_ABI_OBJECT "${OUT_DIR}/user-syscall-abi.o")
 set(SYSCALL_TEST "${OUT_DIR}/syscall-tests.bin")
 set(SECURITY_TEST "${OUT_DIR}/security-tests.bin")
@@ -100,6 +106,34 @@ add_custom_command(OUTPUT "${USER_ABI_OBJECT}"
  COMMAND "${CLANGXX}" ${USER_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/process/user_abi_compile.cpp" -o "${USER_ABI_OBJECT}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/process/user_abi_compile.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/user/syscall.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/types.hpp" VERBATIM)
 add_custom_target(user-abi-library-tests ALL DEPENDS "${USER_ABI_OBJECT}")
+add_custom_command(OUTPUT "${KERNEL_NETWORK}"
+ COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/network/packet.cpp" -o "${KERNEL_NETWORK}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/network/packet.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/network/packet.hpp" VERBATIM)
+add_custom_command(OUTPUT "${KERNEL_AUDIO}"
+ COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/audio/pcm.cpp" -o "${KERNEL_AUDIO}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/audio/pcm.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/audio/pcm.hpp" VERBATIM)
+add_custom_command(OUTPUT "${KERNEL_USB}"
+ COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/usb/descriptors.cpp" -o "${KERNEL_USB}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/usb/descriptors.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/usb/descriptors.hpp" VERBATIM)
+add_custom_command(OUTPUT "${KERNEL_ACPI}"
+ COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/power/acpi.cpp" -o "${KERNEL_ACPI}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/power/acpi.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/power/acpi.hpp" VERBATIM)
+add_custom_command(OUTPUT "${KERNEL_SMP}"
+ COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/smp/topology.cpp" -o "${KERNEL_SMP}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/smp/topology.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/smp/topology.hpp" VERBATIM)
+add_custom_command(OUTPUT "${PHASE18_TEST}"
+ COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -I${CMAKE_CURRENT_SOURCE_DIR}/include
+  "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/phase18/advanced_resources_test.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/kernel/network/packet.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/kernel/audio/pcm.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/kernel/usb/descriptors.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/kernel/power/acpi.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/kernel/smp/topology.cpp" -o "${PHASE18_TEST}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/phase18/advanced_resources_test.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/kernel/network/packet.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/audio/pcm.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/kernel/usb/descriptors.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/power/acpi.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/kernel/smp/topology.cpp" VERBATIM)
+add_custom_target(phase18-tests ALL DEPENDS "${PHASE18_TEST}")
 add_custom_command(OUTPUT "${PROCESS_ELF_TEST}"
  COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -I${CMAKE_CURRENT_SOURCE_DIR}/include -I${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/process "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/process/elf_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/process/elf.cpp" -o "${PROCESS_ELF_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/process/elf_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/process/user_smoke_elf.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/process/elf.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/process/elf.hpp" VERBATIM)
@@ -121,8 +155,8 @@ add_custom_command(OUTPUT "${ABI_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/abi/abi_test.cpp" "${ABI_ASM}" VERBATIM)
 add_custom_target(abi-tests ALL DEPENDS "${ABI_TEST}")
 add_custom_command(OUTPUT "${KERNEL_ELF}"
- COMMAND "${LLD}" -m elf_x86_64 -nostdlib -static -z max-page-size=0x1000 -T "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" -Map=${OUT_DIR}/zenith.map "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_UART}" "${KERNEL_VFS}" "${KERNEL_ZENITHFS}" "${KERNEL_IO}" "${KERNEL_SECURITY}" "${KERNEL_SYSCALL}" "${KERNEL_PROCESS}" "${KERNEL_PROCESS_ELF}" -o "${KERNEL_ELF}"
- DEPENDS "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_UART}" "${KERNEL_VFS}" "${KERNEL_ZENITHFS}" "${KERNEL_IO}" "${KERNEL_SECURITY}" "${KERNEL_SYSCALL}" "${KERNEL_PROCESS}" "${KERNEL_PROCESS_ELF}" "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" VERBATIM)
+ COMMAND "${LLD}" -m elf_x86_64 -nostdlib -static -z max-page-size=0x1000 -T "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" -Map=${OUT_DIR}/zenith.map "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_UART}" "${KERNEL_VFS}" "${KERNEL_ZENITHFS}" "${KERNEL_IO}" "${KERNEL_SECURITY}" "${KERNEL_SYSCALL}" "${KERNEL_PROCESS}" "${KERNEL_PROCESS_ELF}" "${KERNEL_NETWORK}" "${KERNEL_AUDIO}" "${KERNEL_USB}" "${KERNEL_ACPI}" "${KERNEL_SMP}" -o "${KERNEL_ELF}"
+ DEPENDS "${KERNEL_ASM}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_UART}" "${KERNEL_VFS}" "${KERNEL_ZENITHFS}" "${KERNEL_IO}" "${KERNEL_SECURITY}" "${KERNEL_SYSCALL}" "${KERNEL_PROCESS}" "${KERNEL_PROCESS_ELF}" "${KERNEL_NETWORK}" "${KERNEL_AUDIO}" "${KERNEL_USB}" "${KERNEL_ACPI}" "${KERNEL_SMP}" "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" VERBATIM)
 set(ZBL_FLAGS --target=x86_64-pc-windows-msvc -std=c++20 -O2 -ffreestanding -fno-builtin -fno-exceptions -fno-rtti -fno-stack-protector -fno-threadsafe-statics -fno-use-cxa-atexit -mno-red-zone -Wall -Wextra -Werror -I${CMAKE_CURRENT_SOURCE_DIR}/include -I${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/include)
 add_custom_command(OUTPUT "${ZBL_CPP}"
  COMMAND "${CLANGXX}" ${ZBL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/source/main.cpp" -o "${ZBL_CPP}"
@@ -208,5 +242,6 @@ add_test(NAME generic-io-subsystem-test COMMAND "${IO_TEST}")
 add_test(NAME zenith-security-policy-test COMMAND "${SECURITY_TEST}")
 add_test(NAME syscall-abi-and-dispatch-test COMMAND "${SYSCALL_TEST}")
 add_test(NAME user-elf64-validation-test COMMAND "${PROCESS_ELF_TEST}")
+add_test(NAME phase18-advanced-resource-foundations COMMAND "${PHASE18_TEST}")
 add_test(NAME artifact-format-validation COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/validate-artifacts.py" "${KERNEL_ELF}" "${BOOT_EFI}")
 add_custom_target(toolchain-info COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/toolchain-info.sh" USES_TERMINAL)
