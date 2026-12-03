@@ -15,6 +15,7 @@
 #include <zenith/security/security.hpp>
 #include <zenith/syscall/syscall.hpp>
 #include <zenith/arch/x86_64/pci.hpp>
+#include <zenith/drivers/network/e1000.hpp>
 #include <zenith/storage/block.hpp>
 #include <zenith/filesystem/vfs.hpp>
 #include <zenith/filesystem/zenithfs.hpp>
@@ -420,6 +421,10 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     debugcon_write("ZENITH_IO_READY\n");
     debugcon_write("ZENITH_IO_SELF_TEST_PASS\n");
 
+    if (!zenith::abi::succeeded(
+            zenith::drivers::register_driver(zenith::drivers::network::e1000::driver()))) {
+        panic("E1000_DRIVER_REGISTRATION_FAILED");
+    }
     zenith::arch::x86_64::pci::ConfigAccess pci_access{
         [](void*, u8 bus, u8 slot, u8 function, u16 offset) -> u32 {
             return zenith::arch::x86_64::pci::read_config32(bus, slot, function, offset);
