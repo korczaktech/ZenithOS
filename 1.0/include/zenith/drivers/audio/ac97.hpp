@@ -12,6 +12,7 @@ struct Information {
     u32 fifo_errors;
     u32 underruns;
     u32 queued_frames;
+    u32 queued_batches_started;
 };
 const Driver* driver();
 bool ready();
