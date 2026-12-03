@@ -71,7 +71,7 @@ void write_register(u32 offset, u32 value) {
     (void)registers[offset / 4];
 }
 void io_delay() {
-    for (volatile u32 i = 0; i < 100000; ++i) asm volatile("pause");
+    for (u32 i = 0; i < 100000; ++i) asm volatile("pause");
 }
 void* dma_pointer(u64 physical) {
     if (!physical || physical >= 0x100000000ULL) return nullptr;
@@ -149,6 +149,7 @@ bool initialize_device(Device& device) {
     write_register(kRegCtrl, read_register(kRegCtrl) | (1U << 26));
     io_delay();
     write_register(kRegCtrl, read_register(kRegCtrl) & ~(1U << 26));
+    write_register(kRegCtrl, read_register(kRegCtrl) | (1U << 6)); // Force software link-up.
     io_delay();
 
     void* ring_virtual = nullptr;
