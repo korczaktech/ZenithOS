@@ -15,6 +15,21 @@ static bool reset_writer(void*,const power::acpi::GenericAddress& reg,u64 value)
  reset_write_seen=reg.address_space==1&&reg.address==0xCF9&&reg.bit_width==8&&value==6;
  return reset_write_seen;
 }
+struct SleepRegisterFixture { u64 a=1; u64 b=1; bool wrote_a=false; bool wrote_b=false; };
+static bool sleep_reader(void* context,const power::acpi::GenericAddress& reg,u64* value) {
+ auto* fixture=static_cast<SleepRegisterFixture*>(context);
+ if(!fixture||!value)return false;
+ if(reg.address==0x404){*value=fixture->a;return true;}
+ if(reg.address==0x408){*value=fixture->b;return true;}
+ return false;
+}
+static bool sleep_writer(void* context,const power::acpi::GenericAddress& reg,u64 value) {
+ auto* fixture=static_cast<SleepRegisterFixture*>(context);
+ if(!fixture)return false;
+ if(reg.address==0x404){fixture->a=value;fixture->wrote_a=true;return true;}
+ if(reg.address==0x408){fixture->b=value;fixture->wrote_b=true;return true;}
+ return false;
+}
 int main(){
  bool ok=true;
  u8 eth[14+20+8+3]{}; eth[12]=0x08;eth[13]=0x00;u8* ip=eth+14;ip[0]=0x45;ip[2]=0;ip[3]=31;ip[8]=64;ip[9]=17;ip[12]=10;ip[15]=1;ip[16]=10;ip[19]=2;
@@ -60,6 +75,16 @@ int main(){
  fadt[9]^=1;ok&=expect(power::acpi::parse_fadt(fadt,sizeof(fadt),&fi)==power::acpi::Status::BadChecksum,"ACPI FADT checksum rejection");
  power::acpi::FadtInfo mmio_reset=fi;mmio_reset.reset_supported=true;mmio_reset.reset_register.address_space=0;mmio_reset.reset_register.address=0xFEE00000;mmio_reset.reset_register.bit_width=8;
  ok&=expect(power::acpi::execute_platform_reset(mmio_reset)==power::acpi::Status::Unsupported,"ACPI reset rejects unmapped MMIO safely");
+ u8 fadt_sleep[196]{};fadt_sleep[0]='F';fadt_sleep[1]='A';fadt_sleep[2]='C';fadt_sleep[3]='P';fadt_sleep[4]=196;
+ fadt_sleep[64]=0x04;fadt_sleep[65]=0x04;fadt_sleep[68]=0x08;fadt_sleep[69]=0x04;fadt_sleep[89]=2;
+ fadt_sleep[9]=static_cast<u8>(0U-power::acpi::checksum(fadt_sleep,sizeof(fadt_sleep)));
+ power::acpi::FadtInfo sleep_fadt{};
+ ok&=expect(power::acpi::parse_fadt(fadt_sleep,sizeof(fadt_sleep),&sleep_fadt)==power::acpi::Status::Success&&sleep_fadt.sleep_control_supported&&sleep_fadt.pm1a_control.address==0x404&&sleep_fadt.pm1b_control.address==0x408,"ACPI PM1 control block parsing");
+ SleepRegisterFixture sleep_registers{};
+ ok&=expect(power::acpi::request_shutdown(sleep_fadt,5,5,sleep_reader,sleep_writer,&sleep_registers)==power::acpi::Status::Success&&sleep_registers.wrote_a&&sleep_registers.wrote_b,"ACPI S5 shutdown register dispatch");
+ const u64 expected_sleep=(1ULL|(5ULL<<10)|(1ULL<<13));
+ ok&=expect(sleep_registers.a==expected_sleep&&sleep_registers.b==expected_sleep,"ACPI shutdown preserves SCI enable and sets SLP_TYP/SLP_EN");
+ ok&=expect(power::acpi::request_shutdown(sleep_fadt,8,5,sleep_reader,sleep_writer,&sleep_registers)==power::acpi::Status::InvalidArgument,"ACPI rejects invalid sleep type");
 
 
  ok&=expect(smp::initialize()&&smp::add_cpu(0,0,true,true)&&smp::add_cpu(2,2,false,true)&&smp::validate(),"SMP topology discovery");
