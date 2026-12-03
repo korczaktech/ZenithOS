@@ -1,10 +1,12 @@
 #include <zenith/drivers/usb/xhci.hpp>
 #include <zenith/arch/x86_64/pci.hpp>
 #include <zenith/mm/physical.hpp>
+#include <zenith/mm/virtual.hpp>
 
 namespace zenith::drivers::usb::xhci {
 namespace {
 constexpr u32 kMmioSpan = 0x10000;
+constexpr u64 kMmioVirtualBase = 0xFFFFC00000000000ULL;
 constexpr u32 kPageBytes = 4096;
 constexpr u32 kCommandRingEntries = 256;
 constexpr u32 kEventRingEntries = 256;
@@ -33,6 +35,7 @@ static_assert(sizeof(Trb) == 16);
 static_assert(sizeof(ErstEntry) == 16);
 
 volatile u32* mmio = nullptr;
+u32 mapped_mmio_pages = 0;
 volatile u32* operational = nullptr;
 u64 dcbaa_physical = 0;
 u64 command_ring_physical = 0;
@@ -63,6 +66,36 @@ bool wait_mask(u32 offset,u32 mask,u32 expected) {
     }
     return false;
 }
+bool map_mmio(u64 physical_base) {
+    const u64 page_base = physical_base & ~0xFFFULL;
+    const u64 offset = physical_base & 0xFFFULL;
+    const u64 bytes = offset + kMmioSpan;
+    const u32 pages = static_cast<u32>((bytes + 0xFFFULL) / 0x1000ULL);
+    if (!pages || pages > 17 || page_base > 0x000FFFFFFFFFF000ULL ||
+        page_base + static_cast<u64>(pages - 1) * 0x1000ULL > 0x000FFFFFFFFFF000ULL)
+        return false;
+    for (u32 i = 0; i < pages; ++i) {
+        if (!mm::virtual_memory::map_kernel_mmio_page(
+                kMmioVirtualBase + static_cast<u64>(i) * 0x1000ULL,
+                page_base + static_cast<u64>(i) * 0x1000ULL)) {
+            for (u32 j = 0; j < i; ++j)
+                mm::virtual_memory::unmap_kernel_mmio_page(
+                    kMmioVirtualBase + static_cast<u64>(j) * 0x1000ULL);
+            return false;
+        }
+    }
+    mapped_mmio_pages = pages;
+    mmio = reinterpret_cast<volatile u32*>(kMmioVirtualBase + offset);
+    return true;
+}
+void unmap_mmio() {
+    for (u32 i = 0; i < mapped_mmio_pages; ++i)
+        mm::virtual_memory::unmap_kernel_mmio_page(
+            kMmioVirtualBase + static_cast<u64>(i) * 0x1000ULL);
+    mapped_mmio_pages = 0;
+    mmio = nullptr;
+    operational = nullptr;
+}
 void* dma_ptr(u64 physical) {
     if(!physical || physical>=0x100000000ULL) return nullptr;
     return reinterpret_cast<void*>(physical);
@@ -91,18 +124,17 @@ bool initialize_controller(Device& device) {
     u64 base=0;
     for(u8 i=0;i<device.resource_count;++i) {
         const Resource& r=device.resources[i];
-        if(r.type==ResourceType::Mmio && r.base && r.base<0x100000000ULL &&
-           !(r.base&0xFFFULL)) { base=r.base; break; }
+        if(r.type==ResourceType::Mmio && r.base &&
+           r.base <= 0x000FFFFFFFFFF000ULL && r.base + kMmioSpan > r.base) { base=r.base; break; }
     }
     if(!base) { debug_marker("XHCI_NO_MMIO_BAR\n"); return false; }
     debug_marker("XHCI_BAR_FOUND\n");
-    mmio=static_cast<volatile u32*>(dma_ptr(base));
-    if(!mmio) return false;
+    if(!map_mmio(base)) { debug_marker("XHCI_MMIO_MAP_FAILED\\n"); return false; }
 
     const u32 command=arch::x86_64::pci::read_config32(device.bus_number,device.slot,device.function,4);
     if(!arch::x86_64::pci::write_config32(device.bus_number,device.slot,device.function,4,
                                           (command&0xFFFFU)|0x0006U)) {
-        mmio=nullptr; return false;
+        unmap_mmio(); return false;
     }
 
     debug_marker("XHCI_PCI_ENABLED\n");
@@ -124,7 +156,7 @@ bool initialize_controller(Device& device) {
     operational=reinterpret_cast<volatile u32*>(reinterpret_cast<volatile u8*>(mmio)+cap_length);
     const u32 max_slots= hcs1&0xFFU;
     const u32 max_ports=(hcs1>>24)&0xFFU;
-    if(!max_slots || !(read32(cap_length+kPageSize)&1U)) { mmio=nullptr; operational=nullptr; return false; }
+    if(!max_slots || !(read32(cap_length+kPageSize)&1U)) { unmap_mmio(); return false; }
 
     debug_marker("XHCI_PAGESIZE_OK\n");
     if((read32(cap_length+kUsbSts)&kStsHalted)==0) {
@@ -184,7 +216,7 @@ void remove(Device&) {
         write32(offset+kUsbCmd,read32(offset+kUsbCmd)&~kCmdRun);
         (void)wait_mask(offset+kUsbSts,kStsHalted,kStsHalted);
     }
-    controller_ready=false; info={}; release_dma(); mmio=nullptr; operational=nullptr;
+    controller_ready=false; info={}; release_dma(); unmap_mmio();
 }
 const Driver kDriver{"xhci-controller",
     {BusType::Pci,kAnyId,kAnyId,0x0C,0x03,0x30},probe,remove};
