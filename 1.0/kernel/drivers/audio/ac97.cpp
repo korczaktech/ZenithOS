@@ -95,11 +95,11 @@ bool prepare_tone() {
             release_dma();
             return false;
         }
-        auto* samples = static_cast<s16*>(dma_pointer(pcm_physical[descriptor]));
+        auto* samples = static_cast<i16*>(dma_pointer(pcm_physical[descriptor]));
         if (!samples) { release_dma(); return false; }
         for (u32 frame=0; frame<1024; ++frame) {
             const u32 phase = ((descriptor*1024U+frame)*kSampleRate/109U)%kSampleRate;
-            const s16 sample = phase < (kSampleRate/2U) ? 12000 : -12000;
+            const i16 sample = phase < (kSampleRate/2U) ? 12000 : -12000;
             samples[frame*2U] = sample;
             samples[frame*2U+1U] = sample;
         }
