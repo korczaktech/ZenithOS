@@ -250,11 +250,10 @@ extern "C" [[noreturn]] void zenith_smp_ap_entry(u32 apic_id) {
     for(u32 i=0;i<platform_processor_count;++i) {
         if(platform_processors[i].apic_id==apic_id) {
             (void)zenith::smp::set_state(apic_id,zenith::smp::CpuState::Online);
+            __atomic_store_n(&ap_online_flags[i],1U,__ATOMIC_RELEASE);
             break;
         }
     }
-    if(apic_id<zenith::smp::kMaximumCpus)
-        __atomic_store_n(&ap_online_flags[apic_id],1U,__ATOMIC_RELEASE);
     zenith::arch::x86_64::enable_interrupts();
     for(;;) asm volatile("hlt" ::: "memory");
 }
@@ -287,16 +286,16 @@ bool start_application_processors() {
         if(!cpu.enabled) continue;
         zenith::smp::CpuInfo state{};
         if(!zenith::smp::get_cpu(cpu.apic_id,&state)||state.bootstrap) continue;
-        if(cpu.apic_id>=zenith::smp::kMaximumCpus||cpu.apic_id>255) {
+        if(cpu.apic_id>255) {
             (void)zenith::smp::set_state(cpu.apic_id,zenith::smp::CpuState::Offline);
             continue;
         }
         if(!zenith::smp::set_state(cpu.apic_id,zenith::smp::CpuState::Starting)) continue;
         auto* stack_field=reinterpret_cast<volatile u64*>(trampoline_physical+offset(ap_trampoline_stack));
-        *stack_field=reinterpret_cast<u64>(&ap_kernel_stacks[cpu.apic_id][sizeof(ap_kernel_stacks[cpu.apic_id])]);
+        *stack_field=reinterpret_cast<u64>(&ap_kernel_stacks[i][sizeof(ap_kernel_stacks[i])]);
         auto* id_field=reinterpret_cast<volatile u32*>(trampoline_physical+offset(ap_trampoline_apic_id));
         *id_field=cpu.apic_id;
-        __atomic_store_n(&ap_online_flags[cpu.apic_id],0U,__ATOMIC_RELEASE);
+        __atomic_store_n(&ap_online_flags[i],0U,__ATOMIC_RELEASE);
         if(!zenith::arch::x86_64::apic::send_init_assert(cpu.apic_id)) {
             (void)zenith::smp::set_state(cpu.apic_id,zenith::smp::CpuState::Failed);
             continue;
@@ -309,7 +308,7 @@ bool start_application_processors() {
         if(started) started=zenith::arch::x86_64::apic::send_startup(cpu.apic_id,8);
         bool online=false;
         for(u32 attempt=0;attempt<10000000;++attempt) {
-            if(__atomic_load_n(&ap_online_flags[cpu.apic_id],__ATOMIC_ACQUIRE)) {
+            if(__atomic_load_n(&ap_online_flags[i],__ATOMIC_ACQUIRE)) {
                 online=true; break;
             }
             asm volatile("pause");
@@ -569,7 +568,10 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
         debugcon_write("ZENITH_SMP_MULTICORE_DISCOVERED\\n");
     if (platform_processor_count > 1) {
         if (!start_application_processors()) panic("SMP_AP_STARTUP_FAILED");
-        if (zenith::smp::online_count() != platform_processor_count)
+        u32 expected_online=0;
+        for(u32 i=0;i<platform_processor_count;++i)
+            if(platform_processors[i].enabled) ++expected_online;
+        if (zenith::smp::online_count() != expected_online)
             panic("SMP_AP_ONLINE_COUNT_MISMATCH");
         debugcon_write("ZENITH_SMP_AP_STARTUP_PASS\\n");
     }
