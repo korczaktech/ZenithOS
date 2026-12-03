@@ -16,6 +16,12 @@ constexpr u32 kPageSize = 0x08;
 constexpr u32 kCrcr = 0x18;
 constexpr u32 kDcbaap = 0x30;
 constexpr u32 kConfig = 0x38;
+constexpr u32 kPortStatusBase = 0x400;
+constexpr u32 kPortStride = 0x10;
+constexpr u32 kPortConnected = 1U;
+constexpr u32 kPortEnabled = 1U << 1;
+constexpr u32 kPortReset = 1U << 4;
+constexpr u32 kPortPower = 1U << 9;
 constexpr u32 kCmdRun = 1U;
 constexpr u32 kCmdReset = 1U << 1;
 constexpr u32 kStsHalted = 1U;
@@ -41,6 +47,14 @@ u64 dcbaa_physical = 0;
 u64 command_ring_physical = 0;
 u64 event_ring_physical = 0;
 u64 erst_physical = 0;
+volatile Trb* command_ring = nullptr;
+volatile Trb* event_ring = nullptr;
+u32 command_enqueue_index = 0;
+u32 event_dequeue_index = 0;
+u8 event_cycle = 1;
+u32 xhci_doorbell_offset = 0;
+u32 xhci_runtime_offset = 0;
+u32 xhci_operational_offset = 0;
 Information info{};
 bool controller_ready = false;
 void debug_marker(const char* value) {
@@ -95,6 +109,78 @@ void unmap_mmio() {
     mapped_mmio_pages = 0;
     mmio = nullptr;
     operational = nullptr;
+}
+bool consume_event(Trb* output) {
+    if (!event_ring || !output) return false;
+    const Trb event{event_ring[event_dequeue_index].parameter,
+                    event_ring[event_dequeue_index].status,
+                    event_ring[event_dequeue_index].control};
+    if ((event.control & 1U) != event_cycle) return false;
+    *output = event;
+    ++event_dequeue_index;
+    if (event_dequeue_index == kEventRingEntries) {
+        event_dequeue_index = 0;
+        event_cycle ^= 1U;
+    }
+    write64(xhci_runtime_offset + 0x38,
+            event_ring_physical + static_cast<u64>(event_dequeue_index) * sizeof(Trb) | 8ULL);
+    return true;
+}
+bool submit_command(u8 type, u64 parameter, u32 status, u8 slot_id,
+                    u8* completed_slot = nullptr) {
+    if (!command_ring || command_enqueue_index >= kCommandRingEntries - 1) return false;
+    const u32 index = command_enqueue_index++;
+    const u64 command_physical = command_ring_physical +
+                                 static_cast<u64>(index) * sizeof(Trb);
+    command_ring[index].parameter = parameter;
+    command_ring[index].status = status;
+    command_ring[index].control = (static_cast<u32>(type) << 10) |
+                                  (static_cast<u32>(slot_id) << 24) | 1U;
+    write32(xhci_doorbell_offset, 0);
+    for (u32 attempt = 0; attempt < 10000000; ++attempt) {
+        Trb event{};
+        if (!consume_event(&event)) {
+            asm volatile("pause");
+            continue;
+        }
+        const u32 event_type = (event.control >> 10) & 0x3FU;
+        if (event_type != 33 || event.parameter != command_physical) continue;
+        const u8 completion_code = static_cast<u8>(event.status >> 24);
+        const u8 slot = static_cast<u8>(event.control >> 24);
+        if (completed_slot) *completed_slot = slot;
+        return completion_code == 1;
+    }
+    return false;
+}
+void enumerate_connected_ports(u8 max_ports) {
+    info.connected_ports = 0;
+    info.enabled_slots = 0;
+    const u32 limit = (kMmioSpan - xhci_operational_offset - kPortStatusBase) / kPortStride;
+    if (max_ports > limit) max_ports = static_cast<u8>(limit);
+    for (u8 port = 1; port <= max_ports; ++port) {
+        const u32 offset = xhci_operational_offset + kPortStatusBase +
+                           static_cast<u32>(port - 1) * kPortStride;
+        u32 port_status = read32(offset);
+        if (!(port_status & kPortConnected)) continue;
+        ++info.connected_ports;
+        // Power the port and issue a USB2-compatible reset; USB3 ports use WPR.
+        const u32 speed = (port_status >> 10) & 0xFU;
+        const u32 reset_bit = speed >= 4 ? (1U << 31) : kPortReset;
+        write32(offset, kPortPower | reset_bit);
+        bool reset_complete = false;
+        for (u32 attempt = 0; attempt < 10000000; ++attempt) {
+            port_status = read32(offset);
+            if (!(port_status & reset_bit)) {
+                reset_complete = true;
+                break;
+            }
+            asm volatile("pause");
+        }
+        if (!reset_complete || !(port_status & kPortEnabled)) continue;
+        u8 slot_id = 0;
+        if (submit_command(9, 0, 0, 0, &slot_id) && slot_id != 0)
+            ++info.enabled_slots;
+    }
 }
 void* dma_ptr(u64 physical) {
     if(!physical || physical>=0x100000000ULL) return nullptr;
@@ -180,15 +266,20 @@ bool initialize_controller(Device& device) {
         release_dma(); unmap_mmio(); return false;
     }
     debug_marker("XHCI_DMA_OK\n");
-    auto* command_ring=static_cast<Trb*>(dma_ptr(command_ring_physical));
+    command_ring=static_cast<volatile Trb*>(dma_ptr(command_ring_physical));
+    event_ring=static_cast<volatile Trb*>(dma_ptr(event_ring_physical));
     auto* erst=static_cast<ErstEntry*>(dma_ptr(erst_physical));
-    if(!command_ring || !erst) { release_dma(); unmap_mmio(); return false; }
+    if(!command_ring || !event_ring || !erst) { release_dma(); unmap_mmio(); return false; }
+    command_enqueue_index=0; event_dequeue_index=0; event_cycle=1;
     command_ring[kCommandRingEntries-1].parameter=command_ring_physical;
     command_ring[kCommandRingEntries-1].status=0;
     command_ring[kCommandRingEntries-1].control=(6U<<10)|(1U<<1)|1U;
     erst[0]={event_ring_physical,kEventRingEntries,0};
 
     const u32 op=cap_length;
+    xhci_operational_offset=op;
+    xhci_doorbell_offset=doorbell_offset;
+    xhci_runtime_offset=runtime_offset;
     write64(op+kDcbaap,dcbaa_physical);
     write64(op+kCrcr,command_ring_physical|1ULL);
     write32(op+kConfig,(max_slots<8?max_slots:8));
@@ -203,8 +294,9 @@ bool initialize_controller(Device& device) {
         release_dma(); unmap_mmio(); return false;
     }
     debug_marker("XHCI_RUN_OK\n");
-    info={version,static_cast<u8>(max_slots),static_cast<u8>(max_ports),
+    info={version,static_cast<u8>(max_slots),static_cast<u8>(max_ports),0,0,
           read32(op+kPageSize),true};
+    enumerate_connected_ports(static_cast<u8>(max_ports));
     controller_ready=true;
     (void)hcc1;
     return true;
@@ -217,6 +309,7 @@ void remove(Device&) {
         (void)wait_mask(offset+kUsbSts,kStsHalted,kStsHalted);
     }
     controller_ready=false; info={}; release_dma(); unmap_mmio();
+    command_ring=nullptr; event_ring=nullptr; command_enqueue_index=0; event_dequeue_index=0;
 }
 const Driver kDriver{"xhci-controller",
     {BusType::Pci,kAnyId,kAnyId,0x0C,0x03,0x30},probe,remove};
