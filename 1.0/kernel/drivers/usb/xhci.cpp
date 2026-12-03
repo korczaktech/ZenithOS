@@ -24,7 +24,7 @@ struct __attribute__((packed, aligned(16))) Trb {
     u32 status;
     u32 control;
 };
-struct __attribute__((packed, aligned(64))) ErstEntry {
+struct __attribute__((packed)) ErstEntry {
     u64 segment_base;
     u32 segment_size;
     u32 reserved;
