@@ -47,6 +47,10 @@ int main(){
  u8 ipv6[40+8+11]{};ipv6[0]=0x60;ipv6[4]=0;ipv6[5]=19;ipv6[6]=0;ipv6[7]=64;ipv6[8]=0x20;ipv6[23]=1;ipv6[24]=0x20;ipv6[39]=2;
  ipv6[40]=17;ipv6[41]=0;ipv6[48]=0x12;ipv6[49]=0x34;ipv6[50]=0;ipv6[51]=53;ipv6[52]=0;ipv6[53]=11;ipv6[56]='v';ipv6[57]='6';ipv6[58]='!';
  network::Ipv6Packet ipv6_packet{};ok&=expect(network::parse_ipv6(ipv6,sizeof(ipv6),&ipv6_packet)==network::Status::Success&&ipv6_packet.next_header==17&&ipv6_packet.payload_size==11&&ipv6_packet.source[0]==0x20&&ipv6_packet.destination[15]==2,"IPv6 hop-by-hop extension parsing");
+ u8 udp6[11]={0x12,0x34,0x00,0x35,0x00,0x0B,0,0,'v','6','!'};u8 pseudo6[40+11]{};for(u32 i=0;i<16;++i){pseudo6[i]=ipv6[8+i];pseudo6[16+i]=ipv6[24+i];}pseudo6[35]=11;pseudo6[39]=17;for(u32 i=0;i<11;++i)pseudo6[40+i]=udp6[i];u16 udp6_sum=network::checksum(pseudo6,sizeof(pseudo6));if(!udp6_sum)udp6_sum=0xFFFF;udp6[6]=static_cast<u8>(udp6_sum>>8);udp6[7]=static_cast<u8>(udp6_sum);
+ ok&=expect(network::verify_udp_ipv6_checksum(ipv6+8,ipv6+24,udp6,sizeof(udp6)),"UDP IPv6 pseudo-header checksum");udp6[10]^=1;ok&=expect(!network::verify_udp_ipv6_checksum(ipv6+8,ipv6+24,udp6,sizeof(udp6)),"UDP IPv6 invalid checksum rejection");
+ u8 tcp6[20]{};tcp6[12]=0x50;u8 tcp6_pseudo[60]{};for(u32 i=0;i<16;++i){tcp6_pseudo[i]=ipv6[8+i];tcp6_pseudo[16+i]=ipv6[24+i];}tcp6_pseudo[35]=20;tcp6_pseudo[39]=6;for(u32 i=0;i<20;++i)tcp6_pseudo[40+i]=tcp6[i];u16 tcp6_sum=network::checksum(tcp6_pseudo,sizeof(tcp6_pseudo));tcp6[16]=static_cast<u8>(tcp6_sum>>8);tcp6[17]=static_cast<u8>(tcp6_sum);
+ ok&=expect(network::verify_tcp_ipv6_checksum(ipv6+8,ipv6+24,tcp6,sizeof(tcp6)),"TCP IPv6 pseudo-header checksum");tcp6[19]^=1;ok&=expect(!network::verify_tcp_ipv6_checksum(ipv6+8,ipv6+24,tcp6,sizeof(tcp6)),"TCP IPv6 invalid checksum rejection");
  ipv6[5]=16;ipv6[6]=44;ipv6[40]=17;ipv6[42]=0;ipv6[43]=8;
  ok&=expect(network::parse_ipv6(ipv6,sizeof(ipv6),&ipv6_packet)==network::Status::Unsupported,"IPv6 fragmented datagram rejected without reassembly");
  ipv6[6]=17;ipv6[5]=19;ipv6[0]=0x40;
