@@ -655,6 +655,7 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     char command_line[128]{};
     u32 command_length = 0;
     bool dhcp_bound_logged = false;
+    bool audio_progress_logged = false;
     for (;;) {
         zenith::drivers::serial::write("zeus[");
         char digits[21]{};
@@ -667,6 +668,12 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
         for (;;) {
             u32 network_processed = 0;
             (void)zenith::network::interface::poll(8, &network_processed);
+            zenith::drivers::audio::ac97::poll();
+            const auto audio_status = zenith::drivers::audio::ac97::information();
+            if (!audio_progress_logged && audio_status.descriptors_completed > 0) {
+                debugcon_write("ZENITH_AC97_DMA_PROGRESS\\n");
+                audio_progress_logged = true;
+            }
             if (!dhcp_bound_logged &&
                 zenith::network::interface::dhcp_state() == zenith::network::interface::DhcpState::Bound) {
                 debugcon_write("ZENITH_DHCP_BOUND\\n");
