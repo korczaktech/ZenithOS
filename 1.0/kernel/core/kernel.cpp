@@ -170,7 +170,7 @@ bool register_pci_device(void*, const zenith::arch::x86_64::pci::DeviceInfo& inf
                 debugcon_write(hex[(fields[field] >> shift) & 0xF]);
             debugcon_write(' ');
         }
-        debugcon_write('\\n');
+        debugcon_write('\n');
     }
     if (info.class_code == 0x0C && info.subclass == 0x03 && info.programming_interface == 0x30)
         debugcon_write("ZENITH_XHCI_PCI_DEVICE\\n");
