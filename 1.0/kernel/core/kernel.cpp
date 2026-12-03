@@ -622,8 +622,18 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     debugcon_write("ZENITH_USB_BLOCK_FLUSH_PASS\\n");
 
     debugcon_write("ZENITH_XHCI_READY\\n");
-    if (zenith::drivers::audio::ac97::ready())
+    if (zenith::drivers::audio::ac97::ready()) {
         debugcon_write("ZENITH_AC97_READY\\n");
+        alignas(16) zenith::i16 audio_test_samples[2048]{};
+        for (u32 frame=0;frame<1024;++frame) {
+            const zenith::i16 sample=(frame%96U)<48U?7000:-7000;
+            audio_test_samples[frame*2]=sample;
+            audio_test_samples[frame*2+1]=sample;
+        }
+        if (zenith::drivers::audio::ac97::write_samples(audio_test_samples,1024)!=1024)
+            panic("AC97_PCM_QUEUE_FAILED");
+        debugcon_write("ZENITH_AC97_PCM_QUEUE_READY\\n");
+    }
     debugcon_write("ZENITH_E1000_READY\\n");
     if (!zenith::network::interface::initialize(0x0A00020FU))
         panic("NETWORK_INTERFACE_INITIALIZATION_FAILED");
