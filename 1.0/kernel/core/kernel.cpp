@@ -481,6 +481,14 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
         panic("PCI_ENUMERATION_FAILED");
     if (!zenith::drivers::network::e1000::ready()) panic("E1000_INITIALIZATION_FAILED");
     if (!zenith::drivers::usb::xhci::ready()) panic("XHCI_INITIALIZATION_FAILED");
+    zenith::storage::BlockDevice usb_disk{};
+    if (!zenith::drivers::usb::xhci::block_device(&usb_disk))
+        panic("USB_BLOCK_DEVICE_NOT_READY");
+    alignas(4096) u8 usb_sector[512]{};
+    if (zenith::storage::read_blocks(usb_disk, 0, 1, usb_sector) !=
+        zenith::storage::BlockStatus::Success)
+        panic("USB_BLOCK_READ_FAILED");
+    debugcon_write("ZENITH_USB_BLOCK_READ_PASS\\n");
     debugcon_write("ZENITH_XHCI_READY\\n");
     if (zenith::drivers::audio::ac97::ready())
         debugcon_write("ZENITH_AC97_READY\\n");
