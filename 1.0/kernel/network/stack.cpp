@@ -78,6 +78,18 @@ StackStatus parse_tcp(const void* data, u64 size, TcpSegment* out) {
             static_cast<u8>(p[13]), read_be16(p + 14), p + header_size, size - header_size};
     return StackStatus::Success;
 }
+
+bool verify_tcp_ipv4_checksum(u32 source,u32 destination,const void* segment,u64 size) {
+    if(!segment||size<20||size>0xFFFFU) return false;
+    const auto* bytes=static_cast<const u8*>(segment);
+    const u64 header_size=static_cast<u64>(bytes[12]>>4)*4U;
+    if(header_size<20||header_size>size) return false;
+    u32 sum=0;
+    sum+=(source>>16)&0xFFFFU; sum+=source&0xFFFFU;
+    sum+=(destination>>16)&0xFFFFU; sum+=destination&0xFFFFU;
+    sum+=6U; sum+=static_cast<u32>(size);
+    return checksum_sum(bytes,size,sum)==0xFFFFU;
+}
 bool verify_udp_ipv4_checksum(u32 source, u32 destination, const void* datagram, u64 size) {
     if (!datagram || size < 8 || size > 0xFFFFU) return false;
     const auto* p = static_cast<const u8*>(datagram);
