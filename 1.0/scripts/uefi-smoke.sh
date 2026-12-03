@@ -73,6 +73,7 @@ grep -q XHCI_USB_DEVICE_DESCRIPTOR_READ "$DEBUG" || { echo "xHCI não conseguiu 
 grep -q XHCI_USB_CONFIGURATION_READ "$DEBUG" || { echo "xHCI não conseguiu ler o descritor de configuração USB:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q XHCI_USB_MASS_STORAGE_ENDPOINTS "$DEBUG" || { echo "xHCI não identificou endpoints bulk do dispositivo de armazenamento:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q XHCI_USB_MASS_STORAGE_CONFIGURED "$DEBUG" || { echo "xHCI não configurou o dispositivo de armazenamento USB:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q XHCI_USB_MASS_STORAGE_READY "$DEBUG" || { echo "xHCI não concluiu SCSI Inquiry/Read Capacity no armazenamento USB:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q XHCI_USB_MASS_STORAGE_INQUIRY_OK "$DEBUG" || { echo "USB BOT INQUIRY falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q XHCI_USB_MASS_STORAGE_CAPACITY_OK "$DEBUG" || { echo "USB SCSI READ CAPACITY falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q XHCI_USB_MASS_STORAGE_READ10_OK "$DEBUG" || { echo "USB SCSI READ(10) não leu um setor:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
