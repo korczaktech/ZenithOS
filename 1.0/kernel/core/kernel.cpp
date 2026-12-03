@@ -320,6 +320,7 @@ bool start_application_processors() {
             (void)zenith::smp::set_state(cpu.apic_id,zenith::smp::CpuState::Failed);
             continue;
         }
+        if(!zenith::arch::x86_64::apic::register_online_cpu(cpu.apic_id)) return false;
         const u64 ipi_before=zenith::arch::x86_64::apic::ipi_count();
         if(!zenith::arch::x86_64::apic::send_ipi(cpu.apic_id,0xF1)) return false;
         bool ipi_received=false;
