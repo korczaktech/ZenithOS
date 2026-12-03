@@ -884,11 +884,14 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
         } else if (equals("status")) {
             zenith::drivers::serial::write("Kernel: online | PMM: online | VMM: online | VFS: online | ZDF: online | scheduler: online\r\n");
         } else if (equals("reboot")) {
-            if (!platform_fadt_valid || zenith::power::acpi::execute_platform_reset(platform_fadt) !=
-                zenith::power::acpi::Status::Success) {
+            if (!platform_fadt_valid) {
                 zenith::drivers::serial::write("ACPI reset indisponivel.\\r\\n");
             } else {
                 debugcon_write("ZENITH_REBOOT_REQUESTED\\n");
+                zenith::drivers::serial::write("Solicitando reinicializacao ACPI...\\r\\n");
+                if (zenith::power::acpi::execute_platform_reset(platform_fadt) !=
+                    zenith::power::acpi::Status::Success)
+                    zenith::drivers::serial::write("Falha ao solicitar reset ACPI.\\r\\n");
                 halt();
             }
         } else if (equals("shutdown")) {
