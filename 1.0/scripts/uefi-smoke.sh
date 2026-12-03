@@ -17,7 +17,7 @@ send_command() {
   # UART RX FIFO is finite; pace characters to avoid overruns.
   for ((i=0; i<${#command}; ++i)); do
     printf '%s' "${command:i:1}"
-    sleep 0.01
+    sleep 0.03
   done
   printf '\r'
   sleep 0.2
@@ -25,7 +25,7 @@ send_command() {
 set +e
 {
   # Wait for UEFI, ZBL, kernel initialization, and the Zeus prompt.
-  sleep 3
+  sleep 6
   send_command 'help'
   send_command 'uname'
   send_command 'version'
