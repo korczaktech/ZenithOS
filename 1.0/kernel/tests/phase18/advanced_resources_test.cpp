@@ -1,4 +1,5 @@
 #include <zenith/network/packet.hpp>
+#include <zenith/network/stack.hpp>
 #include <zenith/audio/pcm.hpp>
 #include <zenith/usb/descriptors.hpp>
 #include <zenith/power/acpi.hpp>
@@ -19,6 +20,17 @@ int main(){
  ok&=expect(network::parse_ipv4(ef.payload,ef.payload_size,true,&packet)==network::Status::Success&&packet.protocol==17,"IPv4 validation/checksum");
  ok&=expect(network::parse_udp(packet.payload,packet.payload_size,&datagram)==network::Status::Success&&datagram.destination_port==53&&datagram.payload_size==3,"UDP datagram");
  ip[10]^=1;ok&=expect(network::parse_ipv4(ip,31,true,&packet)==network::Status::ChecksumError,"IPv4 checksum rejection");
+ u8 arp[28]{};network::MacAddress sm{{0x02,0,0,0,0,1}},tm{{0x02,0,0,0,0,2}};network::ArpIpv4Packet arp_packet{};
+ ok&=expect(network::build_arp_ipv4(arp,sizeof(arp),1,sm,0x0A000001,tm,0x0A000002)==network::StackStatus::Success,"ARP request build");
+ ok&=expect(network::parse_arp_ipv4(arp,sizeof(arp),&arp_packet)==network::StackStatus::Success&&arp_packet.sender_ipv4==0x0A000001&&arp_packet.target_ipv4==0x0A000002,"ARP IPv4 parse");
+ arp[5]=16;ok&=expect(network::parse_arp_ipv4(arp,sizeof(arp),&arp_packet)==network::StackStatus::Unsupported,"ARP hardware format rejection");arp[5]=4;
+ u8 icmp_request[11]={8,0,0,0,0x12,0x34,0,7,'p','i','n'};u16 icmp_sum=network::checksum(icmp_request,sizeof(icmp_request));icmp_request[2]=static_cast<u8>(icmp_sum>>8);icmp_request[3]=static_cast<u8>(icmp_sum);
+ network::Icmpv4Message icmp_message{};ok&=expect(network::parse_icmpv4(icmp_request,sizeof(icmp_request),&icmp_message)==network::StackStatus::Success&&icmp_message.type==8,"ICMP echo request parse");
+ u8 icmp_reply[11]{};u64 icmp_written=0;ok&=expect(network::build_icmpv4_echo_reply(icmp_reply,sizeof(icmp_reply),icmp_message,&icmp_written)==network::StackStatus::Success&&icmp_written==11&&icmp_reply[0]==0&&network::checksum(icmp_reply,sizeof(icmp_reply))==0,"ICMP echo reply build/checksum");
+ u8 tcp[24]{};tcp[0]=0x00;tcp[1]=0x50;tcp[2]=0x01;tcp[3]=0xBB;tcp[4]=0x12;tcp[7]=1;tcp[12]=0x60;tcp[13]=0x12;tcp[14]=0x20;
+ network::TcpSegment tcp_segment{};ok&=expect(network::parse_tcp(tcp,sizeof(tcp),&tcp_segment)==network::StackStatus::Success&&tcp_segment.source_port==80&&tcp_segment.destination_port==443&&tcp_segment.flags==0x12,"TCP segment header parse");
+ tcp[12]=0x40;ok&=expect(network::parse_tcp(tcp,sizeof(tcp),&tcp_segment)==network::StackStatus::Malformed,"TCP invalid data offset rejection");
+
  u8 audio_storage[16]{};audio::RingBuffer ring{};ok&=expect(ring.initialize(audio_storage,sizeof(audio_storage),{48000,2,16}),"PCM initialization");
  i16 samples[6]={1,2,3,4,5,6};u64 count=0;ok&=expect(ring.write(samples,3,&count)==audio::Status::Success&&count==3,"PCM write");
  i16 output[6]{};ok&=expect(ring.read(output,3,&count)==audio::Status::Success&&output[5]==6&&ring.validate(),"PCM read/order");
