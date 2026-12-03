@@ -171,7 +171,9 @@ bool start_queued_playback() {
                          static_cast<u16>(descriptor_frames*2U),static_cast<u16>(1U<<15)};
     }
     info.queued_frames=queue_count;
-    return start_engine(static_cast<u8>(descriptor_count-1));
+    const bool started=start_engine(static_cast<u8>(descriptor_count-1));
+    if(started) ++info.queued_batches_started;
+    return started;
 }
 bool probe(Device& device) {
     if (device.vendor_id!=kVendor || device.device_id!=kDevice) return false;
