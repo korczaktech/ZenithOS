@@ -16,7 +16,7 @@ const network::MacAddress device_mac{{0x02,0,0,0,0,1}};
 const network::MacAddress peer_mac{{0x02,0,0,0,0,2}};
 void put16(u8* p,u16 v){p[0]=static_cast<u8>(v>>8);p[1]=static_cast<u8>(v);}
 void put32(u8* p,u32 v){p[0]=static_cast<u8>(v>>24);p[1]=static_cast<u8>(v>>16);p[2]=static_cast<u8>(v>>8);p[3]=static_cast<u8>(v);}
-bool expect(bool value,const char* message){if(!value)std::fprintf(stderr,"FAIL: %s\\n",message);return value;}
+bool expect(bool value,const char* message){if(!value)std::fprintf(stderr,"FAIL: %s\n",message);return value;}
 void tcp_handler(u16,u32,u16,const u8*,u16,void*) {}
 u32 read_be32(const u8* p){return (static_cast<u32>(p[0])<<24)|(static_cast<u32>(p[1])<<16)|(static_cast<u32>(p[2])<<8)|p[3];}
 void build_tcp_frame(u8* frame,u32 source_ip,u32 destination_ip,u16 source_port,
