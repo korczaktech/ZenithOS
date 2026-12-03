@@ -40,7 +40,11 @@ TcpConnection tcp_connections[8]{};
 constexpr u32 kDhcpXid = 0x5A454E49U;
 
 void debug_marker(const char* value) {
+#if !defined(ZENITH_NETWORK_HOST_TEST)
     while(*value) { const u8 byte=static_cast<u8>(*value++); asm volatile("outb %0, $0xE9"::"a"(byte)); }
+#else
+    (void)value;
+#endif
 }
 u32 read_be32(const u8* p) { return (static_cast<u32>(p[0])<<24)|(static_cast<u32>(p[1])<<16)|(static_cast<u32>(p[2])<<8)|p[3]; }
 void put16(u8* p, u16 value) { p[0] = static_cast<u8>(value >> 8); p[1] = static_cast<u8>(value); }
