@@ -41,7 +41,7 @@ O roadmap define a sequência de construção. Uma fase só é concluída quando
 - Fase 14: principals, ACLs, capabilities e autorização de dispositivos I/O concluídos e validados em build, 14 testes CTest, QEMU/OVMF e GDB (workflow #347).
 - Fase 15: ABI de syscalls v1.0 via int 0x80 e integração com scheduler/temporizador implementadas e validadas em build, 15 testes CTest, QEMU/OVMF e GDB (workflow #352, run ID 46984954998).
 - Fase 16: GDT/TSS, RSP0 por thread, processos com principals User, parser/carregador ELF64 estático, espaços de endereço por processo, execução Ring 3, syscalls CPL3 v1.1, biblioteca mínima de syscalls e isolamento/reap de falhas implementados e validados em build, 16 testes CTest, QEMU/OVMF e GDB (workflow #364, run ID 46999374693).
-- Fase 17: shell Zeus serial, comandos nativos básicos, prompt, ciclo de sessão local e integração ao boot implementados; validação de CI pendente.
+- Fase 17: Zeus serial COM1 integrado ao boot; prompt, edição de linha, dez comandos nativos e ciclo logout/nova sessão implementados. O smoke test QEMU envia comandos reais e verifica as respostas; validação do commit final pendente.
 
 ## Regras de avanço
 
