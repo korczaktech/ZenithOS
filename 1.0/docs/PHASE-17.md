@@ -1,49 +1,69 @@
 # Fase 17 — Interface do sistema
 
-**Estado:** implementada; validação automatizada pendente no workflow iniciado pelo commit desta fase.  
-**Plataforma:** x86_64 / UEFI, console serial UART 16550 COM1.  
+**Estado:** implementação concluída; validação automatizada do commit final pendente.  
+**Plataforma:** x86_64 / UEFI, terminal serial UART 16550 COM1.  
 **Dependências:** fases 10–16.
 
 ## Objetivo
 
-Entregar a primeira interface operacional do ZenithOS, denominada **Zeus**, com terminal interativo, interpretador de comandos nativos e ciclo básico de sessão.
+Entregar a primeira interface operacional do ZenithOS, denominada **Zeus**, com terminal, interpretador de comandos nativos, prompt e gerenciamento básico de sessão.
 
-## Implementação
+## Arquitetura entregue
 
-- Console de texto serial por UART 16550, conectado ao dispositivo COM1 já registrado no ZDF.
-- Shell Zeus inicializado depois dos autotestes de boot, scheduler, processos, syscalls e VFS.
-- Prompt com identificador de sessão (zeus[n]$).
-- Leitura de linha limitada a 127 caracteres, eco de entrada, backspace e submissão por Enter.
-- Parser de comando separado do argumento, com tratamento de linhas vazias e espaços entre comando e argumento.
-- Comandos nativos:
-  - help: lista os comandos disponíveis.
-  - clear: envia sequência ANSI para limpar o terminal.
-  - uname: informa sistema, arquitetura, firmware e tipo de kernel.
-  - version: informa versão, toolchain-base e ABI de syscalls.
-  - uptime: apresenta os ticks do temporizador PIT.
-  - session: apresenta a sessão ativa e seu principal.
-  - logout: encerra a sessão lógica atual e cria uma nova sessão local.
-  - echo <texto>: reproduz o argumento.
-  - status: apresenta o estado dos subsistemas essenciais.
-  - exit: encerra a interface e para a CPU.
-- O loop de entrada usa leitura não bloqueante da UART e cede a CPU ao scheduler quando não há caracteres disponíveis.
-- O smoke test de boot verifica que o kernel alcançou ZENITH_SHELL_READY.
+- UART 16550 COM1 fornece o transporte de entrada e saída do terminal.
+- Zeus inicializa depois dos autotestes de boot, scheduler, processos, syscalls e VFS.
+- Prompt textual identifica a sessão ativa (zeus[n]$).
+- Buffer de linha fixo de 128 bytes, aceitando até 127 caracteres mais terminador.
+- Entrada com eco, Enter, backspace e descarte seguro de caracteres não imprimíveis/fora do limite.
+- Parser separa o nome do comando dos argumentos, ignora linhas vazias e espaços antes do comando/argumento.
+- Espera de entrada é não bloqueante: quando a UART não tem dados, Zeus cede a CPU ao scheduler.
+- logout encerra a sessão lógica corrente e cria a próxima sessão local com identificador incrementado.
+- ZENITH_SHELL_READY marca a inicialização do terminal para o teste de boot.
 
-## Limites conhecidos e segurança
+## Comandos nativos
 
-Esta entrega é o console de bootstrap do Zeus, não um desktop nem um terminal de usuário final isolado. O shell ainda executa em Ring 0 porque a Fase 16 não fornece syscalls de leitura/escrita com buffers de usuário, descritores por processo ou copy_from_user/copy_to_user. Por isso, nenhum ponteiro de usuário é aceito e a UART é acessada apenas pelo código do kernel.
+| Comando | Comportamento |
+|---|---|
+| help | Lista todos os comandos disponíveis |
+| clear | Envia sequência ANSI de limpeza do terminal |
+| uname | Informa ZenithOS, arquitetura, firmware e kernel |
+| version | Informa versão, linguagens-base e ABI de syscalls |
+| uptime | Exibe os ticks do PIT |
+| session | Exibe o identificador da sessão ativa e principal |
+| logout | Encerra a sessão lógica e inicia a próxima |
+| echo <texto> | Reproduz os argumentos |
+| status | Exibe o estado dos subsistemas essenciais |
+| exit | Encerra Zeus e para a CPU |
 
-Há uma única sessão local sequencial; logout reinicia o identificador da sessão, mas ainda não existe autenticação, múltiplos usuários, histórico persistente, job control, pipes, redirecionamento, execução de ELF por nome ou comandos carregados do VFS. A interface gráfica permanece fora do escopo desta fase inicial e depende de drivers de vídeo/entrada e compositor futuros.
+## Validação automatizada
 
-## Critérios de aceitação
+O script scripts/uefi-smoke.sh inicializa ZBL, kernel e OVMF no QEMU, injeta comandos pelo terminal serial COM1 e verifica as respostas. O roteiro exercita help, uname, version, uptime, session, echo, logout, a criação da sessão seguinte, status, clear e exit. Também exige o marcador ZENITH_SHELL_READY no canal de debug.
 
-1. O boot deve alcançar ZENITH_SHELL_READY depois de todos os autotestes anteriores.
-2. A UART deve estar inicializada e registrada antes da entrada no shell.
-3. A leitura deve respeitar o limite fixo do buffer e suportar backspace.
-4. Os comandos listados devem ter comportamento determinístico e não escrever fora do buffer.
-5. O loop ocioso deve devolver execução ao scheduler.
-6. Build freestanding, CTest, QEMU/OVMF e GDB devem continuar aprovados.
+A pipeline continua executando os testes anteriores de build freestanding, formato ELF/PE, CTest, boot UEFI/OVMF e depuração GDB.
+
+## Limites conhecidos
+
+Esta é a primeira interface operacional e textual, não um desktop completo.
+
+- O loop de comando ainda reside no kernel (Ring 0). O ABI de syscalls atual não oferece leitura/escrita de console com buffers de usuário e cópia validada entre Ring 3 e Ring 0; por isso o shell não recebe ponteiros arbitrários de processos.
+- Existe uma sessão local sequencial, sem autenticação, múltiplos usuários ou isolamento de sessões.
+- Ainda não há histórico persistente, job control, pipes, redirecionamento, execução de ELF por caminho ou comandos carregados do VFS.
+- A interface gráfica é uma etapa posterior, conforme o roadmap; depende de drivers gráficos/entrada e de um compositor.
+- A entrada/saída desta fase depende da UART COM1; teclado e vídeo locais ainda não são interfaces de console suportadas.
+
+Esses limites não são anunciados como recursos disponíveis. A evolução para console de usuário em Ring 3 requer syscalls seguras de console, descritores por processo e rotinas de copyin/copyout; GUI requer suporte gráfico e de entrada.
+
+## Critérios de conclusão
+
+1. Terminal COM1 inicializado e acessível depois do boot.
+2. Prompt e leitura de linha limitados, com eco, Enter e backspace.
+3. Parser determinístico e comandos nativos implementados.
+4. Sessão local identificável e ciclo logout/nova sessão implementado.
+5. Espera cooperativa integrada ao scheduler.
+6. Teste QEMU exercita os comandos e valida as respostas, não apenas a compilação.
+7. Build, CTest, QEMU/OVMF e GDB aprovados no commit final.
+8. Documentação e estado do projeto sincronizados.
 
 ## Resultado
 
-O shell Zeus inicial está integrado ao fluxo de boot e pode ser usado por um terminal serial conectado à COM1. A validação final depende do resultado do workflow de CI deste commit.
+A interface textual inicial do ZenithOS está implementada como Zeus. A aceitação final depende da aprovação do workflow acionado pelo commit final desta fase.
