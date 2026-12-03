@@ -14,7 +14,6 @@ constexpr u32 kBmPoCiv = 0x14;
 constexpr u32 kBmPoLvi = 0x15;
 constexpr u32 kBmPoSr = 0x16;
 constexpr u32 kBmPoCr = 0x1B;
-constexpr u32 kBmGlobalControl = 0x2C;
 struct __attribute__((packed, aligned(8))) BufferDescriptor {
     u32 address;
     u16 samples;
@@ -36,11 +35,6 @@ u8 in8(u16 port) {
 u16 in16(u16 port) {
     u16 value;
     asm volatile("inw %1,%0" : "=a"(value) : "Nd"(port));
-    return value;
-}
-u32 in32(u16 port) {
-    u32 value;
-    asm volatile("inl %1,%0" : "=a"(value) : "Nd"(port));
     return value;
 }
 void out8(u16 port,u8 value) {
