@@ -56,7 +56,7 @@ u32 xhci_doorbell_offset = 0;
 u32 xhci_runtime_offset = 0;
 u32 xhci_operational_offset = 0;
 u32 xhci_context_size = 32;
-struct SlotResources { u64 device_context; u64 input_context; u64 ep0_ring; };
+struct SlotResources { u64 device_context; u64 input_context; u64 ep0_ring; u64 descriptor_buffer; u32 ep0_enqueue_index; };
 SlotResources slot_resources[256]{};
 Information info{};
 bool controller_ready = false;
@@ -158,6 +158,55 @@ bool submit_command(u8 type, u64 parameter, u32 status, u8 slot_id,
 bool allocate_page(u64* physical);
 void* dma_ptr(u64 physical);
 void release_dma();
+bool read_device_descriptor(u8 slot_id) {
+    if (!slot_id || !slot_resources[slot_id].ep0_ring) return false;
+    u64 descriptor_buffer = 0;
+    if (!allocate_page(&descriptor_buffer)) return false;
+    auto* ring = static_cast<Trb*>(dma_ptr(slot_resources[slot_id].ep0_ring));
+    auto* descriptor = static_cast<const u8*>(dma_ptr(descriptor_buffer));
+    if (!ring || !descriptor) {
+        mm::physical::free_frame(descriptor_buffer);
+        return false;
+    }
+    const u32 index = slot_resources[slot_id].ep0_enqueue_index;
+    if (index + 3 >= kCommandRingEntries - 1) {
+        mm::physical::free_frame(descriptor_buffer);
+        return false;
+    }
+    const u64 setup = 0x80ULL | (6ULL << 8) | (0x0100ULL << 16) | (18ULL << 48);
+    const u32 cycle = 1U;
+    ring[index] = {setup, 8U, (2U << 10) | (1U << 6) | (3U << 16) | (1U << 4) | cycle};
+    ring[index + 1] = {descriptor_buffer, 18U,
+                       (3U << 10) | (1U << 16) | (1U << 4) | cycle};
+    ring[index + 2] = {0, 0, (4U << 10) | (1U << 5) | cycle};
+    const u64 status_trb = slot_resources[slot_id].ep0_ring +
+                           static_cast<u64>(index + 2) * sizeof(Trb);
+    slot_resources[slot_id].ep0_enqueue_index = index + 3;
+    write32(xhci_doorbell_offset + static_cast<u32>(slot_id) * 4U, 1U);
+    bool completed = false;
+    for (u32 attempt = 0; attempt < 10000000; ++attempt) {
+        Trb event{};
+        if (!consume_event(&event)) {
+            asm volatile("pause");
+            continue;
+        }
+        const u32 event_type = (event.control >> 10) & 0x3FU;
+        const u8 event_slot = static_cast<u8>(event.control >> 24);
+        const u8 endpoint_id = static_cast<u8>((event.control >> 16) & 0x1FU);
+        if (event_type != 32 || event_slot != slot_id || endpoint_id != 1 ||
+            event.parameter != status_trb) continue;
+        completed = static_cast<u8>(event.status >> 24) == 1;
+        break;
+    }
+    if (!completed || descriptor[0] != 18 || descriptor[1] != 1) {
+        mm::physical::free_frame(descriptor_buffer);
+        return false;
+    }
+    slot_resources[slot_id].descriptor_buffer = descriptor_buffer;
+    ++info.device_descriptors_read;
+    debug_marker("XHCI_USB_DEVICE_DESCRIPTOR_READ\\n");
+    return true;
+}
 bool address_device(u8 slot_id, u8 port_id, u8 speed) {
     if (!slot_id || slot_resources[slot_id].device_context) return false;
     u64 device_context = 0, input_context = 0, ep0_ring = 0;
@@ -202,12 +251,14 @@ bool address_device(u8 slot_id, u8 port_id, u8 speed) {
     slot_resources[slot_id] = {device_context, input_context, ep0_ring};
     ++info.addressed_devices;
     debug_marker("XHCI_USB_DEVICE_ADDRESSED\\n");
+    (void)read_device_descriptor(slot_id);
     return true;
 }
 void enumerate_connected_ports(u8 max_ports) {
     info.connected_ports = 0;
     info.enabled_slots = 0;
     info.addressed_devices = 0;
+    info.device_descriptors_read = 0;
     const u32 limit = (kMmioSpan - xhci_operational_offset - kPortStatusBase) / kPortStride;
     if (max_ports > limit) max_ports = static_cast<u8>(limit);
     for (u32 port = 1; port <= max_ports; ++port) {
@@ -262,6 +313,8 @@ void release_dma() {
             mm::physical::free_frame(slot_resources[slot].device_context);
             mm::physical::free_frame(slot_resources[slot].input_context);
             mm::physical::free_frame(slot_resources[slot].ep0_ring);
+            if (slot_resources[slot].descriptor_buffer)
+                mm::physical::free_frame(slot_resources[slot].descriptor_buffer);
             slot_resources[slot] = {};
         }
     }
@@ -362,7 +415,7 @@ bool initialize_controller(Device& device) {
         release_dma(); unmap_mmio(); return false;
     }
     debug_marker("XHCI_RUN_OK\n");
-    info={version,static_cast<u8>(max_slots),static_cast<u8>(max_ports),0,0,0,
+    info={version,static_cast<u8>(max_slots),static_cast<u8>(max_ports),0,0,0,0,
           read32(op+kPageSize),true};
     enumerate_connected_ports(static_cast<u8>(max_ports));
     controller_ready=true;
