@@ -356,6 +356,11 @@ void run_global_constructors() {
     run_array(__preinit_array_start, __preinit_array_end);
     run_array(__init_array_start, __init_array_end);
 }
+void tcp_echo_handler(u16 local_port,u32 remote_ipv4,u16 remote_port,
+                      const u8* payload,u16 payload_size,void*) {
+    (void)zenith::network::interface::send_tcp(
+        local_port,remote_ipv4,remote_port,payload,payload_size);
+}
 }
 
 extern "C" zenith::u64 zenith_abi_test_target(zenith::u64 a, zenith::u64 b, zenith::u64 c) {
@@ -606,6 +611,10 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     if (!zenith::network::interface::initialize(0x0A00020FU))
         panic("NETWORK_INTERFACE_INITIALIZATION_FAILED");
     debugcon_write("ZENITH_NETWORK_INTERFACE_READY\\n");
+    if (zenith::network::interface::listen_tcp(4242,tcp_echo_handler,nullptr) !=
+        zenith::network::interface::Status::Success)
+        panic("TCP_ECHO_LISTENER_INITIALIZATION_FAILED");
+    debugcon_write("ZENITH_TCP_LISTENER_READY\\n");
     if (zenith::network::interface::dhcp_start() != zenith::network::interface::Status::Success)
         debugcon_write("ZENITH_DHCP_DISCOVER_FAILED\\n");
     else
