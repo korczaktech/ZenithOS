@@ -130,6 +130,7 @@ void load_idt() {
     const Idtr descriptor{static_cast<u16>(sizeof(idt) - 1), reinterpret_cast<u64>(&idt[0])};
     asm volatile("lidt %0" :: "m"(descriptor) : "memory");
 }
+extern "C" void zenith_interrupts_load_idt() { load_idt(); }
 void remap_pic() {
     const u8 master_mask = in8(kPicMasterData);
     const u8 slave_mask = in8(kPicSlaveData);
