@@ -65,6 +65,7 @@ grep -q ZENITH_UART_READY "$DEBUG" || { echo "UART 16550 não foi inicializada:"
 grep -q ZENITH_ZDF_READY "$DEBUG" || { echo "ZDF não foi inicializado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_E1000_READY "$DEBUG" || { echo "Driver E1000 não inicializou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_AC97_READY "$DEBUG" || { echo "Driver AC97 não inicializou a reprodução PCM:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q ZENITH_AC97_DMA_PROGRESS "$DEBUG" || { echo "AC97 não avançou no anel DMA:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_XHCI_READY "$DEBUG" || { echo "Controlador xHCI não inicializou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q XHCI_USB_PORT_CONNECTED "$DEBUG" || { echo "xHCI não detectou uma porta USB conectada:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q XHCI_USB_SLOT_ENABLED "$DEBUG" || { echo "xHCI não conseguiu habilitar um slot USB:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
