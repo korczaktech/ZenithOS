@@ -298,6 +298,7 @@ bool start_application_processors() {
         auto* id_field=reinterpret_cast<volatile u32*>(trampoline_physical+offset(ap_trampoline_apic_id));
         *id_field=cpu.apic_id;
         __atomic_store_n(&ap_online_flags[i],0U,__ATOMIC_RELEASE);
+        asm volatile("mfence" ::: "memory");
         if(!zenith::arch::x86_64::apic::send_init_assert(cpu.apic_id)) {
             (void)zenith::smp::set_state(cpu.apic_id,zenith::smp::CpuState::Failed);
             continue;
