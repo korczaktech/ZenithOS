@@ -178,7 +178,7 @@ void poll() {
         ++info.fifo_errors;
         out16(static_cast<u16>(busmaster_base+kBmPoSr),1U<<4);
     }
-    if(status&1U) {
+    if((status&1U)&&info.playback_running) {
         ++info.underruns;
         info.playback_running=false;
     }
