@@ -135,6 +135,7 @@ grep -q "Solicitando desligamento ACPI S5" "$SERIAL" || { echo "Comando shutdown
 grep -q ZENITH_SMP_MULTICORE_DISCOVERED "$DEBUG" || { echo "ACPI MADT não descobriu dois CPUs no QEMU -smp 2:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_SMP_AP_STARTUP_PASS "$DEBUG" || { echo "AP secundário não iniciou via INIT/SIPI:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_SMP_AP_REMOTE_IPI_PASS "$DEBUG" || { echo "AP secundário não respondeu ao IPI remoto:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q ZENITH_SMP_TLB_SHOOTDOWN_PASS "$DEBUG" || { echo "AP não confirmou TLB shootdown remoto:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_ACPI_S5_READY "$DEBUG" || { echo "Parser AML _S5_ não encontrou os tipos de sono:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_SHUTDOWN_REQUESTED "$DEBUG" || { echo "Kernel não enviou solicitação ACPI S5:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_REBOOT_REQUESTED "$DEBUG" || { echo "Kernel não emitiu pedido de reboot ACPI:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
