@@ -1,4 +1,5 @@
 #include <zenith/kernel/scheduler.hpp>
+#include <zenith/kernel/spinlock.hpp>
 #include <zenith/arch/x86_64/registers.hpp>
 #include <zenith/mm/virtual.hpp>
 #if !defined(ZENITH_SCHEDULER_HOST_TEST)
@@ -28,6 +29,7 @@ u64 completed_count = 0;
 bool initialized = false;
 bool started = false;
 u64 kernel_root = 0;
+synchronization::Spinlock scheduler_lock;
 u64 next_ready_thread(u64 after) {
     for (u64 offset = 1; offset <= kMaximumThreads; ++offset) {
         const u64 index = (after + offset) % kMaximumThreads;
@@ -43,6 +45,7 @@ u64 next_ready_thread(u64 after) {
 }
 }
 bool initialize() {
+    synchronization::LockGuard guard(scheduler_lock);
 #if !defined(ZENITH_SCHEDULER_HOST_TEST)
     arch::x86_64::disable_interrupts();
 #endif
@@ -68,6 +71,7 @@ bool initialize() {
     return true;
 }
 u64 create_thread(ThreadEntry entry, void* argument) {
+    synchronization::LockGuard guard(scheduler_lock);
     if (!initialized || started || !entry) return 0;
     u64 index = kMaximumThreads;
     for (u64 i = 1; i < kMaximumThreads; ++i) {
@@ -90,6 +94,7 @@ u64 create_thread(ThreadEntry entry, void* argument) {
     return threads[index].id;
 }
 u64 create_user_thread(u64 entry_point, u64 user_stack, u64 address_space_root) {
+    synchronization::LockGuard guard(scheduler_lock);
     if (!initialized || started || !entry_point || !user_stack ||
         !address_space_root || (user_stack & 0xFULL)) return 0;
     u64 index = kMaximumThreads;
@@ -113,39 +118,55 @@ u64 create_user_thread(u64 entry_point, u64 user_stack, u64 address_space_root) 
     return threads[index].id;
 }
 bool start() {
-    if (!initialized || started || created_count == 0) return false;
-    started = true;
+    {
+        synchronization::LockGuard guard(scheduler_lock);
+        if (!initialized || started || created_count == 0) return false;
+        started = true;
+    }
 #if defined(ZENITH_SCHEDULER_HOST_TEST)
     return true;
 #else
-    while (completed_count < created_count) {
+    for (;;) {
+        {
+            synchronization::LockGuard guard(scheduler_lock);
+            if (completed_count >= created_count) break;
+        }
         yield();
         asm volatile("sti; hlt" ::: "memory");
     }
     arch::x86_64::disable_interrupts();
-    started = false;
+    {
+        synchronization::LockGuard guard(scheduler_lock);
+        started = false;
+    }
     return true;
 #endif
 }
 void yield() {
-    if (!started) return;
+    bool active = false;
+    { synchronization::LockGuard guard(scheduler_lock); active = started; }
+    if (!active) return;
 #if !defined(ZENITH_SCHEDULER_HOST_TEST)
     asm volatile("int $0x30" ::: "memory");
 #endif
 }
 [[noreturn]] void exit_current() {
-    if (!started || current_index == 0) arch::x86_64::halt_forever();
+    {
+        synchronization::LockGuard guard(scheduler_lock);
+        if (!started || current_index == 0) arch::x86_64::halt_forever();
+        threads[current_index].state = ThreadState::Terminated;
+        ++completed_count;
+    }
 #if !defined(ZENITH_SCHEDULER_HOST_TEST)
     arch::x86_64::disable_interrupts();
 #endif
-    threads[current_index].state = ThreadState::Terminated;
-    ++completed_count;
 #if !defined(ZENITH_SCHEDULER_HOST_TEST)
     asm volatile("int $0x30" ::: "memory");
 #endif
     arch::x86_64::halt_forever();
 }
 arch::x86_64::InterruptFrame* on_interrupt(arch::x86_64::InterruptFrame* frame) {
+    synchronization::LockGuard guard(scheduler_lock);
     if (!initialized || !started || !frame) return frame;
     threads[current_index].frame = frame;
     if (threads[current_index].state == ThreadState::Running) {
@@ -175,11 +196,12 @@ arch::x86_64::InterruptFrame* on_interrupt(arch::x86_64::InterruptFrame* frame) 
     return threads[current_index].frame;
 }
 ThreadInfo current_thread() {
+    synchronization::LockGuard guard(scheduler_lock);
     if (!initialized) return {};
     const auto& thread = threads[current_index];
     return {thread.id, thread.state, thread.context_switches, true};
 }
-u64 created_threads() { return created_count; }
-u64 completed_threads() { return completed_count; }
-bool is_initialized() { return initialized; }
+u64 created_threads() { synchronization::LockGuard guard(scheduler_lock); return created_count; }
+u64 completed_threads() { synchronization::LockGuard guard(scheduler_lock); return completed_count; }
+bool is_initialized() { synchronization::LockGuard guard(scheduler_lock); return initialized; }
 }
