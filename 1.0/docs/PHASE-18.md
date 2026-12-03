@@ -13,9 +13,9 @@
 - SMP: tabela fixa de CPUs descobertas e máquina de estados para acompanhar descoberta, inicialização, operação, falha e desligamento lógico.
 - Build: objetos freestanding integrados ao ELF do kernel e teste host-side adicionado ao CTest.
 
-## Driver Ethernet E1000 (QEMU)\n\nFoi adicionado um driver inicial para Intel 82540EM (PCI `8086:100E`), usado pelo dispositivo `e1000` do QEMU. O driver localiza o BAR MMIO, habilita memory decoding e bus mastering via PCI, inicializa rings RX/TX com DMA abaixo de 4 GiB, obtém o MAC pela EEPROM e oferece envio/recepção Ethernet por polling. Ele é registrado no boot antes da enumeração PCI. A interface ainda não está conectada ao stack IPv4/UDP/ICMP nem possui interrupções de rede, filas múltiplas, offloads ou suporte a outros controladores.\n\n## Limites atuais — não anunciar como suporte funcional
+## Driver Ethernet E1000 (QEMU)\n\nFoi adicionado um driver inicial para Intel 82540EM (PCI `8086:100E`), usado pelo dispositivo `e1000` do QEMU. O driver localiza o BAR MMIO, habilita memory decoding e bus mastering via PCI, inicializa rings RX/TX com DMA abaixo de 4 GiB, obtém o MAC pela EEPROM e oferece envio/recepção Ethernet por polling. Ele é registrado no boot antes da enumeração PCI. A interface IPv4 estática (`10.0.2.15` no smoke QEMU) integra ARP e ICMPv4: responde a ARP requests para o endereço local e a ICMP echo requests, com validação dos checksums de entrada e construção dos checksums de saída. O loop do Zeus chama o processamento de rede com orçamento limitado por iteração. Ainda não há DHCP, UDP/TCP em runtime, roteamento, sockets, interrupções de rede, filas múltiplas, offloads ou suporte a outros controladores.\n\n## Limites atuais — não anunciar como suporte funcional
 
-- Rede possui um driver E1000 inicial com TX/RX DMA por polling, mas ainda não possui integração do driver com o stack de protocolos, resolução ARP em runtime, roteamento, IPv6, controle ICMP completo, máquina de estados TCP, sockets ou integração com processos. O driver ainda precisa de testes de tráfego automatizados no QEMU e validação física.
+- Rede possui driver E1000 com TX/RX DMA por polling e resposta ARP/ICMPv4 em runtime; ainda faltam DHCP, UDP/TCP em runtime, roteamento, IPv6, máquina de estados TCP, sockets e integração com processos. O tráfego real precisa de validação no QEMU e em hardware físico.
 - Áudio ainda não possui driver de controlador, mixer, temporização por hardware ou reprodução física.
 - USB ainda não possui controlador xHCI/EHCI, enumeração no barramento, transferências, interrupções ou USB mass storage.
 - ACPI possui execução do reset register em System I/O; reset por System Memory ainda não é suportado porque exige mapeamento MMIO seguro. Sleep/shutdown, gerenciamento térmico e bateria continuam ausentes.
@@ -39,7 +39,7 @@ A conclusão da Fase 18 exige, além desses testes, drivers e caminhos de hardwa
 
 ## Próximos marcos obrigatórios
 
-1. Integrar o E1000 ao stack ARP/IPv4/ICMP/UDP, adicionar testes de tráfego QEMU; depois máquina de estados TCP e sockets.
+1. Validar tráfego ARP/ICMPv4 no QEMU; implementar DHCP e UDP, depois máquina de estados TCP e sockets.
 2. Driver de áudio emulado, buffers DMA e reprodução PCM verificável.
 3. Controlador xHCI, enumeração e transferências de controle/bulk/interrupt.
 4. ACPI MADT/FADT, Local APIC, temporizadores e operações seguras de reboot/shutdown.
