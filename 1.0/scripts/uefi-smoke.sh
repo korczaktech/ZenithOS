@@ -29,11 +29,11 @@ set +e
     if grep -q ZENITH_TCP_LISTENER_READY "$DEBUG" && grep -q ZENITH_DHCP_BOUND "$DEBUG"; then break; fi
     sleep 1
   done
-  tcp_response="$(timeout 4 bash -c 'exec 3<>/dev/tcp/127.0.0.1/44242; printf "ZENITH_TCP_ECHO_TEST" >&3; IFS= read -N 20 -r -t 2 response <&3; printf "%s" "$response"' 2>/dev/null || true)"
-  if [[ "$tcp_response" == "ZENITH_TCP_ECHO_TEST" ]]; then
+  tcp_response_hex="$(timeout 4 bash -c 'exec 3<>/dev/tcp/127.0.0.1/44242; printf "ZENITH_TCP_ECHO_TEST" >&3; timeout 2 dd bs=1 count=20 status=none <&3 | od -An -tx1 | tr -d " \\n"' 2>/dev/null || true)"
+  if [[ "$tcp_response_hex" == "5a454e4954485f5443505f4543484f5f54455354" ]]; then
     printf 'ZENITH_TCP_HOST_TEST_PASS\\n' >> "$DEBUG"
   else
-    printf 'TCP echo host test failed: %s\\n' "$tcp_response" >&2
+    printf 'TCP echo host test failed, response hex: %s\\n' "$tcp_response_hex" >&2
   fi
   send_command 'reboot'
   for attempt in $(seq 1 20); do
