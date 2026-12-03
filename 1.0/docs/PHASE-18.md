@@ -17,7 +17,7 @@
 
 - Rede possui driver E1000 com TX/RX DMA por polling e resposta ARP/ICMPv4 em runtime; ainda faltam DHCP, UDP/TCP em runtime, roteamento, IPv6, máquina de estados TCP, sockets e integração com processos. O tráfego real precisa de validação no QEMU e em hardware físico.
 - Áudio ainda não possui driver de controlador, mixer, temporização por hardware ou reprodução física.
-- USB ainda não possui controlador xHCI/EHCI, enumeração no barramento, transferências, interrupções ou USB mass storage.
+- O controlador xHCI já é descoberto por PCI, reiniciado e colocado em estado Running com DCBAA, command ring, event ring e ERST em DMA; ainda faltam enumeração de dispositivos, processamento de eventos/commands, transferências de controle/bulk/interrupt, interrupções USB e USB mass storage. EHCI não é suportado.
 - ACPI possui execução do reset register em System I/O; reset por System Memory ainda não é suportado porque exige mapeamento MMIO seguro. Sleep/shutdown, gerenciamento térmico e bateria continuam ausentes.
 - SMP ainda não inicia APs por INIT/SIPI, não configura Local APIC por CPU e não possui scheduler multicore nem primitivas de sincronização SMP-safe.
 - Nenhum suporte físico é declarado com base apenas nos parsers e estruturas desta etapa.
@@ -41,7 +41,7 @@ A conclusão da Fase 18 exige, além desses testes, drivers e caminhos de hardwa
 
 1. Validar tráfego ARP/ICMPv4 no QEMU; implementar DHCP e UDP, depois máquina de estados TCP e sockets.
 2. Driver de áudio emulado, buffers DMA e reprodução PCM verificável.
-3. Controlador xHCI, enumeração e transferências de controle/bulk/interrupt.
+3. Completar enumeração xHCI, processamento de TRBs/eventos e transferências de controle/bulk/interrupt.
 4. ACPI MADT/FADT, Local APIC, temporizadores e operações seguras de reboot/shutdown.
 5. Inicialização AP INIT/SIPI, TLB shootdown, locks SMP-safe e scheduler por CPU.
 6. Testes de integração, falhas de dispositivo, concorrência, estabilidade e compatibilidade.
