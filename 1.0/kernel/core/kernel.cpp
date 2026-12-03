@@ -304,7 +304,7 @@ bool start_application_processors() {
         (void)zenith::arch::x86_64::apic::send_init_deassert(cpu.apic_id);
         for(u32 delay=0;delay<200000;++delay) asm volatile("pause");
         bool started=zenith::arch::x86_64::apic::send_startup(cpu.apic_id,8);
-        for(volatile u32 delay=0;delay<200000;++delay) asm volatile("pause");
+        for(u32 delay=0;delay<200000;++delay) asm volatile("pause");
         if(started) started=zenith::arch::x86_64::apic::send_startup(cpu.apic_id,8);
         bool online=false;
         for(u32 attempt=0;attempt<10000000;++attempt) {
