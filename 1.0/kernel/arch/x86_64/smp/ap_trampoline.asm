@@ -9,6 +9,7 @@ GLOBAL ap_trampoline_cr3
 GLOBAL ap_trampoline_stack
 GLOBAL ap_trampoline_entry
 GLOBAL ap_trampoline_apic_id
+GLOBAL ap_trampoline_mxcsr
 
 ap_trampoline_start:
     cli
@@ -21,7 +22,7 @@ ap_trampoline_start:
     lgdt [abs 0x8000 + (ap_trampoline_gdt_ptr - ap_trampoline_start)]
 
     mov eax, cr4
-    or eax, 0x20
+    or eax, 0x620
     mov cr4, eax
 
     mov eax, [abs 0x8000 + (ap_trampoline_cr3 - ap_trampoline_start)]
@@ -33,7 +34,8 @@ ap_trampoline_start:
     wrmsr
 
     mov eax, cr0
-    or eax, 0x80000001
+    and eax, 0xFFFFFFF3
+    or eax, 0x80000023
     mov cr0, eax
 
     jmp dword 0x08:(0x8000 + (ap_trampoline_long_mode - ap_trampoline_start))
@@ -47,6 +49,10 @@ ap_trampoline_long_mode:
 
     mov rsp, [rel ap_trampoline_stack]
     and rsp, -16
+    fninit
+    mov eax, 0x1F80
+    mov [rel ap_trampoline_mxcsr], eax
+    ldmxcsr [rel ap_trampoline_mxcsr]
     mov edi, [rel ap_trampoline_apic_id]
     mov rax, [rel ap_trampoline_entry]
     call rax
@@ -80,5 +86,9 @@ ap_trampoline_entry:
 
 ap_trampoline_apic_id:
     dd 0
+
+ALIGN 4
+ap_trampoline_mxcsr:
+    dd 0x1F80
 
 ap_trampoline_end:
