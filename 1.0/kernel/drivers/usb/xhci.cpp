@@ -264,11 +264,19 @@ bool execute_scsi_command(u8 slot_id,u32 tag,const u8* command,u8 command_length
     *cbw={0x43425355U,tag,transfer_length,0x80U,0,command_length,{}};
     for(u8 i=0;i<command_length;++i) cbw->command[i]=command[i];
     asm volatile("" ::: "memory");
-    if(!bulk_transfer(slot_id,false,cbw_physical,sizeof(CommandBlockWrapper))) return false;
-    if(transfer_length&&(!data_physical||!bulk_transfer(slot_id,true,data_physical,transfer_length))) return false;
-    if(!bulk_transfer(slot_id,true,csw_physical,sizeof(CommandStatusWrapper))) return false;
+    if(!bulk_transfer(slot_id,false,cbw_physical,sizeof(CommandBlockWrapper))) {
+        debug_marker("XHCI_USB_BOT_CBW_FAILED\\n"); return false;
+    }
+    if(transfer_length&&(!data_physical||!bulk_transfer(slot_id,true,data_physical,transfer_length))) {
+        debug_marker("XHCI_USB_BOT_DATA_FAILED\\n"); return false;
+    }
+    if(!bulk_transfer(slot_id,true,csw_physical,sizeof(CommandStatusWrapper))) {
+        debug_marker("XHCI_USB_BOT_CSW_FAILED\\n"); return false;
+    }
     asm volatile("" ::: "memory");
-    return csw->signature==0x53425355U&&csw->tag==tag&&csw->status==0&&csw->residue==0;
+    const bool valid=csw->signature==0x53425355U&&csw->tag==tag&&csw->status==0&&csw->residue==0;
+    if(!valid) debug_marker("XHCI_USB_BOT_CSW_INVALID\\n");
+    return valid;
 }
 bool probe_mass_storage(u8 slot_id) {
     u64 cbw=0,data=0,csw=0;
@@ -308,7 +316,7 @@ bool probe_mass_storage(u8 slot_id) {
         }
     }
     mm::physical::free_frame(cbw);mm::physical::free_frame(data);mm::physical::free_frame(csw);
-    return capacity_ok&&slot_resources[slot_id].block_size!=0;
+    return capacity_ok&&slot_resources[slot_id].block_size==512U&&info.mass_storage_sectors_read>0;
 }
 bool configure_mass_storage(u8 slot_id) {
     SlotResources& resources=slot_resources[slot_id];
@@ -343,7 +351,7 @@ bool configure_mass_storage(u8 slot_id) {
     slot_context[0]=(slot_context[0]&~(31U<<27))|(static_cast<u32>(max_endpoint)<<27);
     input[1]=(1U<<0)|(1U<<out_endpoint)|(1U<<in_endpoint);
     auto set_endpoint=[&](u8 endpoint_id,u8 endpoint_type,u16 packet,u64 ring_physical) {
-        u32* context=input+static_cast<u32>(endpoint_id)*context_dwords;
+        u32* context=input+(static_cast<u32>(endpoint_id)+1U)*context_dwords;
         context[1]=(3U<<1)|(static_cast<u32>(endpoint_type)<<3)|(static_cast<u32>(packet)<<16);
         context[2]=static_cast<u32>(ring_physical)|1U;
         context[3]=static_cast<u32>(ring_physical>>32);
