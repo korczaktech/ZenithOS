@@ -53,7 +53,7 @@ set +e
   send_command 'status'
   send_command 'clear'
   send_command 'shutdown'
-} | timeout 45s qemu-system-x86_64 -machine q35 -m 256M -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" -drive if=pflash,format=raw,file="$BUILD_DIR/OVMF_VARS.fd" -drive if=none,id=esp,format=raw,file="$BUILD_DIR/zenith-esp.img" -device qemu-xhci -device usb-storage,drive=esp -netdev user,id=net0,hostfwd=tcp::44242-:4242 -device e1000,netdev=net0 -audiodev none,id=audio0 -device AC97,audiodev=audio0 -serial stdio -debugcon "file:$DEBUG" -global isa-debugcon.iobase=0xe9 -display none -monitor none > "$SERIAL"
+} | timeout 45s qemu-system-x86_64 -machine q35 -m 256M -smp 2 -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" -drive if=pflash,format=raw,file="$BUILD_DIR/OVMF_VARS.fd" -drive if=none,id=esp,format=raw,file="$BUILD_DIR/zenith-esp.img" -device qemu-xhci -device usb-storage,drive=esp -netdev user,id=net0,hostfwd=tcp::44242-:4242 -device e1000,netdev=net0 -audiodev none,id=audio0 -device AC97,audiodev=audio0 -serial stdio -debugcon "file:$DEBUG" -global isa-debugcon.iobase=0xe9 -display none -monitor none > "$SERIAL"
 QEMU_STATUS=${PIPESTATUS[1]}
 set -e
 grep -q ZENITH_ZBL_HANDOFF "$DEBUG" || { echo "ZBL não alcançou handoff:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
@@ -124,6 +124,7 @@ grep -q "Nova sessao local iniciada" "$SERIAL" || { echo "Comando logout do Zeus
 grep -q "Sessao ativa: 2" "$SERIAL" || { echo "Nova sessão não foi criada:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
 grep -q "Kernel: online" "$SERIAL" || { echo "Comando status do Zeus falhou:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
 grep -q "Solicitando desligamento ACPI S5" "$SERIAL" || { echo "Comando shutdown do Zeus não foi executado:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
+grep -q ZENITH_SMP_MULTICORE_DISCOVERED "$DEBUG" || { echo "ACPI MADT não descobriu dois CPUs no QEMU -smp 2:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_ACPI_S5_READY "$DEBUG" || { echo "Parser AML _S5_ não encontrou os tipos de sono:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_SHUTDOWN_REQUESTED "$DEBUG" || { echo "Kernel não enviou solicitação ACPI S5:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_REBOOT_REQUESTED "$DEBUG" || { echo "Kernel não emitiu pedido de reboot ACPI:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
