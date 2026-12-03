@@ -471,6 +471,10 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     debugcon_write("ZENITH_ACPI_FADT_PASS\\n");
     debugcon_write("ZENITH_ACPI_MADT_PASS\\n");
     debugcon_write("ZENITH_SMP_TOPOLOGY_PASS\\n");
+    if (platform_processor_count >= 2)
+        debugcon_write("ZENITH_SMP_MULTICORE_DISCOVERED\\n");
+    if (zenith::smp::online_count() < platform_processor_count)
+        debugcon_write("ZENITH_SMP_AP_STARTUP_PENDING\\n");
     if (platform_s5_valid) debugcon_write("ZENITH_ACPI_S5_READY\\n");
 
     using zenith::mm::heap::allocate;
