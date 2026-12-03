@@ -3,8 +3,13 @@
 #include <zenith/audio/pcm.hpp>
 #include <zenith/usb/descriptors.hpp>
 #include <zenith/power/acpi.hpp>
+#include <zenith/mm/virtual.hpp>
 #include <zenith/smp/topology.hpp>
 #include <cstdio>
+namespace zenith::mm::virtual_memory {
+bool map_kernel_mmio_page(u64,u64) { return false; }
+bool unmap_kernel_mmio_page(u64,u64*) { return false; }
+}
 using namespace zenith;
 static bool expect(bool v,const char* m){if(!v)std::fprintf(stderr,"FAIL: %s\n",m);return v;}
 static u32 processors=0,ioapics=0;
@@ -91,7 +96,7 @@ int main(){
  reset_write_seen=false;ok&=expect(power::acpi::request_reset(fi,reset_writer,nullptr)==power::acpi::Status::Success&&reset_write_seen,"ACPI reset register dispatch");
  fadt[9]^=1;ok&=expect(power::acpi::parse_fadt(fadt,sizeof(fadt),&fi)==power::acpi::Status::BadChecksum,"ACPI FADT checksum rejection");
  power::acpi::FadtInfo mmio_reset=fi;mmio_reset.reset_supported=true;mmio_reset.reset_register.address_space=0;mmio_reset.reset_register.address=0xFEE00000;mmio_reset.reset_register.bit_width=8;
- ok&=expect(power::acpi::execute_platform_reset(mmio_reset)==power::acpi::Status::Unsupported,"ACPI reset rejects unmapped MMIO safely");
+ ok&=expect(power::acpi::execute_platform_reset(mmio_reset)==power::acpi::Status::Malformed,"ACPI memory reset fails closed when MMIO mapping is unavailable");
  u8 fadt_sleep[196]{};fadt_sleep[0]='F';fadt_sleep[1]='A';fadt_sleep[2]='C';fadt_sleep[3]='P';fadt_sleep[4]=196;
  fadt_sleep[64]=0x04;fadt_sleep[65]=0x04;fadt_sleep[68]=0x08;fadt_sleep[69]=0x04;fadt_sleep[89]=2;
  fadt_sleep[9]=static_cast<u8>(0U-power::acpi::checksum(fadt_sleep,sizeof(fadt_sleep)));
