@@ -47,5 +47,6 @@ grep -q ZENITH_USERMODE_READY "$DEBUG" || { echo "Ambiente Ring 3 não foi prepa
 grep -q ZENITH_USERMODE_SELF_TEST_PASS "$DEBUG" || { echo "Execução/isolamento de processos de usuário falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_VFS_READY "$DEBUG" || { echo "VFS não foi inicializado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_ZENITHFS_SELF_TEST_PASS "$DEBUG" || { echo "Autoteste do ZenithFS falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q ZENITH_SHELL_READY "$DEBUG" || { echo "Shell Zeus não foi inicializado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_UART_16550_READY "$SERIAL" || { echo "Saída serial COM1 ausente:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
 echo "PASS: ZBL -> ExitBootServices -> kernel_main (QEMU exit=$QEMU_STATUS)"
