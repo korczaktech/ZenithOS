@@ -404,6 +404,32 @@ bool map_kernel_mmio_page(u64 virtual_address, u64 physical_address) {
     return true;
 }
 
+
+bool map_kernel_identity_page(u64 physical_address) {
+    zenith::kernel::synchronization::LockGuard guard(vmm_lock);
+    if(!ready || !valid_space_root(kernel_root) ||
+       (physical_address & kPageMask) || physical_address>=1024*1024) return false;
+    const u64 virtual_address=physical_address;
+    const u64 pml4_index=(virtual_address>>39)&0x1FF;
+    if(pml4_index!=0) return false;
+    u64* pml4=table(kernel_root);
+    if(!pml4) return false;
+    u64* pdpt=nullptr;
+    u64* pd=nullptr;
+    u64* pt=nullptr;
+    const u64 i3=(virtual_address>>30)&0x1FF;
+    const u64 i2=(virtual_address>>21)&0x1FF;
+    const u64 i1=(virtual_address>>12)&0x1FF;
+    if(!ensure_child(pml4,pml4_index,false,pdpt) ||
+       !ensure_child(pdpt,i3,false,pd) ||
+       !ensure_child(pd,i2,false,pt)) return false;
+    if(pt[i1]&kPresent) return (pt[i1]&kTableAddressMask)==physical_address &&
+        (pt[i1]&kWritable) && !(pt[i1]&kNoExecute);
+    pt[i1]=(physical_address&kTableAddressMask)|kPresent|kWritable;
+    invalidate_if_active(kernel_address_space(),virtual_address);
+    return true;
+}
+
 bool unmap_kernel_mmio_page(u64 virtual_address, u64* old_physical_address) {
     zenith::kernel::synchronization::LockGuard guard(vmm_lock);
     if (!ready || !valid_space_root(kernel_root) ||
