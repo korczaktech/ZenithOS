@@ -14,8 +14,8 @@ struct UdpBinding { u16 port; UdpHandler handler; void* context; };
 UdpBinding udp_bindings[8]{};
 DhcpState dhcp_status = DhcpState::Disabled;
 constexpr u32 kDhcpXid = 0x5A454E49U;
-u32 dhcp_server_identifier = 0;
 
+u32 read_be32(const u8* p) { return (static_cast<u32>(p[0])<<24)|(static_cast<u32>(p[1])<<16)|(static_cast<u32>(p[2])<<8)|p[3]; }
 void put16(u8* p, u16 value) { p[0] = static_cast<u8>(value >> 8); p[1] = static_cast<u8>(value); }
 void put32(u8* p, u32 value) {
     p[0] = static_cast<u8>(value >> 24); p[1] = static_cast<u8>(value >> 16);
@@ -127,7 +127,7 @@ Status send_dhcp_request(u32 requested_ip,u32 server_id) {
     packet[offset++]=255;
     MacAddress broadcast{}; for(u32 i=0;i<6;++i) broadcast.bytes[i]=0xFF;
     const Status status=transmit_udp(0,0xFFFFFFFFU,broadcast,68,67,packet,static_cast<u16>(offset));
-    if(status==Status::Success) { dhcp_server_identifier=server_id; dhcp_status=DhcpState::RequestSent; }
+    if(status==Status::Success) dhcp_status=DhcpState::RequestSent;
     return status;
 }
 Status handle_dhcp(const Ipv4Packet& ip,const UdpDatagram& udp) {
@@ -153,7 +153,7 @@ Status handle_dhcp(const Ipv4Packet& ip,const UdpDatagram& udp) {
 }
 Status handle_udp(const Ipv4Packet& ip) {
     UdpDatagram udp{};
-    if(parse_udp(ip.payload,ip.payload_size,&udp)!=Status::Success ||
+    if(parse_udp(ip.payload,ip.payload_size,&udp)!=zenith::network::Status::Success ||
        !verify_udp_ipv4_checksum(ip.source,ip.destination,ip.payload,ip.payload_size)) {
         ++counters.frames_dropped; return Status::Unsupported;
     }
@@ -215,7 +215,7 @@ bool initialize(u32 ipv4) {
     local_ipv4 = ipv4;
     counters = {};
     for(u32 i=0;i<8;++i) udp_bindings[i]={};
-    dhcp_status=DhcpState::Disabled; dhcp_server_identifier=0;
+    dhcp_status=DhcpState::Disabled;
     active = true;
     return true;
 }
