@@ -46,4 +46,4 @@ A conclusão da Fase 18 exige, além desses testes, drivers e caminhos de hardwa
 5. Inicialização AP INIT/SIPI, TLB shootdown, locks SMP-safe e scheduler por CPU.
 6. Testes de integração, falhas de dispositivo, concorrência, estabilidade e compatibilidade.
 
-A fase permanece **incompleta** até que esses marcos sejam implementados e aprovados.
+O teste `ethernet-arp-icmpv4-runtime-test` usa uma NIC simulada para validar respostas ARP e ICMPv4, endereços, checksums e estatísticas da interface. O smoke test OVMF também inicializa o driver E1000 e a interface IPv4 durante o boot.\n\nA fase permanece **incompleta** até que esses marcos sejam implementados e aprovados.
