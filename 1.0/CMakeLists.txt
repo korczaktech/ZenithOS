@@ -136,7 +136,7 @@ add_custom_command(OUTPUT "${KERNEL_AC97}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/drivers/audio/ac97.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/drivers/audio/ac97.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/arch/x86_64/pci.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/physical.hpp" VERBATIM)
 add_custom_command(OUTPUT "${KERNEL_USB}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/usb/descriptors.cpp" -o "${KERNEL_USB}"
- DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/usb/descriptors.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/usb/descriptors.hpp" VERBATIM)
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/usb/descriptors.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/usb/descriptors.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/storage/block.hpp" VERBATIM)
 add_custom_command(OUTPUT "${KERNEL_XHCI}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/drivers/usb/xhci.cpp" -o "${KERNEL_XHCI}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/drivers/usb/xhci.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/drivers/usb/xhci.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/arch/x86_64/pci.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/physical.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/virtual.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/usb/descriptors.hpp" VERBATIM)
