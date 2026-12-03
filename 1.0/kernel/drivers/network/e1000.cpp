@@ -1,4 +1,5 @@
 #include <zenith/drivers/network/e1000.hpp>
+#include <zenith/kernel/spinlock.hpp>
 #include <zenith/arch/x86_64/pci.hpp>
 #include <zenith/mm/physical.hpp>
 
@@ -63,6 +64,7 @@ u32 tx_tail = 0;
 bool initialized = false;
 Statistics stats{};
 u8 device_mac[6]{};
+zenith::kernel::synchronization::Spinlock device_lock;
 
 u32 read_register(u32 offset) {
     return registers[offset / 4];
@@ -212,6 +214,7 @@ bool initialize_device(Device& device) {
 }
 bool probe(Device& device) { return initialize_device(device); }
 void remove(Device&) {
+    zenith::kernel::synchronization::LockGuard guard(device_lock);
     if (initialized) {
         write_register(kRegRctl, 0);
         write_register(kRegTctl, 0);
@@ -229,15 +232,17 @@ const Driver kDriver{
 }
 
 const Driver* driver() { return &kDriver; }
-bool ready() { return initialized; }
+bool ready() { zenith::kernel::synchronization::LockGuard guard(device_lock); return initialized; }
 bool mac_address(u8 output[6]) {
+    zenith::kernel::synchronization::LockGuard guard(device_lock);
     if (!initialized || !output) return false;
     for (u32 i = 0; i < 6; ++i) output[i] = device_mac[i];
     return true;
 }
-Statistics statistics() { return stats; }
+Statistics statistics() { zenith::kernel::synchronization::LockGuard guard(device_lock); return stats; }
 
 Status send(const void* frame, u16 length) {
+    zenith::kernel::synchronization::LockGuard guard(device_lock);
     if (!initialized) return Status::NotInitialized;
     if (!frame || length < 14 || length > 1518) return Status::InvalidArgument;
     TxDescriptor& descriptor = tx_ring[tx_tail];
@@ -260,6 +265,7 @@ Status send(const void* frame, u16 length) {
 }
 
 Status receive(void* frame, u16 capacity, u16* received_length) {
+    zenith::kernel::synchronization::LockGuard guard(device_lock);
     if (!initialized) return Status::NotInitialized;
     if (!frame || !received_length) return Status::InvalidArgument;
     *received_length = 0;
