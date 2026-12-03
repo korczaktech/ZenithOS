@@ -212,6 +212,94 @@ bool control_out_no_data(u8 slot_id,u64 setup) {
     return false;
 }
 bool probe_mass_storage(u8 slot_id);
+bool bulk_transfer(u8 slot_id,bool input,u64 buffer_physical,u32 length) {
+    if(!slot_id||!buffer_physical||!length||length>0x1FFFFU) return false;
+    SlotResources& resources=slot_resources[slot_id];
+    const u8 endpoint=input?static_cast<u8>((resources.bulk_in_endpoint&0x0FU)*2U+1U):
+                            static_cast<u8>((resources.bulk_out_endpoint&0x0FU)*2U);
+    const u64 ring_physical=input?resources.bulk_in_ring:resources.bulk_out_ring;
+    u32& enqueue=input?resources.bulk_in_enqueue_index:resources.bulk_out_enqueue_index;
+    if(!ring_physical||enqueue>=kCommandRingEntries-1) return false;
+    auto* ring=static_cast<Trb*>(dma_ptr(ring_physical));
+    if(!ring) return false;
+    const u32 index=enqueue++;
+    ring[index]={buffer_physical,length,(1U<<10)|(1U<<5)|1U};
+    const u64 transfer_trb=ring_physical+static_cast<u64>(index)*sizeof(Trb);
+    asm volatile("" ::: "memory");
+    write32(xhci_doorbell_offset+static_cast<u32>(slot_id)*4U,endpoint);
+    for(u32 attempt=0;attempt<10000000;++attempt) {
+        Trb event{};
+        if(!consume_event(&event)){asm volatile("pause");continue;}
+        const u32 type=(event.control>>10)&0x3FU;
+        const u8 event_slot=static_cast<u8>(event.control>>24);
+        const u8 event_endpoint=static_cast<u8>((event.control>>16)&0x1FU);
+        if(type!=32||event_slot!=slot_id||event_endpoint!=endpoint||event.parameter!=transfer_trb) continue;
+        asm volatile("" ::: "memory");
+        return static_cast<u8>(event.status>>24)==1;
+    }
+    return false;
+}
+struct __attribute__((packed)) CommandBlockWrapper {
+    u32 signature;
+    u32 tag;
+    u32 transfer_length;
+    u8 flags;
+    u8 lun;
+    u8 command_length;
+    u8 command[16];
+};
+struct __attribute__((packed)) CommandStatusWrapper {
+    u32 signature;
+    u32 tag;
+    u32 residue;
+    u8 status;
+};
+static_assert(sizeof(CommandBlockWrapper)==31);
+static_assert(sizeof(CommandStatusWrapper)==13);
+bool execute_scsi_command(u8 slot_id,u32 tag,const u8* command,u8 command_length,
+                          u32 transfer_length,u64 cbw_physical,u64 data_physical,u64 csw_physical) {
+    auto* cbw=static_cast<CommandBlockWrapper*>(dma_ptr(cbw_physical));
+    auto* csw=static_cast<CommandStatusWrapper*>(dma_ptr(csw_physical));
+    if(!cbw||!csw||!command||!command_length||command_length>16) return false;
+    *cbw={0x43425355U,tag,transfer_length,0x80U,0,command_length,{}};
+    for(u8 i=0;i<command_length;++i) cbw->command[i]=command[i];
+    asm volatile("" ::: "memory");
+    if(!bulk_transfer(slot_id,false,cbw_physical,sizeof(CommandBlockWrapper))) return false;
+    if(transfer_length&&(!data_physical||!bulk_transfer(slot_id,true,data_physical,transfer_length))) return false;
+    if(!bulk_transfer(slot_id,true,csw_physical,sizeof(CommandStatusWrapper))) return false;
+    asm volatile("" ::: "memory");
+    return csw->signature==0x53425355U&&csw->tag==tag&&csw->status==0&&csw->residue==0;
+}
+bool probe_mass_storage(u8 slot_id) {
+    u64 cbw=0,data=0,csw=0;
+    if(!allocate_page(&cbw)||!allocate_page(&data)||!allocate_page(&csw)) {
+        if(cbw)mm::physical::free_frame(cbw);
+        if(data)mm::physical::free_frame(data);
+        if(csw)mm::physical::free_frame(csw);
+        return false;
+    }
+    const u8 inquiry[6]={0x12,0,0,0,36,0};
+    const bool inquiry_ok=execute_scsi_command(slot_id,1,inquiry,6,36,cbw,data,csw);
+    const u8 capacity[10]={0x25,0,0,0,0,0,0,0,0,0};
+    const bool capacity_ok=inquiry_ok&&execute_scsi_command(slot_id,2,capacity,10,8,cbw,data,csw);
+    if(capacity_ok) {
+        const auto* response=static_cast<const u8*>(dma_ptr(data));
+        if(response) {
+            const u32 last_lba=(static_cast<u32>(response[0])<<24)|(static_cast<u32>(response[1])<<16)|
+                               (static_cast<u32>(response[2])<<8)|response[3];
+            const u32 block_size=(static_cast<u32>(response[4])<<24)|(static_cast<u32>(response[5])<<16)|
+                                 (static_cast<u32>(response[6])<<8)|response[7];
+            if(block_size&&last_lba!=0xFFFFFFFFU) {
+                slot_resources[slot_id].block_size=block_size;
+                slot_resources[slot_id].block_count=static_cast<u64>(last_lba)+1;
+                ++info.mass_storage_ready_devices;
+                debug_marker("XHCI_USB_MASS_STORAGE_READY\\n");
+            }
+        }
+    }
+    mm::physical::free_frame(cbw);mm::physical::free_frame(data);mm::physical::free_frame(csw);
+    return capacity_ok&&slot_resources[slot_id].block_size!=0;
+}
 bool configure_mass_storage(u8 slot_id) {
     SlotResources& resources=slot_resources[slot_id];
     if(!slot_id||!resources.bulk_in_endpoint||!resources.bulk_out_endpoint||
@@ -499,7 +587,7 @@ bool address_device(u8 slot_id, u8 port_id, u8 speed) {
         mm::physical::free_frame(ep0_ring);
         return false;
     }
-    slot_resources[slot_id] = {device_context, input_context, ep0_ring, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    slot_resources[slot_id] = {device_context, input_context, ep0_ring, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
     ++info.addressed_devices;
     debug_marker("XHCI_USB_DEVICE_ADDRESSED\\n");
     if (read_device_descriptor(slot_id)) (void)read_configuration_descriptor(slot_id);
@@ -673,7 +761,7 @@ bool initialize_controller(Device& device) {
         release_dma(); unmap_mmio(); return false;
     }
     debug_marker("XHCI_RUN_OK\n");
-    info={version,static_cast<u8>(max_slots),static_cast<u8>(max_ports),0,0,0,0,0,0,0,
+    info={version,static_cast<u8>(max_slots),static_cast<u8>(max_ports),0,0,0,0,0,0,0,0,
           read32(op+kPageSize),true};
     enumerate_connected_ports(static_cast<u8>(max_ports));
     controller_ready=true;
