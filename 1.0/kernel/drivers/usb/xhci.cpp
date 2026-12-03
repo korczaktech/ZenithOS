@@ -3,6 +3,7 @@
 #include <zenith/mm/physical.hpp>
 #include <zenith/mm/virtual.hpp>
 #include <zenith/usb/descriptors.hpp>
+#include <zenith/storage/block.hpp>
 
 namespace zenith::drivers::usb::xhci {
 namespace {
@@ -262,11 +263,12 @@ struct __attribute__((packed)) CommandStatusWrapper {
 static_assert(sizeof(CommandBlockWrapper)==31);
 static_assert(sizeof(CommandStatusWrapper)==13);
 bool execute_scsi_command(u8 slot_id,u32 tag,const u8* command,u8 command_length,
-                          u32 transfer_length,u64 cbw_physical,u64 data_physical,u64 csw_physical) {
+                          u32 transfer_length,bool data_in,u64 cbw_physical,
+                          u64 data_physical,u64 csw_physical) {
     auto* cbw=static_cast<CommandBlockWrapper*>(dma_ptr(cbw_physical));
     auto* csw=static_cast<CommandStatusWrapper*>(dma_ptr(csw_physical));
     if(!cbw||!csw||!command||!command_length||command_length>16) return false;
-    *cbw={0x43425355U,tag,transfer_length,0x80U,0,command_length,{}};
+    *cbw={0x43425355U,tag,transfer_length,static_cast<u8>(transfer_length&&data_in?0x80U:0),0,command_length,{}};
     for(u8 i=0;i<command_length;++i) cbw->command[i]=command[i];
     asm volatile("" ::: "memory");
     if(!bulk_transfer(slot_id,false,cbw_physical,sizeof(CommandBlockWrapper))) {
@@ -292,10 +294,10 @@ bool probe_mass_storage(u8 slot_id) {
         return false;
     }
     const u8 inquiry[6]={0x12,0,0,0,36,0};
-    const bool inquiry_ok=execute_scsi_command(slot_id,1,inquiry,6,36,cbw,data,csw);
+    const bool inquiry_ok=execute_scsi_command(slot_id,1,inquiry,6,36,true,cbw,data,csw);
     if(inquiry_ok) debug_marker("XHCI_SCSI_INQUIRY_OK\\n"); else debug_marker("XHCI_SCSI_INQUIRY_FAILED\\n");
     const u8 capacity[10]={0x25,0,0,0,0,0,0,0,0,0};
-    const bool capacity_ok=inquiry_ok&&execute_scsi_command(slot_id,2,capacity,10,8,cbw,data,csw);
+    const bool capacity_ok=inquiry_ok&&execute_scsi_command(slot_id,2,capacity,10,8,true,cbw,data,csw);
     if(inquiry_ok) { if(capacity_ok) debug_marker("XHCI_SCSI_CAPACITY_OK\\n"); else debug_marker("XHCI_SCSI_CAPACITY_FAILED\\n"); }
     if(capacity_ok) {
         const auto* response=static_cast<const u8*>(dma_ptr(data));
@@ -312,7 +314,7 @@ bool probe_mass_storage(u8 slot_id) {
                 ++info.mass_storage_ready_devices;
                 debug_marker("XHCI_USB_MASS_STORAGE_READY\\n");
                 const u8 read10[10]={0x28,0,0,0,0,0,0,0,1,0};
-                const bool read_ok=execute_scsi_command(slot_id,3,read10,10,512,cbw,data,csw);
+                const bool read_ok=execute_scsi_command(slot_id,3,read10,10,512,true,cbw,data,csw);
                 if(read_ok) {
                     ++info.mass_storage_media_ready;
                     ++info.mass_storage_sectors_read;
@@ -323,7 +325,7 @@ bool probe_mass_storage(u8 slot_id) {
         }
     }
     mm::physical::free_frame(cbw);mm::physical::free_frame(data);mm::physical::free_frame(csw);
-    return capacity_ok&&slot_resources[slot_id].block_size==512U&&info.mass_storage_sectors_read>0;
+    return capacity_ok&&slot_resources[slot_id].block_size==512U&&slot_resources[slot_id].block_count>0&&info.mass_storage_sectors_read>0;
 }
 bool configure_mass_storage(u8 slot_id) {
     SlotResources& resources=slot_resources[slot_id];
@@ -711,6 +713,91 @@ const Driver kDriver{"xhci-controller",
     {BusType::Pci,kAnyId,kAnyId,0x0C,0x03,0x30},probe,remove};
 }
 const Driver* driver(){return &kDriver;}
+
+namespace {
+storage::BlockStatus usb_mass_storage_read(void* context,u64 lba,u32 count,void* output) {
+    const u8 slot=static_cast<u8>(reinterpret_cast<u64>(context));
+    if(!slot||!output||!count||count>32) return storage::BlockStatus::InvalidArgument;
+    SlotResources& resources=slot_resources[slot];
+    if(!resources.block_size||resources.block_size!=512U||lba>=resources.block_count||
+       static_cast<u64>(count)>resources.block_count-lba||lba>0xFFFFFFFFULL||
+       static_cast<u64>(count)>0x100000000ULL-lba) return storage::BlockStatus::OutOfRange;
+    u64 cbw=0,data=0,csw=0;
+    if(!allocate_page(&cbw)||!allocate_page(&data)||!allocate_page(&csw)) {
+        if(cbw)mm::physical::free_frame(cbw); if(data)mm::physical::free_frame(data);
+        if(csw)mm::physical::free_frame(csw); return storage::BlockStatus::IoError;
+    }
+    auto* destination=static_cast<u8*>(output);
+    bool ok=true;
+    static u32 tag=10;
+    for(u32 i=0;i<count&&ok;++i) {
+        const u32 sector=static_cast<u32>(lba+i);
+        const u8 cdb[10]={0x28,0,static_cast<u8>(sector>>24),static_cast<u8>(sector>>16),
+                          static_cast<u8>(sector>>8),static_cast<u8>(sector),0,0,1,0};
+        ok=execute_scsi_command(slot,tag++,cdb,10,512,true,cbw,data,csw);
+        if(ok) {
+            const auto* source=static_cast<const u8*>(dma_ptr(data));
+            if(!source) ok=false;
+            else for(u32 b=0;b<512;++b) destination[static_cast<u64>(i)*512+b]=source[b];
+        }
+    }
+    mm::physical::free_frame(cbw);mm::physical::free_frame(data);mm::physical::free_frame(csw);
+    if(ok) info.mass_storage_sectors_read+=static_cast<u8>(count);
+    return ok?storage::BlockStatus::Success:storage::BlockStatus::IoError;
+}
+storage::BlockStatus usb_mass_storage_write(void* context,u64 lba,u32 count,const void* input) {
+    const u8 slot=static_cast<u8>(reinterpret_cast<u64>(context));
+    if(!slot||!input||!count||count>32) return storage::BlockStatus::InvalidArgument;
+    SlotResources& resources=slot_resources[slot];
+    if(resources.block_size!=512U||lba>=resources.block_count||
+       static_cast<u64>(count)>resources.block_count-lba||lba>0xFFFFFFFFULL||
+       static_cast<u64>(count)>0x100000000ULL-lba) return storage::BlockStatus::OutOfRange;
+    u64 cbw=0,data=0,csw=0;
+    if(!allocate_page(&cbw)||!allocate_page(&data)||!allocate_page(&csw)) {
+        if(cbw)mm::physical::free_frame(cbw); if(data)mm::physical::free_frame(data);
+        if(csw)mm::physical::free_frame(csw); return storage::BlockStatus::IoError;
+    }
+    const auto* source=static_cast<const u8*>(input);
+    auto* dma=static_cast<u8*>(dma_ptr(data));
+    bool ok=dma!=nullptr;
+    static u32 tag=1000;
+    for(u32 i=0;i<count&&ok;++i) {
+        for(u32 b=0;b<512;++b) dma[b]=source[static_cast<u64>(i)*512+b];
+        const u32 sector=static_cast<u32>(lba+i);
+        const u8 cdb[10]={0x2A,0,static_cast<u8>(sector>>24),static_cast<u8>(sector>>16),
+                          static_cast<u8>(sector>>8),static_cast<u8>(sector),0,0,1,0};
+        ok=execute_scsi_command(slot,tag++,cdb,10,512,false,cbw,data,csw);
+    }
+    mm::physical::free_frame(cbw);mm::physical::free_frame(data);mm::physical::free_frame(csw);
+    return ok?storage::BlockStatus::Success:storage::BlockStatus::IoError;
+}
+storage::BlockStatus usb_mass_storage_flush(void* context) {
+    const u8 slot=static_cast<u8>(reinterpret_cast<u64>(context));
+    if(!slot||!slot_resources[slot].block_size) return storage::BlockStatus::InvalidArgument;
+    u64 cbw=0,csw=0;
+    if(!allocate_page(&cbw)||!allocate_page(&csw)) {
+        if(cbw)mm::physical::free_frame(cbw); if(csw)mm::physical::free_frame(csw);
+        return storage::BlockStatus::IoError;
+    }
+    const u8 cdb[10]={0x35,0,0,0,0,0,0,0,0,0};
+    static u32 tag=2000;
+    const bool ok=execute_scsi_command(slot,tag++,cdb,10,0,false,cbw,0,csw);
+    mm::physical::free_frame(cbw);mm::physical::free_frame(csw);
+    return ok?storage::BlockStatus::Success:storage::BlockStatus::IoError;
+}
+}
+bool block_device(storage::BlockDevice* output) {
+    if(!controller_ready||!output) return false;
+    for(u32 slot=1;slot<256;++slot) {
+        const SlotResources& resources=slot_resources[slot];
+        if(!resources.device_context||resources.block_size!=512U||!resources.block_count) continue;
+        *output={reinterpret_cast<void*>(static_cast<u64>(slot)),resources.block_count,512,
+                 usb_mass_storage_read,usb_mass_storage_write,usb_mass_storage_flush};
+        return storage::valid(*output);
+    }
+    return false;
+}
+
 bool ready(){return controller_ready;}
 Information information(){return info;}
 }
