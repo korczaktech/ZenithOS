@@ -58,6 +58,9 @@ int main(){
  power::acpi::FadtInfo fi{};ok&=expect(power::acpi::parse_fadt(fadt,sizeof(fadt),&fi)==power::acpi::Status::Success&&fi.reset_supported&&fi.reset_value==6,"ACPI FADT reset register parsing");
  reset_write_seen=false;ok&=expect(power::acpi::request_reset(fi,reset_writer,nullptr)==power::acpi::Status::Success&&reset_write_seen,"ACPI reset register dispatch");
  fadt[9]^=1;ok&=expect(power::acpi::parse_fadt(fadt,sizeof(fadt),&fi)==power::acpi::Status::BadChecksum,"ACPI FADT checksum rejection");
+ power::acpi::FadtInfo mmio_reset=fi;mmio_reset.reset_supported=true;mmio_reset.reset_register.address_space=0;mmio_reset.reset_register.address=0xFEE00000;mmio_reset.reset_register.bit_width=8;
+ ok&=expect(power::acpi::execute_platform_reset(mmio_reset)==power::acpi::Status::Unsupported,"ACPI reset rejects unmapped MMIO safely");
+
 
  ok&=expect(smp::initialize()&&smp::add_cpu(0,0,true,true)&&smp::add_cpu(2,2,false,true)&&smp::validate(),"SMP topology discovery");
  ok&=expect(smp::online_count()==1&&smp::set_state(2,smp::CpuState::Starting)&&smp::set_state(2,smp::CpuState::Online)&&smp::online_count()==2&&smp::validate(),"SMP lifecycle");
