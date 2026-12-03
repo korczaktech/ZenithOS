@@ -66,8 +66,8 @@ bool initialize() {
 bool ready(){return initialized;}
 Information information(){return {physical_base,local_id,timer_frequency,initialized,timer_enabled};}
 void eoi(){if(initialized)write_register(kEoi,0);}
-void handle_ipi(){received_ipis=received_ipis+1;eoi();}
-u64 ipi_count(){return received_ipis;}
+void handle_ipi(){__atomic_add_fetch(&received_ipis,1ULL,__ATOMIC_RELEASE);eoi();}
+u64 ipi_count(){return __atomic_load_n(&received_ipis,__ATOMIC_ACQUIRE);}
 bool send_ipi(u32 destination,u8 vector) {
     if(!initialized || destination>255 || vector<32) return false;
     if(!wait_icr()) return false;
