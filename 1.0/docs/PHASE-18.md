@@ -22,7 +22,7 @@ Foi adicionado um driver inicial para Intel 82540EM (PCI `8086:100E`), usado pel
 - Rede possui driver E1000 com TX/RX DMA por polling e resposta ARP/ICMPv4 em runtime; ainda faltam DHCP, UDP/TCP em runtime, roteamento, IPv6, máquina de estados TCP, sockets e integração com processos. O tráfego real precisa de validação no QEMU e em hardware físico.
 - Áudio possui driver Intel AC97 (`8086:2415`) para QEMU, com DMA de 32 buffers PCM, BDL, configuração estéreo 16-bit/48 kHz e início de reprodução de tom de teste. O smoke OVMF confirmou a inicialização do controlador e do caminho de playback com backend de áudio `none`; isso não valida som audível nem hardware físico. Ainda faltam interrupções, fila de áudio contínua, mixer/volume, múltiplos formatos no driver e testes em hardware real.
 - O controlador xHCI QEMU (`1b36:000d`) é descoberto via PCI; o BAR MMIO de 64 bits é mapeado no espaço virtual supervisor com cache desabilitado, mesmo acima de 4 GiB. O driver executa reset, configura DCBAA, command ring, event ring e ERST, inicia o controlador, faz polling de eventos de conclusão, reseta portas conectadas, habilita slots, executa Address Device e lê o descritor USB padrão por uma transferência de controle no EP0. O smoke OVMF exige e valida a porta conectada, slot habilitado, endereço atribuído e leitura do descritor. Ainda faltam leitura completa de descritores de configuração, Set Configuration, descoberta de endpoints, transferências bulk/interrupt e USB mass storage. EHCI não é suportado.
-- ACPI possui execução do reset register em System I/O; reset por System Memory ainda não é suportado porque exige mapeamento MMIO seguro. Sleep/shutdown, gerenciamento térmico e bateria continuam ausentes.
+- ACPI valida RSDP/SDT, interpreta MADT/FADT, executa reset por System I/O e interpreta PM1a/PM1b control blocks. Há API de despacho e execução de S5 por PM1 com `SLP_TYP`/`SLP_EN`, preservando `SCI_EN`; os tipos de sono ainda precisam ser fornecidos pelo chamador (não há parser AML para extrair `_S5`). Reset por System Memory ainda não é suportado porque exige mapeamento MMIO seguro. Gerenciamento térmico e bateria continuam ausentes.
 - SMP ainda não inicia APs por INIT/SIPI, não configura Local APIC por CPU e não possui scheduler multicore nem primitivas de sincronização SMP-safe.
 - Nenhum suporte físico é declarado com base apenas nos parsers e estruturas desta etapa.
 
@@ -46,7 +46,7 @@ A conclusão da Fase 18 exige, além desses testes, drivers e caminhos de hardwa
 1. Validar tráfego ARP/ICMPv4 no QEMU; implementar DHCP e UDP, depois máquina de estados TCP e sockets.
 2. Completar o driver AC97 com progresso DMA monitorado, interrupções, fila PCM contínua e validação audível em backend e hardware.
 3. Completar enumeração xHCI com Address Device e leitura de descritores; implementar transferências de controle/bulk/interrupt e USB mass storage.
-4. ACPI MADT/FADT, Local APIC, temporizadores e operações seguras de reboot/shutdown.
+4. Integrar descoberta ACPI/AML de `_S5`, expor reboot/shutdown no sistema e implementar gerenciamento térmico/energia.
 5. Inicialização AP INIT/SIPI, TLB shootdown, locks SMP-safe e scheduler por CPU.
 6. Testes de integração, falhas de dispositivo, concorrência, estabilidade e compatibilidade.
 
