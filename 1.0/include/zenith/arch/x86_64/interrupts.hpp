@@ -10,10 +10,8 @@ extern "C" u64 zenith_interrupt_timer_ticks();
 extern "C" void zenith_arch_set_kernel_stack(u64 stack_top);
 extern "C" bool zenith_arch_user_mode_ready();
 
-namespace zenith::arch::x86_64 {
 using IrqHandler = void (*)(void* context);
 bool register_irq_handler(u8 irq, IrqHandler handler, void* context);
-bool unregister_irq_handler(u8 irq);
-}
 
+bool unregister_irq_handler(u8 irq);
 }
