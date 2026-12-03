@@ -2,7 +2,7 @@
 
 Sistema operacional independente desenvolvido pela Korczak Technologies.
 
-As Fases 0 e 1 definiram a fundação e os contratos arquiteturais. A Fase 2 estabeleceu a toolchain C++20/NASM e a geração dos artefatos. A Fase 3 implementou a base de baixo nível e os contratos ABI. A Fase 4 implementou o Zenith Boot Loader (ZBL), que carrega o kernel ELF64 e transfere o controle ao kernel. A Fase 5 prepara o entry point, a stack, o estado inicial da CPU, a BSS e o runtime mínimo C++. A Fase 6 adiciona IDT, handlers de exceção, PIC 8259 e temporizador PIT. A Fase 7 integra o PMM buddy, que gerencia frames físicos de 4 KiB e blocos contíguos por ordens. A Fase 8 adiciona o VMM x86_64, com espaços de endereço, tabelas de quatro níveis, mapeamentos, permissões e tradução de endereços. A Fase 9 introduz o heap do kernel com alocação alinhada, divisão/coalescência, realloc, canários e estatísticas. A Fase 10 integra kernel threads, scheduler round-robin, troca de contexto por interrupção, yield voluntário, preempção pelo PIT e spinlock IRQ-safe; validada em build, 8 testes CTest, QEMU/OVMF e GDB. A Fase 12 implementa o contrato de bloco, VFS e ZenithFS v1 com metadados redundantes, CRC32, copy-on-write e recuperação após falhas; validada em build, 12 testes CTest, QEMU/OVMF e GDB. A Fase 13 adiciona uma API genérica de I/O com registro de dispositivos, handles, permissões, read/write/poll/control e integração com a UART 16550; validada em build, 13 testes CTest, QEMU/OVMF e GDB. A Fase 14 implementa principals, privilégios, ACLs owner/group/other e capabilities, aplicando autorização aos handles de I/O; validada em build, 14 testes CTest, QEMU/OVMF e GDB. A Fase 15 implementa a ABI de syscalls x86_64 v1.0 via int 0x80. A Fase 16 adiciona GDT/TSS, stacks RSP0 por thread, processos isolados, carregador ELF64 estático, execução Ring 3, syscalls CPL3 v1.1 e wrappers mínimos de usuário; validada em build, 16 testes CTest, QEMU/OVMF e GDB.
+As Fases 0 e 1 definiram a fundação e os contratos arquiteturais. A Fase 2 estabeleceu a toolchain C++20/NASM e a geração dos artefatos. A Fase 3 implementou a base de baixo nível e os contratos ABI. A Fase 4 implementou o Zenith Boot Loader (ZBL), que carrega o kernel ELF64 e transfere o controle ao kernel. A Fase 5 prepara o entry point, a stack, o estado inicial da CPU, a BSS e o runtime mínimo C++. A Fase 6 adiciona IDT, handlers de exceção, PIC 8259 e temporizador PIT. A Fase 7 integra o PMM buddy, que gerencia frames físicos de 4 KiB e blocos contíguos por ordens. A Fase 8 adiciona o VMM x86_64, com espaços de endereço, tabelas de quatro níveis, mapeamentos, permissões e tradução de endereços. A Fase 9 introduz o heap do kernel com alocação alinhada, divisão/coalescência, realloc, canários e estatísticas. A Fase 10 integra kernel threads, scheduler round-robin, troca de contexto por interrupção, yield voluntário, preempção pelo PIT e spinlock IRQ-safe; validada em build, 8 testes CTest, QEMU/OVMF e GDB. A Fase 12 implementa o contrato de bloco, VFS e ZenithFS v1 com metadados redundantes, CRC32, copy-on-write e recuperação após falhas; validada em build, 12 testes CTest, QEMU/OVMF e GDB. A Fase 13 adiciona uma API genérica de I/O com registro de dispositivos, handles, permissões, read/write/poll/control e integração com a UART 16550; validada em build, 13 testes CTest, QEMU/OVMF e GDB. A Fase 14 implementa principals, privilégios, ACLs owner/group/other e capabilities, aplicando autorização aos handles de I/O; validada em build, 14 testes CTest, QEMU/OVMF e GDB. A Fase 15 implementa a ABI de syscalls x86_64 v1.0 via int 0x80. A Fase 16 adiciona GDT/TSS, stacks RSP0 por thread, processos isolados, carregador ELF64 estático, execução Ring 3, syscalls CPL3 v1.1 e wrappers mínimos de usuário; validada em build, 16 testes CTest, QEMU/OVMF e GDB. A Fase 17 integra o shell Zeus serial com comandos nativos básicos, prompt e sessão local; a validação de CI está pendente.
 
 ## Estado atual
 
@@ -29,7 +29,7 @@ As Fases 0 e 1 definiram a fundação e os contratos arquiteturais. A Fase 2 est
 - Evidência da Fase 15: [workflow #351](https://github.com/korczaktech/ZenithOS/actions/runs/46984685760).
 - Fase 16: concluída e validada em CI (16 testes CTest, QEMU/OVMF com execução Ring 3 e GDB).
 - Evidência da Fase 16: [workflow #364](https://github.com/korczaktech/ZenithOS/actions/runs/46999374693).
-- Próxima fase: 17 — interface do sistema.
+- Fase 17: shell Zeus serial implementado; aguardando validação final de CI.
 - Plataforma: x86_64 / UEFI.
 - Linguagens: C++20 e Assembly x86_64.
 - Kernel: ELF64 ET_EXEC estático, higher-half.
@@ -80,6 +80,7 @@ Consulte docs/PHASE-2.md, docs/PHASE-3.md, docs/PHASE-4.md, docs/PHASE-5.md e do
 - [Fase 14 — Segurança e permissões](docs/PHASE-14.md)
 - [Fase 15 — Sistema de chamadas](docs/PHASE-15.md)
 - [Fase 16 — Ambiente de usuário](docs/PHASE-16.md)
+- [Fase 17 — Interface do sistema](docs/PHASE-17.md)
 - [Arquitetura](docs/architecture/ARCHITECTURE.md)
 - [Protocolo de boot](docs/architecture/BOOT-PROTOCOL.md)
 - [Memória](docs/architecture/MEMORY-ARCHITECTURE.md)
