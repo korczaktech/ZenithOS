@@ -121,6 +121,9 @@ bool validate_cpu_state() {
 
 zenith::power::acpi::FadtInfo platform_fadt{};
 bool platform_fadt_valid=false;
+bool platform_s5_valid=false;
+u8 platform_s5_type_a=0;
+u8 platform_s5_type_b=0;
 zenith::power::acpi::IoApic platform_ioapics[16]{};
 u32 platform_ioapic_count=0;
 zenith::power::acpi::Processor platform_processors[zenith::smp::kMaximumCpus]{};
@@ -195,6 +198,15 @@ bool initialize_acpi_and_smp(const zenith::abi::BootInfo* boot) {
         }
     }
     if(!madt_found||!platform_fadt_valid) return false;
+    platform_s5_valid=false;
+    if(platform_fadt.dsdt_address&&platform_fadt.dsdt_address<0x100000000ULL) {
+        const auto* dsdt=reinterpret_cast<const u8*>(platform_fadt.dsdt_address);
+        const u32 dsdt_length=read_le32(dsdt+4);
+        if(dsdt_length>=36&&dsdt_length<=1024U*1024U&&
+           zenith::power::acpi::parse_s5_sleep_types(dsdt,dsdt_length,
+               &platform_s5_type_a,&platform_s5_type_b)==zenith::power::acpi::Status::Success)
+            platform_s5_valid=true;
+    }
     u32 eax=1,ebx=0,ecx=0,edx=0;
     asm volatile("cpuid":"+a"(eax),"=b"(ebx),"=c"(ecx),"=d"(edx));
     const u32 bsp_apic_id=ebx>>24;
@@ -459,6 +471,7 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     debugcon_write("ZENITH_ACPI_FADT_PASS\\n");
     debugcon_write("ZENITH_ACPI_MADT_PASS\\n");
     debugcon_write("ZENITH_SMP_TOPOLOGY_PASS\\n");
+    if (platform_s5_valid) debugcon_write("ZENITH_ACPI_S5_READY\\n");
 
     using zenith::mm::heap::allocate;
     using zenith::mm::heap::allocate_zeroed;
@@ -842,7 +855,7 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
         };
         if (!command_size) continue;
         if (equals("help")) {
-            zenith::drivers::serial::write("help clear uname version uptime session logout echo status exit\r\n");
+            zenith::drivers::serial::write("help clear uname version uptime session logout echo status reboot shutdown exit\r\n");
         } else if (equals("clear")) {
             zenith::drivers::serial::write("\x1B[2J\x1B[H");
         } else if (equals("uname")) {
@@ -870,6 +883,24 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
             zenith::drivers::serial::write("\r\n");
         } else if (equals("status")) {
             zenith::drivers::serial::write("Kernel: online | PMM: online | VMM: online | VFS: online | ZDF: online | scheduler: online\r\n");
+        } else if (equals("reboot")) {
+            if (!platform_fadt_valid || zenith::power::acpi::execute_platform_reset(platform_fadt) !=
+                zenith::power::acpi::Status::Success) {
+                zenith::drivers::serial::write("ACPI reset indisponivel.\\r\\n");
+            } else {
+                debugcon_write("ZENITH_REBOOT_REQUESTED\\n");
+                halt();
+            }
+        } else if (equals("shutdown")) {
+            if (!platform_fadt_valid || !platform_s5_valid ||
+                zenith::power::acpi::execute_platform_shutdown(
+                    platform_fadt,platform_s5_type_a,platform_s5_type_b) !=
+                    zenith::power::acpi::Status::Success) {
+                zenith::drivers::serial::write("ACPI S5 indisponivel.\\r\\n");
+            } else {
+                debugcon_write("ZENITH_SHUTDOWN_REQUESTED\\n");
+                halt();
+            }
         } else if (equals("exit")) {
             zenith::drivers::serial::write("Zeus encerrado. CPU parada.\r\n");
             halt();
