@@ -230,6 +230,10 @@ extern "C" InterruptFrame* zenith_interrupt_dispatch(InterruptFrame* frame) {
         zenith::arch::x86_64::apic::handle_ipi();
         return frame;
     }
+    if (vector == 0xF2) {
+        zenith::arch::x86_64::apic::handle_tlb_shootdown();
+        return frame;
+    }
     if (vector == 255) return frame; // APIC spurious vector: no EOI.
     interrupt_panic(vector, frame->error_code);
 }
