@@ -35,6 +35,13 @@ set +e
   else
     printf 'TCP echo host test failed: %s\\n' "$tcp_response" >&2
   fi
+  send_command 'reboot'
+  for attempt in $(seq 1 20); do
+    listener_count="$(grep -o ZENITH_TCP_LISTENER_READY "$DEBUG" | wc -l)"
+    dhcp_count="$(grep -o ZENITH_DHCP_BOUND "$DEBUG" | wc -l)"
+    if [[ "$listener_count" -ge 2 && "$dhcp_count" -ge 2 ]]; then break; fi
+    sleep 1
+  done
   send_command 'help'
   send_command 'uname'
   send_command 'version'
@@ -46,7 +53,7 @@ set +e
   send_command 'status'
   send_command 'clear'
   send_command 'shutdown'
-} | timeout 30s qemu-system-x86_64 -machine q35 -m 256M -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" -drive if=pflash,format=raw,file="$BUILD_DIR/OVMF_VARS.fd" -drive if=none,id=esp,format=raw,file="$BUILD_DIR/zenith-esp.img" -device qemu-xhci -device usb-storage,drive=esp -netdev user,id=net0,hostfwd=tcp::44242-:4242 -device e1000,netdev=net0 -audiodev none,id=audio0 -device AC97,audiodev=audio0 -serial stdio -debugcon "file:$DEBUG" -global isa-debugcon.iobase=0xe9 -display none -monitor none -no-reboot > "$SERIAL"
+} | timeout 45s qemu-system-x86_64 -machine q35 -m 256M -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" -drive if=pflash,format=raw,file="$BUILD_DIR/OVMF_VARS.fd" -drive if=none,id=esp,format=raw,file="$BUILD_DIR/zenith-esp.img" -device qemu-xhci -device usb-storage,drive=esp -netdev user,id=net0,hostfwd=tcp::44242-:4242 -device e1000,netdev=net0 -audiodev none,id=audio0 -device AC97,audiodev=audio0 -serial stdio -debugcon "file:$DEBUG" -global isa-debugcon.iobase=0xe9 -display none -monitor none -no-reboot > "$SERIAL"
 QEMU_STATUS=${PIPESTATUS[1]}
 set -e
 grep -q ZENITH_ZBL_HANDOFF "$DEBUG" || { echo "ZBL não alcançou handoff:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
@@ -119,6 +126,8 @@ grep -q "Kernel: online" "$SERIAL" || { echo "Comando status do Zeus falhou:" >&
 grep -q "Solicitando desligamento ACPI S5" "$SERIAL" || { echo "Comando shutdown do Zeus não foi executado:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
 grep -q ZENITH_ACPI_S5_READY "$DEBUG" || { echo "Parser AML _S5_ não encontrou os tipos de sono:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_SHUTDOWN_REQUESTED "$DEBUG" || { echo "Kernel não enviou solicitação ACPI S5:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q ZENITH_REBOOT_REQUESTED "$DEBUG" || { echo "Kernel não emitiu pedido de reboot ACPI:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q "Solicitando reinicializacao ACPI" "$SERIAL" || { echo "Comando reboot do Zeus não foi executado:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
 if [[ "$QEMU_STATUS" -eq 124 ]]; then echo "QEMU não desligou após ACPI S5." >&2; cat "$DEBUG" >&2 || true; exit 1; fi
 grep -q ZENITH_UART_16550_READY "$SERIAL" || { echo "Saída serial COM1 ausente:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
 echo "PASS: ZBL -> ExitBootServices -> kernel_main (QEMU exit=$QEMU_STATUS)"
