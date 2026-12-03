@@ -80,7 +80,7 @@ Status handle_frame(const u8* bytes, u16 length) {
     }
     if (ethernet.ether_type == 0x0800) {
         Ipv4Packet ip{};
-        if (parse_ipv4(ethernet.payload, ethernet.payload_size, true, &ip) != network::Status::Success ||
+        if (parse_ipv4(ethernet.payload, ethernet.payload_size, true, &ip) != zenith::network::Status::Success ||
             ip.destination != local_ipv4 || ip.protocol != 1) {
             ++counters.frames_dropped; return Status::Unsupported;
         }
