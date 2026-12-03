@@ -141,6 +141,14 @@ int main() {
     check(!virtual_memory::translate(virtual_memory::kernel_address_space(),
                                      mmio_virtual, &mmio_translation),
           "does not translate an unmapped MMIO page");
+    AddressSpace mmio_space{};
+    check(virtual_memory::create_address_space(&mmio_space),
+          "creates address space with shared kernel MMIO mappings");
+    check(virtual_memory::translate(mmio_space, mmio_virtual + 0x345, &mmio_translation) &&
+          mmio_translation == mmio_physical + 0x345,
+          "shares supervisor MMIO mapping with user address spaces");
+    check(virtual_memory::destroy_address_space(&mmio_space),
+          "destroys address space without freeing shared MMIO tables");
 
     u64 huge_translation = 0;
     PagePermissions huge_permissions{};
