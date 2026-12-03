@@ -12,8 +12,23 @@ if [[ -z "$OVMF_VARS" ]]; then for p in /usr/share/OVMF/OVMF_VARS_4M.fd /usr/sha
 bash scripts/create-esp.sh "$BUILD_DIR"; cp "$OVMF_VARS" "$BUILD_DIR/OVMF_VARS.fd"
 SERIAL="$BUILD_DIR/uefi-smoke.log"; DEBUG="$BUILD_DIR/kernel-debug.log"; rm -f "$SERIAL" "$DEBUG"
 set +e
-timeout 20s qemu-system-x86_64 -machine q35 -m 256M -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" -drive if=pflash,format=raw,file="$BUILD_DIR/OVMF_VARS.fd" -drive if=none,id=esp,format=raw,file="$BUILD_DIR/zenith-esp.img" -device qemu-xhci -device usb-storage,drive=esp -serial "file:$SERIAL" -debugcon "file:$DEBUG" -global isa-debugcon.iobase=0xe9 -display none -monitor none -no-reboot -no-shutdown
-QEMU_STATUS=$?
+{
+  # Allow UEFI, ZBL, kernel initialization, and the Zeus prompt to come up
+  # before injecting keystrokes through the emulated COM1 terminal.
+  sleep 3
+  printf 'help\\r'; sleep 0.2
+  printf 'uname\\r'; sleep 0.2
+  printf 'version\\r'; sleep 0.2
+  printf 'uptime\\r'; sleep 0.2
+  printf 'session\\r'; sleep 0.2
+  printf 'echo zenith-shell-smoke-pass\\r'; sleep 0.2
+  printf 'logout\\r'; sleep 0.2
+  printf 'session\\r'; sleep 0.2
+  printf 'status\\r'; sleep 0.2
+  printf 'clear\\r'; sleep 0.2
+  printf 'exit\\r'
+} | timeout 20s qemu-system-x86_64 -machine q35 -m 256M -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" -drive if=pflash,format=raw,file="$BUILD_DIR/OVMF_VARS.fd" -drive if=none,id=esp,format=raw,file="$BUILD_DIR/zenith-esp.img" -device qemu-xhci -device usb-storage,drive=esp -serial stdio -debugcon "file:$DEBUG" -global isa-debugcon.iobase=0xe9 -display none -monitor none -no-reboot -no-shutdown > "$SERIAL"
+QEMU_STATUS=${PIPESTATUS[1]}
 set -e
 grep -q ZENITH_ZBL_HANDOFF "$DEBUG" || { echo "ZBL não alcançou handoff:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_KERNEL_ENTRY_READY "$DEBUG" || { echo "Kernel não alcançou kernel_main:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
@@ -48,5 +63,15 @@ grep -q ZENITH_USERMODE_SELF_TEST_PASS "$DEBUG" || { echo "Execução/isolamento
 grep -q ZENITH_VFS_READY "$DEBUG" || { echo "VFS não foi inicializado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_ZENITHFS_SELF_TEST_PASS "$DEBUG" || { echo "Autoteste do ZenithFS falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_SHELL_READY "$DEBUG" || { echo "Shell Zeus não foi inicializado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q "help clear uname version uptime session logout echo status exit" "$SERIAL" || { echo "Comando help do Zeus falhou:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
+grep -q "ZenithOS 1.0 x86_64 UEFI" "$SERIAL" || { echo "Comando uname do Zeus falhou:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
+grep -q "syscall ABI 1.1" "$SERIAL" || { echo "Comando version do Zeus falhou:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
+grep -q "PIT ticks:" "$SERIAL" || { echo "Comando uptime do Zeus falhou:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
+grep -q "Sessao ativa: 1" "$SERIAL" || { echo "Consulta de sessão inicial falhou:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
+grep -q "zenith-shell-smoke-pass" "$SERIAL" || { echo "Comando echo do Zeus falhou:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
+grep -q "Nova sessao local iniciada" "$SERIAL" || { echo "Comando logout do Zeus falhou:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
+grep -q "Sessao ativa: 2" "$SERIAL" || { echo "Nova sessão não foi criada:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
+grep -q "Kernel: online" "$SERIAL" || { echo "Comando status do Zeus falhou:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
+grep -q "Zeus encerrado" "$SERIAL" || { echo "Comando exit do Zeus falhou:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
 grep -q ZENITH_UART_16550_READY "$SERIAL" || { echo "Saída serial COM1 ausente:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
 echo "PASS: ZBL -> ExitBootServices -> kernel_main (QEMU exit=$QEMU_STATUS)"
