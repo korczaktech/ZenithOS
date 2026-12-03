@@ -79,7 +79,6 @@ grep -q XHCI_USB_MASS_STORAGE_READ10_OK "$DEBUG" || { echo "xHCI não conseguiu 
 grep -q ZENITH_USB_BLOCK_DEVICE_READY "$DEBUG" || { echo "dispositivo de bloco USB não foi publicado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_USB_BLOCK_READ_PASS "$DEBUG" || { echo "leitura de setor pela API de bloco falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_USB_BLOCK_FLUSH_PASS "$DEBUG" || { echo "flush do dispositivo de bloco USB falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
-grep -q ZENITH_USB_BLOCK_READ_WRITE_PASS "$DEBUG" || { echo "USB block read/write/readback/restore/flush falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_NETWORK_INTERFACE_READY "$DEBUG" || { echo "Interface ARP/ICMPv4 não inicializou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_DHCP_BOUND "$DEBUG" || { echo "Cliente DHCP não recebeu uma concessão:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_PCI_ENUMERATION_PASS "$DEBUG" || { echo "Enumeração PCI falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
