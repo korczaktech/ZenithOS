@@ -76,7 +76,6 @@ grep -q XHCI_USB_MASS_STORAGE_ENDPOINTS "$DEBUG" || { echo "xHCI não identifico
 grep -q XHCI_USB_MASS_STORAGE_CONFIGURED "$DEBUG" || { echo "xHCI não configurou o dispositivo de armazenamento USB:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q XHCI_USB_MASS_STORAGE_READY "$DEBUG" || { echo "xHCI não concluiu SCSI Inquiry/Read Capacity no armazenamento USB:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q XHCI_USB_MASS_STORAGE_READ10_OK "$DEBUG" || { echo "xHCI não conseguiu ler o primeiro setor via SCSI READ(10):" >&2; cat "$DEBUG" >&2 || true; exit 1; }
-grep -q XHCI_USB_MASS_STORAGE_READ10_OK "$DEBUG" || { echo "USB SCSI READ(10) não leu um setor:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_NETWORK_INTERFACE_READY "$DEBUG" || { echo "Interface ARP/ICMPv4 não inicializou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_DHCP_BOUND "$DEBUG" || { echo "Cliente DHCP não recebeu uma concessão:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_PCI_ENUMERATION_PASS "$DEBUG" || { echo "Enumeração PCI falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
