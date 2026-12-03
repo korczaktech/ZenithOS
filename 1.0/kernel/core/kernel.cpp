@@ -481,6 +481,20 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
         panic("PCI_ENUMERATION_FAILED");
     if (!zenith::drivers::network::e1000::ready()) panic("E1000_INITIALIZATION_FAILED");
     if (!zenith::drivers::usb::xhci::ready()) panic("XHCI_INITIALIZATION_FAILED");
+    zenith::storage::BlockDevice usb_storage{};
+    if (!zenith::drivers::usb::xhci::block_device(&usb_storage))
+        panic("USB_MASS_STORAGE_BLOCK_DEVICE_MISSING");
+    debugcon_write("ZENITH_USB_BLOCK_DEVICE_READY\\n");
+    u8 usb_boot_sector[512]{};
+    if (zenith::storage::read_blocks(usb_storage,0,1,usb_boot_sector)!=zenith::storage::BlockStatus::Success)
+        panic("USB_MASS_STORAGE_BLOCK_READ_FAILED");
+    if (usb_boot_sector[510]!=0x55||usb_boot_sector[511]!=0xAA)
+        panic("USB_MASS_STORAGE_BOOT_SECTOR_INVALID");
+    debugcon_write("ZENITH_USB_BLOCK_READ_PASS\\n");
+    if (zenith::storage::flush(usb_storage)!=zenith::storage::BlockStatus::Success)
+        panic("USB_MASS_STORAGE_FLUSH_FAILED");
+    debugcon_write("ZENITH_USB_BLOCK_FLUSH_PASS\\n");
+
     zenith::storage::BlockDevice usb_disk{};
     if (!zenith::drivers::usb::xhci::block_device(&usb_disk))
         panic("USB_BLOCK_DEVICE_NOT_READY");
