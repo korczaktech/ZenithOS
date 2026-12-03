@@ -50,6 +50,23 @@ int main(){
  u8 tcp[24]{};tcp[0]=0x00;tcp[1]=0x50;tcp[2]=0x01;tcp[3]=0xBB;tcp[4]=0x12;tcp[7]=1;tcp[12]=0x60;tcp[13]=0x12;tcp[14]=0x20;
  network::TcpSegment tcp_segment{};ok&=expect(network::parse_tcp(tcp,sizeof(tcp),&tcp_segment)==network::StackStatus::Success&&tcp_segment.source_port==80&&tcp_segment.destination_port==443&&tcp_segment.flags==0x12,"TCP segment header parse");
  tcp[12]=0x40;ok&=expect(network::parse_tcp(tcp,sizeof(tcp),&tcp_segment)==network::StackStatus::Malformed,"TCP invalid data offset rejection");
+ u8 tcp_checksum_fixture[32]{};
+ tcp_checksum_fixture[0]=10;tcp_checksum_fixture[3]=1;
+ tcp_checksum_fixture[4]=10;tcp_checksum_fixture[7]=2;
+ tcp_checksum_fixture[9]=6;tcp_checksum_fixture[11]=20;
+ tcp_checksum_fixture[12]=0x00;tcp_checksum_fixture[13]=0x50;
+ tcp_checksum_fixture[14]=0x01;tcp_checksum_fixture[15]=0xBB;
+ tcp_checksum_fixture[24]=0x50;tcp_checksum_fixture[25]=0x18;
+ tcp_checksum_fixture[26]=0x20;tcp_checksum_fixture[27]=0x00;
+ const u16 tcp_sum=network::checksum(tcp_checksum_fixture,sizeof(tcp_checksum_fixture));
+ tcp_checksum_fixture[28]=static_cast<u8>(tcp_sum>>8);tcp_checksum_fixture[29]=static_cast<u8>(tcp_sum);
+ const u32 tcp_source=0x0A000001U,tcp_destination=0x0A000002U;
+ ok&=expect(network::verify_tcp_ipv4_checksum(tcp_source,tcp_destination,
+     tcp_checksum_fixture+12,20),"TCP IPv4 pseudo-header checksum");
+ tcp_checksum_fixture[29]^=1;
+ ok&=expect(!network::verify_tcp_ipv4_checksum(tcp_source,tcp_destination,
+     tcp_checksum_fixture+12,20),"TCP invalid checksum rejection");
+
 
  u8 audio_storage[16]{};audio::RingBuffer ring{};ok&=expect(ring.initialize(audio_storage,sizeof(audio_storage),{48000,2,16}),"PCM initialization");
  i16 samples[6]={1,2,3,4,5,6};u64 count=0;ok&=expect(ring.write(samples,3,&count)==audio::Status::Success&&count==3,"PCM write");
