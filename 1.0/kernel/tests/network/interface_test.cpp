@@ -70,13 +70,16 @@ int main(){
  const auto stats=network::interface::statistics();
  ok&=expect(stats.arp_replies==1&&stats.icmp_replies==1&&stats.frames_received==2&&stats.frames_sent==2,"network interface statistics");
 
+ std::fprintf(stderr,"TCP_STAGE_LISTENER\\n");
  ok&=expect(network::interface::listen_tcp(4242,tcp_handler,nullptr)==network::interface::Status::Success,
             "register TCP listener");
  u8 syn[54]{};build_tcp_frame(syn,peer_ip,local_ip,50000,4242,0x1000,0,0x02);
+ std::fprintf(stderr,"TCP_STAGE_SYN\\n");
  queue_frame(syn,sizeof(syn));processed=0;
  ok&=expect(network::interface::poll(4,&processed)==network::interface::Status::Success&&processed==1,
             "process TCP SYN");
  ok&=expect(transmitted_length==54&&transmitted_frame[47]==0x12,"transmit TCP SYN ACK");
+ std::fprintf(stderr,"TCP_STAGE_SYNACK\\n");
  const u32 first_synack_sequence=read_be32(transmitted_frame+38);
  test_ticks=50;processed=0;(void)network::interface::poll(4,&processed);
  ok&=expect(network::interface::statistics().tcp_retransmissions==1,
@@ -85,21 +88,26 @@ int main(){
      test_ticks=static_cast<u64>(retry)*50;processed=0;(void)network::interface::poll(4,&processed);
  }
  test_ticks=300;processed=0;(void)network::interface::poll(4,&processed);
+ std::fprintf(stderr,"TCP_STAGE_TIMEOUT\\n");
  ok&=expect(network::interface::statistics().tcp_retransmissions==5&&
             network::interface::statistics().tcp_timeouts==1,
             "bound TCP retries and expire stalled handshake");
+ std::fprintf(stderr,"TCP_STAGE_SECOND_SYN\\n");
  u8 syn2[54]{};build_tcp_frame(syn2,peer_ip,local_ip,50001,4242,0x2000,0,0x02);
  queue_frame(syn2,sizeof(syn2));processed=0;(void)network::interface::poll(4,&processed);
  const u32 second_synack_sequence=read_be32(transmitted_frame+38);
  u8 ack[54]{};build_tcp_frame(ack,peer_ip,local_ip,50001,4242,0x2001,
                                second_synack_sequence+1,0x10);
  queue_frame(ack,sizeof(ack));processed=0;(void)network::interface::poll(4,&processed);
+ std::fprintf(stderr,"TCP_STAGE_HANDSHAKE\\n");
  ok&=expect(network::interface::tcp_connection_count()==1,"complete TCP three-way handshake");
+ std::fprintf(stderr,"TCP_STAGE_SEND\\n");
  const u8 payload[3]={'a','b','c'};
  ok&=expect(network::interface::send_tcp(4242,peer_ip,50001,payload,3)==
             network::interface::Status::Success,"send TCP payload");
  const u32 data_sequence=read_be32(transmitted_frame+38);
  test_ticks=350;processed=0;(void)network::interface::poll(4,&processed);
+ std::fprintf(stderr,"TCP_STAGE_RETX\\n");
  ok&=expect(network::interface::statistics().tcp_retransmissions==6&&
             read_be32(transmitted_frame+38)==data_sequence,
             "retransmit unacknowledged TCP data with stable sequence");
@@ -107,6 +115,7 @@ int main(){
                                     data_sequence+3,0x10);
  queue_frame(data_ack,sizeof(data_ack));processed=0;(void)network::interface::poll(4,&processed);
  test_ticks=400;processed=0;(void)network::interface::poll(4,&processed);
+ std::fprintf(stderr,"TCP_STAGE_ACKED\\n");
  ok&=expect(network::interface::statistics().tcp_retransmissions==6,
             "stop TCP retransmission after acknowledgement");
  ok&=expect(first_synack_sequence!=second_synack_sequence,"TCP connection sequence numbers vary");
