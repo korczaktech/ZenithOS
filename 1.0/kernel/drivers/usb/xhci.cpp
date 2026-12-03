@@ -148,11 +148,11 @@ bool initialize_controller(Device& device) {
     const u32 runtime_offset=read32(0x18)&~0x1FU;
     if(cap_length<0x20 || version<0x0100 || doorbell_offset+4>kMmioSpan ||
        runtime_offset+0x40>kMmioSpan || cap_length+0x40>kMmioSpan) {
-        mmio=nullptr; return false;
+        unmap_mmio(); return false;
     }
     debug_marker("XHCI_CAPS_OK\n");
     const u32 scratchpads=((hcs2>>27)&0x1FU)<<5 | ((hcs2>>21)&0x1FU);
-    if(scratchpads) { debug_marker("XHCI_SCRATCHPADS_UNSUPPORTED\n"); mmio=nullptr; return false; }
+    if(scratchpads) { debug_marker("XHCI_SCRATCHPADS_UNSUPPORTED\n"); unmap_mmio(); return false; }
     operational=reinterpret_cast<volatile u32*>(reinterpret_cast<volatile u8*>(mmio)+cap_length);
     const u32 max_slots= hcs1&0xFFU;
     const u32 max_ports=(hcs1>>24)&0xFFU;
@@ -163,26 +163,26 @@ bool initialize_controller(Device& device) {
         // Stop a controller that firmware left running, then wait for halt.
         write32(cap_length+kUsbCmd,read32(cap_length+kUsbCmd)&~kCmdRun);
         if(!wait_mask(cap_length+kUsbSts,kStsHalted,kStsHalted)) {
-            mmio=nullptr; operational=nullptr; return false;
+            unmap_mmio(); return false;
         }
     }
     debug_marker("XHCI_HALTED\n");
     write32(cap_length+kUsbCmd,read32(cap_length+kUsbCmd)|kCmdReset);
     if(!wait_mask(cap_length+kUsbCmd,kCmdReset,0) ||
        !wait_mask(cap_length+kUsbSts,kStsControllerNotReady,0)) {
-        mmio=nullptr; operational=nullptr; return false;
+        unmap_mmio(); return false;
     }
     debug_marker("XHCI_RESET_OK\n");
-    if(!(read32(cap_length+kPageSize)&1U)) { mmio=nullptr; operational=nullptr; return false; }
+    if(!(read32(cap_length+kPageSize)&1U)) { unmap_mmio(); return false; }
 
     if(!allocate_page(&dcbaa_physical) || !allocate_page(&command_ring_physical) ||
        !allocate_page(&event_ring_physical) || !allocate_page(&erst_physical)) {
-        release_dma(); mmio=nullptr; operational=nullptr; return false;
+        release_dma(); unmap_mmio(); return false;
     }
     debug_marker("XHCI_DMA_OK\n");
     auto* command_ring=static_cast<Trb*>(dma_ptr(command_ring_physical));
     auto* erst=static_cast<ErstEntry*>(dma_ptr(erst_physical));
-    if(!command_ring || !erst) { release_dma(); mmio=nullptr; operational=nullptr; return false; }
+    if(!command_ring || !erst) { release_dma(); unmap_mmio(); return false; }
     command_ring[kCommandRingEntries-1].parameter=command_ring_physical;
     command_ring[kCommandRingEntries-1].status=0;
     command_ring[kCommandRingEntries-1].control=(6U<<10)|(1U<<1)|1U;
@@ -200,7 +200,7 @@ bool initialize_controller(Device& device) {
     write32(op+kUsbCmd,read32(op+kUsbCmd)|kCmdRun);
     if(!wait_mask(op+kUsbSts,kStsHalted,0)) {
         write32(op+kUsbCmd,read32(op+kUsbCmd)&~kCmdRun);
-        release_dma(); mmio=nullptr; operational=nullptr; return false;
+        release_dma(); unmap_mmio(); return false;
     }
     debug_marker("XHCI_RUN_OK\n");
     info={version,static_cast<u8>(max_slots),static_cast<u8>(max_ports),
