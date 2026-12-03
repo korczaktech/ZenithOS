@@ -103,4 +103,36 @@ bool verify_udp_ipv4_checksum(u32 source, u32 destination, const void* datagram,
     sum = checksum_sum(p, size, sum);
     return sum == 0xFFFFU;
 }
+namespace {
+bool verify_ipv6_transport_checksum(const u8 source[16],const u8 destination[16],
+                                   const void* segment,u64 size,u8 protocol) {
+    if(!source||!destination||!segment||!size||size>0xFFFFFFFFULL) return false;
+    u8 pseudo[40]{};
+    for(u32 i=0;i<16;++i) { pseudo[i]=source[i]; pseudo[16+i]=destination[i]; }
+    const u32 length=static_cast<u32>(size);
+    pseudo[32]=static_cast<u8>(length>>24);
+    pseudo[33]=static_cast<u8>(length>>16);
+    pseudo[34]=static_cast<u8>(length>>8);
+    pseudo[35]=static_cast<u8>(length);
+    pseudo[39]=protocol;
+    return checksum_sum(static_cast<const u8*>(segment),size,checksum_sum(pseudo,sizeof(pseudo)))==0xFFFFU;
+}
+}
+bool verify_udp_ipv6_checksum(const u8 source[16],const u8 destination[16],
+                              const void* datagram,u64 size) {
+    if(!datagram||size<8||size>0xFFFFU) return false;
+    const auto* bytes=static_cast<const u8*>(datagram);
+    const u16 length=read_be16(bytes+4);
+    if(length<8||length!=size||read_be16(bytes+6)==0) return false;
+    return verify_ipv6_transport_checksum(source,destination,datagram,size,17);
+}
+bool verify_tcp_ipv6_checksum(const u8 source[16],const u8 destination[16],
+                              const void* segment,u64 size) {
+    if(!segment||size<20||size>0xFFFFFFFFULL) return false;
+    const auto* bytes=static_cast<const u8*>(segment);
+    const u64 header_size=static_cast<u64>(bytes[12]>>4)*4U;
+    if(header_size<20||header_size>size) return false;
+    return verify_ipv6_transport_checksum(source,destination,segment,size,6);
+}
+
 }
