@@ -161,6 +161,8 @@ bool validate_boot_info(const zenith::abi::BootInfo* info) {
 
 bool register_pci_device(void*, const zenith::arch::x86_64::pci::DeviceInfo& info) {
     using namespace zenith::drivers;
+    if (info.class_code == 0x0C && info.subclass == 0x03 && info.programming_interface == 0x30)
+        debugcon_write("ZENITH_XHCI_PCI_DEVICE\\n");
     Device device{};
     device.name = "pci-device";
     device.bus = BusType::Pci;
