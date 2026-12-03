@@ -58,6 +58,9 @@ grep -q ZENITH_PMM_READY "$DEBUG" || { echo "PMM não foi inicializado:" >&2; ca
 grep -q ZENITH_PMM_SELF_TEST_PASS "$DEBUG" || { echo "Autoteste do PMM falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_VMM_READY "$DEBUG" || { echo "VMM não foi inicializado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_VMM_SELF_TEST_PASS "$DEBUG" || { echo "Autoteste do VMM falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q ZENITH_ACPI_FADT_PASS "$DEBUG" || { echo "ACPI FADT não foi descoberto:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q ZENITH_ACPI_MADT_PASS "$DEBUG" || { echo "ACPI MADT não foi descoberto:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q ZENITH_SMP_TOPOLOGY_PASS "$DEBUG" || { echo "Topologia SMP não foi inicializada:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_HEAP_READY "$DEBUG" || { echo "Heap não foi inicializado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_HEAP_SELF_TEST_PASS "$DEBUG" || { echo "Autoteste do heap falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_IDT_PIC_PIT_READY "$DEBUG" || { echo "IDT/PIC/PIT não foram inicializados:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
