@@ -15,7 +15,7 @@
 
 ## Driver Ethernet E1000 (QEMU)
 
-Foi adicionado um driver inicial para Intel 82540EM (PCI `8086:100E`), usado pelo dispositivo `e1000` do QEMU. O driver localiza o BAR MMIO, habilita memory decoding e bus mastering via PCI, inicializa rings RX/TX com DMA abaixo de 4 GiB, obtém o MAC pela EEPROM e oferece envio/recepção Ethernet por polling. Ele é registrado no boot antes da enumeração PCI. A interface IPv4 estática (`10.0.2.15` no smoke QEMU) integra ARP e ICMPv4: responde a ARP requests para o endereço local e a ICMP echo requests, com validação dos checksums de entrada e construção dos checksums de saída. O loop do Zeus chama o processamento de rede com orçamento limitado por iteração. Ainda não há DHCP, UDP/TCP em runtime, roteamento, sockets, interrupções de rede, filas múltiplas, offloads ou suporte a outros controladores.
+Foi adicionado um driver inicial para Intel 82540EM (PCI `8086:100E`), usado pelo dispositivo `e1000` do QEMU. O driver localiza o BAR MMIO, habilita memory decoding e bus mastering via PCI, inicializa rings RX/TX com DMA abaixo de 4 GiB, obtém o MAC pela EEPROM e oferece envio/recepção Ethernet por polling. Ele é registrado no boot antes da enumeração PCI. A interface E1000 integra ARP, ICMPv4, UDP e DHCP: responde a ARP/ICMP Echo, oferece oito bindings UDP e executa DHCP Discover/Offer/Request/ACK. O smoke QEMU confirma a concessão de endereço. O loop do Zeus processa RX com orçamento limitado. Ainda faltam TCP em runtime, roteamento, IPv6, sockets completos, interrupções de rede, filas múltiplas, offloads e outros controladores.
 
 ## Limites atuais — não anunciar como suporte funcional
 
@@ -23,7 +23,7 @@ Foi adicionado um driver inicial para Intel 82540EM (PCI `8086:100E`), usado pel
 - Áudio possui driver Intel AC97 (`8086:2415`) para QEMU, com DMA de 32 buffers PCM, BDL, configuração estéreo 16-bit/48 kHz e início de reprodução de tom de teste. O smoke OVMF confirmou a inicialização do controlador e do caminho de playback com backend de áudio `none`; isso não valida som audível nem hardware físico. Ainda faltam interrupções, fila de áudio contínua, mixer/volume, múltiplos formatos no driver e testes em hardware real.
 - O controlador xHCI QEMU (`1b36:000d`) é descoberto via PCI; o BAR MMIO de 64 bits é mapeado no espaço virtual supervisor com cache desabilitado, mesmo acima de 4 GiB. O driver executa reset, configura DCBAA, command ring, event ring e ERST, inicia o controlador, faz polling de eventos de conclusão, reseta portas conectadas, habilita slots, executa Address Device e lê o descritor USB padrão por uma transferência de controle no EP0. O smoke OVMF exige e valida a porta conectada, slot habilitado, endereço atribuído e leitura do descritor. Ainda faltam leitura completa de descritores de configuração, Set Configuration, descoberta de endpoints, transferências bulk/interrupt e USB mass storage. EHCI não é suportado.
 - ACPI valida RSDP/SDT, interpreta MADT/FADT, executa reset por System I/O e interpreta PM1a/PM1b control blocks. Há API de despacho e execução de S5 por PM1 com `SLP_TYP`/`SLP_EN`, preservando `SCI_EN`; os tipos de sono ainda precisam ser fornecidos pelo chamador (não há parser AML para extrair `_S5`). Reset por System Memory ainda não é suportado porque exige mapeamento MMIO seguro. Gerenciamento térmico e bateria continuam ausentes.
-- SMP ainda não inicia APs por INIT/SIPI, não configura Local APIC por CPU e não possui scheduler multicore nem primitivas de sincronização SMP-safe.
+- O BSP inicializa xAPIC, valida self-IPI e usa timer periódico calibrado a 100 Hz; o smoke OVMF verifica a inicialização. O PIC/PIT deixa de ser a fonte do tick após a calibração. Ainda não há startup INIT/SIPI de APs, Local APIC por CPU, scheduler multicore, TLB shootdown ou primitivas de sincronização SMP-safe.
 - Nenhum suporte físico é declarado com base apenas nos parsers e estruturas desta etapa.
 
 ## Testes
@@ -43,13 +43,13 @@ A conclusão da Fase 18 exige, além desses testes, drivers e caminhos de hardwa
 
 ## Próximos marcos obrigatórios
 
-1. Validar tráfego ARP/ICMPv4 no QEMU; implementar DHCP e UDP, depois máquina de estados TCP e sockets.
+1. Implementar TCP, roteamento, IPv6, sockets e testes de tráfego externos.
 2. Completar o driver AC97 com progresso DMA monitorado, interrupções, fila PCM contínua e validação audível em backend e hardware.
-3. Completar enumeração xHCI com Address Device e leitura de descritores; implementar transferências de controle/bulk/interrupt e USB mass storage.
+3. Completar xHCI com leitura de descritores de configuração, Set Configuration, endpoints, transferências bulk/interrupt e USB mass storage.
 4. Integrar descoberta ACPI/AML de `_S5`, expor reboot/shutdown no sistema e implementar gerenciamento térmico/energia.
 5. Inicialização AP INIT/SIPI, TLB shootdown, locks SMP-safe e scheduler por CPU.
 6. Testes de integração, falhas de dispositivo, concorrência, estabilidade e compatibilidade.
 
 O teste `ethernet-arp-icmpv4-runtime-test` usa uma NIC simulada para validar respostas ARP e ICMPv4, endereços, checksums e estatísticas da interface. O smoke test OVMF inicializa o driver E1000 e a interface IPv4 durante o boot. O smoke QEMU verifica xHCI até a leitura do descritor USB padrão e verifica AC97 até o início do playback PCM.
 
-O VMM agora expõe mapeamento supervisor MMIO não cacheável para BARs de dispositivos acima de 4 GiB, com teste host-side de mapeamento e remoção.\n\nO build, CTest, boot OVMF e GDB smoke atuais passam com xHCI, AC97, DHCP e self-IPI do Local APIC.\n\nA fase permanece **incompleta** até que os marcos restantes sejam implementados e aprovados.
+O VMM expõe uma janela supervisor MMIO não cacheável, compartilhada entre espaços de endereço, para BARs acima de 4 GiB. Há testes host-side de mapeamento, herança e remoção. O build, CTest, boot OVMF e GDB smoke passam com xHCI até o descritor de dispositivo, AC97, DHCP e Local APIC com timer periódico. A fase permanece **incompleta** até que os marcos restantes sejam implementados e aprovados.
