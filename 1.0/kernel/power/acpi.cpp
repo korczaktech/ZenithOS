@@ -64,4 +64,32 @@ Status parse_madt(const void* data, u64 available, ProcessorCallback pcb, IoApic
     }
     return Status::Success;
 }
+Status parse_fadt(const void* data, u64 available, FadtInfo* out) {
+    if (!data || !out) return Status::InvalidArgument;
+    SdtInfo info{};
+    const Status status = validate_sdt(data, available, "FACP", &info);
+    if (status != Status::Success) return status;
+    if (info.length < 129) return Status::Truncated;
+    const auto* p = static_cast<const u8*>(data);
+    const u32 flags = le32(p + 112);
+    const u8* gas = p + 116;
+    GenericAddress reg{gas[0], gas[1], gas[2], gas[3], le64(gas + 4)};
+    const bool supported = (flags & (1U << 10)) != 0;
+    if (supported && (reg.address_space > 1 || !reg.address || reg.bit_offset != 0 ||
+        (reg.bit_width != 8 && reg.bit_width != 16 && reg.bit_width != 32 && reg.bit_width != 64) ||
+        reg.access_size > 4)) return Status::Malformed;
+    *out = {reg, p[128], supported};
+    return Status::Success;
+}
+Status request_reset(const FadtInfo& fadt, RegisterWriteCallback writer, void* context) {
+    if (!writer) return Status::InvalidArgument;
+    if (!fadt.reset_supported) return Status::Malformed;
+    const auto& reg = fadt.reset_register;
+    if (reg.address_space > 1 || !reg.address || reg.bit_offset != 0 ||
+        (reg.bit_width != 8 && reg.bit_width != 16 && reg.bit_width != 32 && reg.bit_width != 64))
+        return Status::Malformed;
+    if (!writer(context, reg, fadt.reset_value)) return Status::Malformed;
+    return Status::Success;
+}
+
 }
