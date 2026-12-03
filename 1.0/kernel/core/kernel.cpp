@@ -434,6 +434,8 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
         pci_access, register_pci_device, nullptr, zenith::drivers::kMaximumDevices);
     if (pci_result.discovered == 0 || pci_result.delivered == 0)
         panic("PCI_ENUMERATION_FAILED");
+    if (!zenith::drivers::network::e1000::ready()) panic("E1000_INITIALIZATION_FAILED");
+    debugcon_write("ZENITH_E1000_READY\\n");
     if (!zenith::drivers::validate()) panic("ZDF_INVARIANT_FAILED");
     debugcon_write("ZENITH_ZDF_READY\n");
     debugcon_write("ZENITH_PCI_ENUMERATION_PASS\n");
