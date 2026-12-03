@@ -162,7 +162,7 @@ add_custom_command(OUTPUT "${PHASE18_TEST}"
   "${CMAKE_CURRENT_SOURCE_DIR}/kernel/smp/topology.cpp" VERBATIM)
 add_custom_target(phase18-tests ALL DEPENDS "${PHASE18_TEST}")
 add_custom_command(OUTPUT "${NET_INTERFACE_TEST}"
- COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -I${CMAKE_CURRENT_SOURCE_DIR}/include
+ COMMAND "${CLANGXX}" -std=c++20 -O1 -g -fsanitize=address -fno-omit-frame-pointer -Wall -Wextra -Werror -I${CMAKE_CURRENT_SOURCE_DIR}/include
   "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/network/interface_test.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/kernel/network/interface.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/kernel/network/packet.cpp"
