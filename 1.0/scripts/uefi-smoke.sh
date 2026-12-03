@@ -56,6 +56,8 @@ grep -q ZENITH_HEAP_READY "$DEBUG" || { echo "Heap não foi inicializado:" >&2; 
 grep -q ZENITH_HEAP_SELF_TEST_PASS "$DEBUG" || { echo "Autoteste do heap falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_IDT_PIC_PIT_READY "$DEBUG" || { echo "IDT/PIC/PIT não foram inicializados:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_INTERRUPT_TEST_PASS "$DEBUG" || { echo "Autoteste de interrupções falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q ZENITH_LOCAL_APIC_READY "$DEBUG" || { echo "Local APIC não inicializou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q ZENITH_LOCAL_APIC_IPI_TEST_PASS "$DEBUG" || { echo "Autoteste de IPI do Local APIC falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_SCHEDULER_READY "$DEBUG" || { echo "Scheduler não foi inicializado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_SCHEDULER_SELF_TEST_PASS "$DEBUG" || { echo "Autoteste do scheduler falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_UART_READY "$DEBUG" || { echo "UART 16550 não foi inicializada:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
