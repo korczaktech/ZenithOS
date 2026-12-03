@@ -107,8 +107,63 @@ Status parse_fadt(const void* data, u64 available, FadtInfo* out) {
     }
     const bool sleep_supported = pm1a.address != 0 && pm1a.address_space == 1 &&
                                  pm1a.bit_width >= 16 && pm1a.bit_offset == 0;
-    *out = {reg, p[128], supported, pm1a, pm1b, control_length, sleep_supported};
+    u64 dsdt_address=info.length>=148?le64(p+140):0;
+    if(!dsdt_address) dsdt_address=le32(p+40);
+    *out = {reg, p[128], supported, pm1a, pm1b, control_length, sleep_supported, dsdt_address};
     return Status::Success;
+}
+
+
+Status parse_s5_sleep_types(const void* data,u64 available,u8* type_a,u8* type_b) {
+    if(!data||!type_a||!type_b) return Status::InvalidArgument;
+    SdtInfo info{};
+    const Status validation=validate_sdt(data,available,"DSDT",&info);
+    if(validation!=Status::Success) return validation;
+    const auto* p=static_cast<const u8*>(data);
+    for(u64 i=36;i+7<info.length;++i) {
+        if(p[i]!=0x08) continue;
+        u64 name=i+1;
+        if(name<info.length&&p[name]==0x5C) ++name;
+        if(name+5>=info.length||p[name]!='_'||p[name+1]!='S'||p[name+2]!='5'||p[name+3]!='_') continue;
+        u64 pos=name+4;
+        if(p[pos++]!=0x12||pos>=info.length) continue;
+        const u64 package_length_start=pos;
+        const u8 lead=p[pos++];
+        const u8 following=lead>>6;
+        u64 package_length=0;
+        if(following==0) package_length=lead&0x3FU;
+        else {
+            package_length=lead&0x0FU;
+            if(pos+following>info.length) continue;
+            for(u8 n=0;n<following;++n) package_length|=static_cast<u64>(p[pos++])<<(4U+8U*n);
+        }
+        if(package_length<pos-package_length_start||package_length_start+package_length>info.length||pos>=info.length) continue;
+        const u64 package_end=package_length_start+package_length;
+        const u8 elements=p[pos++];
+        if(elements<2) continue;
+        auto read_integer=[&](u64* value)->bool {
+            if(!value||pos>=package_end) return false;
+            const u8 opcode=p[pos++];
+            if(opcode==0x00) { *value=0; return true; }
+            if(opcode==0x01) { *value=1; return true; }
+            if(opcode==0xFF) { *value=0xFFFFFFFFFFFFFFFFULL; return true; }
+            u8 bytes=0;
+            if(opcode==0x0A) bytes=1;
+            else if(opcode==0x0B) bytes=2;
+            else if(opcode==0x0C) bytes=4;
+            else if(opcode==0x0E) bytes=8;
+            else return false;
+            if(pos+bytes>package_end) return false;
+            *value=0;
+            for(u8 n=0;n<bytes;++n) *value|=static_cast<u64>(p[pos++])<<(8U*n);
+            return true;
+        };
+        u64 a=0,b=0;
+        if(!read_integer(&a)||!read_integer(&b)||a>7||b>7) continue;
+        *type_a=static_cast<u8>(a); *type_b=static_cast<u8>(b);
+        return Status::Success;
+    }
+    return Status::Unsupported;
 }
 
 Status execute_platform_reset(const FadtInfo& fadt) {
