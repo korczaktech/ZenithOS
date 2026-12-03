@@ -161,6 +161,19 @@ bool validate_boot_info(const zenith::abi::BootInfo* info) {
 
 bool register_pci_device(void*, const zenith::arch::x86_64::pci::DeviceInfo& info) {
     using namespace zenith::drivers;
+    if (info.class_code == 0x0C && info.subclass == 0x03) {
+        const char hex[] = "0123456789ABCDEF";
+        debugcon_write("ZENITH_USB_BARS ");
+        for (u8 i = 0; i < info.bar_count; ++i) {
+            const auto& bar = info.bars[i];
+            debugcon_write(bar.valid ? 'V' : '-');
+            debugcon_write(bar.io_space ? 'I' : 'M');
+            for (int shift = 60; shift >= 0; shift -= 4)
+                debugcon_write(hex[(bar.base >> shift) & 0xF]);
+            debugcon_write(' ');
+        }
+        debugcon_write('\n');
+    }
     if (info.class_code == 0x0C) {
         debugcon_write("ZENITH_USB_PCI ");
         const char hex[] = "0123456789ABCDEF";
