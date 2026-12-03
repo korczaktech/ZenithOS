@@ -57,7 +57,7 @@ u32 xhci_doorbell_offset = 0;
 u32 xhci_runtime_offset = 0;
 u32 xhci_operational_offset = 0;
 u32 xhci_context_size = 32;
-struct SlotResources { u64 device_context; u64 input_context; u64 ep0_ring; u64 descriptor_buffer; u64 configuration_buffer; u32 ep0_enqueue_index; u8 configuration_value; u8 mass_storage_interface; u8 bulk_in_endpoint; u8 bulk_out_endpoint; u16 bulk_in_packet; u16 bulk_out_packet; };
+struct SlotResources { u64 device_context; u64 input_context; u64 ep0_ring; u64 descriptor_buffer; u64 configuration_buffer; u32 ep0_enqueue_index; u8 configuration_value; u8 mass_storage_interface; u8 bulk_in_endpoint; u8 bulk_out_endpoint; u16 bulk_in_packet; u16 bulk_out_packet; u64 bulk_in_ring; u64 bulk_out_ring; };
 SlotResources slot_resources[256]{};
 Information info{};
 bool controller_ready = false;
@@ -186,6 +186,89 @@ bool control_in(u8 slot_id,u64 setup,u16 length,u64 buffer_physical) {
     }
     return false;
 }
+bool control_out_no_data(u8 slot_id,u64 setup) {
+    if(!slot_id||!slot_resources[slot_id].ep0_ring) return false;
+    auto* ring=static_cast<Trb*>(dma_ptr(slot_resources[slot_id].ep0_ring));
+    if(!ring) return false;
+    const u32 index=slot_resources[slot_id].ep0_enqueue_index;
+    if(index+2>=kCommandRingEntries-1) return false;
+    constexpr u32 cycle=1U;
+    ring[index]={setup,8U,(2U<<10)|(1U<<6)|(1U<<4)|cycle};
+    ring[index+1]={0,0,(4U<<10)|(1U<<16)|(1U<<5)|cycle};
+    const u64 status_trb=slot_resources[slot_id].ep0_ring+
+                         static_cast<u64>(index+1)*sizeof(Trb);
+    slot_resources[slot_id].ep0_enqueue_index=index+2;
+    asm volatile("" ::: "memory");
+    write32(xhci_doorbell_offset+static_cast<u32>(slot_id)*4U,1U);
+    for(u32 attempt=0;attempt<10000000;++attempt) {
+        Trb event{};
+        if(!consume_event(&event)){asm volatile("pause");continue;}
+        const u32 type=(event.control>>10)&0x3FU;
+        const u8 event_slot=static_cast<u8>(event.control>>24);
+        const u8 endpoint=static_cast<u8>((event.control>>16)&0x1FU);
+        if(type!=32||event_slot!=slot_id||endpoint!=1||event.parameter!=status_trb) continue;
+        return static_cast<u8>(event.status>>24)==1;
+    }
+    return false;
+}
+bool configure_mass_storage(u8 slot_id) {
+    SlotResources& resources=slot_resources[slot_id];
+    if(!slot_id||!resources.bulk_in_endpoint||!resources.bulk_out_endpoint||
+       !resources.bulk_in_packet||!resources.bulk_out_packet||!resources.configuration_value)
+        return false;
+    u64 input_context=0,bulk_in_ring=0,bulk_out_ring=0;
+    if(!allocate_page(&input_context)||!allocate_page(&bulk_in_ring)||!allocate_page(&bulk_out_ring)) {
+        if(input_context)mm::physical::free_frame(input_context);
+        if(bulk_in_ring)mm::physical::free_frame(bulk_in_ring);
+        if(bulk_out_ring)mm::physical::free_frame(bulk_out_ring);
+        return false;
+    }
+    auto* input=static_cast<u32*>(dma_ptr(input_context));
+    auto* output=static_cast<const u32*>(dma_ptr(resources.device_context));
+    auto* in_ring=static_cast<Trb*>(dma_ptr(bulk_in_ring));
+    auto* out_ring=static_cast<Trb*>(dma_ptr(bulk_out_ring));
+    if(!input||!output||!in_ring||!out_ring) {
+        mm::physical::free_frame(input_context);mm::physical::free_frame(bulk_in_ring);
+        mm::physical::free_frame(bulk_out_ring);return false;
+    }
+    const u32 context_dwords=xhci_context_size/sizeof(u32);
+    u32* slot_context=input+context_dwords;
+    for(u32 i=0;i<context_dwords;++i)slot_context[i]=output[i];
+    const u8 out_endpoint=static_cast<u8>((resources.bulk_out_endpoint&0x0FU)*2U);
+    const u8 in_endpoint=static_cast<u8>((resources.bulk_in_endpoint&0x0FU)*2U+1U);
+    if(!out_endpoint||!in_endpoint||out_endpoint>=31||in_endpoint>=31) {
+        mm::physical::free_frame(input_context);mm::physical::free_frame(bulk_in_ring);
+        mm::physical::free_frame(bulk_out_ring);return false;
+    }
+    const u8 max_endpoint=out_endpoint>in_endpoint?out_endpoint:in_endpoint;
+    slot_context[0]=(slot_context[0]&~(31U<<27))|(static_cast<u32>(max_endpoint)<<27);
+    input[1]=(1U<<0)|(1U<<out_endpoint)|(1U<<in_endpoint);
+    auto set_endpoint=[&](u8 endpoint_id,u8 endpoint_type,u16 packet,u64 ring_physical) {
+        u32* context=input+static_cast<u32>(endpoint_id)*context_dwords;
+        context[1]=(3U<<1)|(static_cast<u32>(endpoint_type)<<3)|(static_cast<u32>(packet)<<16);
+        context[2]=static_cast<u32>(ring_physical)|1U;
+        context[3]=static_cast<u32>(ring_physical>>32);
+        context[4]=512U;
+    };
+    set_endpoint(out_endpoint,2,resources.bulk_out_packet,bulk_out_ring);
+    set_endpoint(in_endpoint,6,resources.bulk_in_packet,bulk_in_ring);
+    in_ring[kCommandRingEntries-1]={bulk_in_ring,0,(6U<<10)|(1U<<1)|1U};
+    out_ring[kCommandRingEntries-1]={bulk_out_ring,0,(6U<<10)|(1U<<1)|1U};
+    asm volatile("" ::: "memory");
+    const bool configured=submit_command(12,input_context,0,slot_id);
+    mm::physical::free_frame(input_context);
+    if(!configured) {
+        mm::physical::free_frame(bulk_in_ring);mm::physical::free_frame(bulk_out_ring);
+        return false;
+    }
+    resources.bulk_in_ring=bulk_in_ring;
+    resources.bulk_out_ring=bulk_out_ring;
+    const u64 set_configuration=(9ULL<<8)|(static_cast<u64>(resources.configuration_value)<<16);
+    if(!control_out_no_data(slot_id,set_configuration)) return false;
+    ++info.configured_devices;
+    debug_marker("XHCI_USB_MASS_STORAGE_CONFIGURED\\n");
+    return true;
+}
 bool read_device_descriptor(u8 slot_id) {
     if(!slot_id||!slot_resources[slot_id].ep0_ring) return false;
     u64 buffer=0;
@@ -264,6 +347,7 @@ bool read_configuration_descriptor(u8 slot_id) {
     if(scan.mass_storage_found&&scan.bulk_in&&scan.bulk_out) {
         ++info.mass_storage_interfaces;
         debug_marker("XHCI_USB_MASS_STORAGE_ENDPOINTS\\n");
+        (void)configure_mass_storage(slot_id);
     }
     return true;
 }
@@ -308,7 +392,7 @@ bool address_device(u8 slot_id, u8 port_id, u8 speed) {
         mm::physical::free_frame(ep0_ring);
         return false;
     }
-    slot_resources[slot_id] = {device_context, input_context, ep0_ring, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    slot_resources[slot_id] = {device_context, input_context, ep0_ring, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
     ++info.addressed_devices;
     debug_marker("XHCI_USB_DEVICE_ADDRESSED\\n");
     if (read_device_descriptor(slot_id)) (void)read_configuration_descriptor(slot_id);
@@ -378,6 +462,10 @@ void release_dma() {
                 mm::physical::free_frame(slot_resources[slot].descriptor_buffer);
             if (slot_resources[slot].configuration_buffer)
                 mm::physical::free_frame(slot_resources[slot].configuration_buffer);
+            if (slot_resources[slot].bulk_in_ring)
+                mm::physical::free_frame(slot_resources[slot].bulk_in_ring);
+            if (slot_resources[slot].bulk_out_ring)
+                mm::physical::free_frame(slot_resources[slot].bulk_out_ring);
             slot_resources[slot] = {};
         }
     }
@@ -478,7 +566,7 @@ bool initialize_controller(Device& device) {
         release_dma(); unmap_mmio(); return false;
     }
     debug_marker("XHCI_RUN_OK\n");
-    info={version,static_cast<u8>(max_slots),static_cast<u8>(max_ports),0,0,0,0,0,0,
+    info={version,static_cast<u8>(max_slots),static_cast<u8>(max_ports),0,0,0,0,0,0,0,
           read32(op+kPageSize),true};
     enumerate_connected_ports(static_cast<u8>(max_ports));
     controller_ready=true;
