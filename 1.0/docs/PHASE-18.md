@@ -32,7 +32,7 @@ O teste `phase18-advanced-resource-foundations` verifica:
 - parsing Ethernet/IPv4/UDP, limites e checksum IPv4;
 - construção/parsing ARP IPv4, validação de formato e endereços;
 - parsing de ICMPv4, geração de echo reply e checksum;
-- parsing de cabeçalho TCP e validação do data offset;
+- parsing de cabeçalho TCP, validação do data offset e checksum TCP com pseudo-cabeçalho IPv4;
 - validação do checksum UDP com pseudo-cabeçalho IPv4;
 - escrita/leitura PCM, preservação da ordem e underrun;
 - validação de descritores USB e rejeição de contagem inconsistente;
