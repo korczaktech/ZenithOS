@@ -269,9 +269,11 @@ bool create_address_space(AddressSpace* out_space) {
         return false;
     }
 
-    // Keep the supervisor-only low identity map and the higher-half kernel
-    // image. User mappings occupy independent lower-half PML4 slots 1..255.
+    // Share the low identity map, the higher-half kernel image, and all
+    // supervisor-only device/MMIO slots. User mappings occupy PML4 slots 1..255.
     root[0] = kernel[0];
+    for (u64 index = 256; index < kRecursivePml4Index; ++index)
+        root[index] = kernel[index];
     root[kKernelPml4Index] = kernel[kKernelPml4Index];
     root[kRecursivePml4Index] = root_physical | kPresent | kWritable;
     *out_space = {root_physical};
