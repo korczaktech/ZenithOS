@@ -382,8 +382,8 @@ bool map_kernel_mmio_page(u64 virtual_address, u64 physical_address) {
         (physical_address & ~kPhysicalAddressMask) ||
         !is_canonical(virtual_address)) return false;
     const u64 pml4_index = (virtual_address >> 39) & 0x1FF;
-    // Reserve PML4 slots 256..509 for supervisor device mappings.
-    if (pml4_index < 256 || pml4_index >= kRecursivePml4Index) return false;
+    // Keep all dynamic device MMIO under the shared kernel MMIO PML4 slot.
+    if (pml4_index != kKernelMmioPml4Index) return false;
     auto* pml4 = table(kernel_root);
     if (!pml4) return false;
     u64* pdpt = nullptr;
@@ -408,7 +408,7 @@ bool unmap_kernel_mmio_page(u64 virtual_address, u64* old_physical_address) {
     if (!ready || !valid_space_root(kernel_root) ||
         !is_canonical(virtual_address) || (virtual_address & kPageMask)) return false;
     const u64 pml4_index = (virtual_address >> 39) & 0x1FF;
-    if (pml4_index < 256 || pml4_index >= kRecursivePml4Index) return false;
+    if (pml4_index != kKernelMmioPml4Index) return false;
     u64* leaf = nullptr;
     if (!find_leaf(kernel_address_space(), virtual_address, &leaf) ||
         !(*leaf & kPresent)) return false;
