@@ -2,6 +2,7 @@
 #include <zenith/network/packet.hpp>
 #include <zenith/network/stack.hpp>
 #include <zenith/drivers/network/e1000.hpp>
+extern "C" zenith::u64 zenith_interrupt_timer_ticks();
 
 namespace zenith::network::interface {
 namespace {
@@ -25,6 +26,14 @@ struct TcpConnection {
     u32 remote_sequence;
     TcpHandler handler;
     void* context;
+    u32 unacked_sequence;
+    u32 unacked_length;
+    u8 unacked_flags;
+    u16 unacked_payload_size;
+    u8 retransmission_count;
+    u64 last_transmit_tick;
+    bool transmit_pending;
+    u8 unacked_payload[1460];
 };
 TcpListener tcp_listeners[4]{};
 TcpConnection tcp_connections[8]{};
@@ -123,6 +132,43 @@ Status transmit_tcp(u32 destination_ip,const MacAddress& destination_mac,
     ++counters.frames_sent; ++counters.tcp_segments_sent;
     return Status::Success;
 }
+
+void remember_tcp_transmission(TcpConnection& connection,u32 sequence,u32 length,
+                               u8 flags,const void* payload,u16 payload_size) {
+    connection.unacked_sequence=sequence;
+    connection.unacked_length=length;
+    connection.unacked_flags=flags;
+    connection.unacked_payload_size=payload_size;
+    const auto* source=static_cast<const u8*>(payload);
+    for(u16 i=0;i<payload_size;++i) connection.unacked_payload[i]=source[i];
+    connection.retransmission_count=0;
+    connection.last_transmit_tick=zenith_interrupt_timer_ticks();
+    connection.transmit_pending=length!=0;
+}
+void poll_tcp_retransmissions() {
+    const u64 now=zenith_interrupt_timer_ticks();
+    for(auto& connection:tcp_connections) {
+        if(connection.state==TcpConnectionState::Closed||!connection.transmit_pending||
+           now-connection.last_transmit_tick<50) continue;
+        if(connection.retransmission_count>=5) {
+            connection={};
+            ++counters.tcp_timeouts;
+            debug_marker("ZENITH_TCP_RETRANSMIT_TIMEOUT\\n");
+            continue;
+        }
+        const Status result=transmit_tcp(connection.remote_ipv4,connection.remote_mac,
+            connection.local_port,connection.remote_port,connection.unacked_sequence,
+            connection.remote_sequence,connection.unacked_flags,
+            connection.unacked_payload_size?connection.unacked_payload:nullptr,
+            connection.unacked_payload_size);
+        if(result==Status::Success) {
+            ++connection.retransmission_count;
+            connection.last_transmit_tick=now;
+            ++counters.tcp_retransmissions;
+            debug_marker("ZENITH_TCP_RETRANSMIT\\n");
+        }
+    }
+}
 TcpConnection* find_tcp_connection(u32 remote_ip,u16 local_port,u16 remote_port) {
     for(auto& connection:tcp_connections)
         if(connection.state!=TcpConnectionState::Closed&&connection.remote_ipv4==remote_ip&&
@@ -170,6 +216,7 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
                         connection->local_sequence,connection->remote_sequence,0x12,nullptr,0)!=Status::Success) {
             *connection={}; return Status::DeviceError;
         }
+        remember_tcp_transmission(*connection,connection->local_sequence,1,0x12,nullptr,0);
         ++connection->local_sequence;
         debug_marker("ZENITH_TCP_SYNACK_SENT\\n");
         return Status::Success;
@@ -183,12 +230,18 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
         }
         if(!ack||segment.acknowledgement!=connection->local_sequence||
            segment.sequence!=connection->remote_sequence) return Status::Unsupported;
+        connection->transmit_pending=false;
         connection->state=TcpConnectionState::Established;
         ++counters.tcp_connections_accepted;
         debug_marker("ZENITH_TCP_ESTABLISHED\\n");
         return Status::Success;
     }
     if(connection->state!=TcpConnectionState::Established) return Status::Unsupported;
+    if(ack&&connection->transmit_pending) {
+        const u32 expected_ack=connection->unacked_sequence+connection->unacked_length;
+        if(static_cast<i32>(segment.acknowledgement-expected_ack)>=0)
+            connection->transmit_pending=false;
+    }
     if(segment.payload_size||fin) {
         if(segment.sequence!=connection->remote_sequence) {
             (void)transmit_tcp(ip.source,peer,connection->local_port,connection->remote_port,
@@ -400,7 +453,11 @@ Status send_tcp(u16 local_port,u32 remote_ip,u16 remote_port,const void* payload
     const Status result=transmit_tcp(remote_ip,connection->remote_mac,local_port,remote_port,
                                      connection->local_sequence,connection->remote_sequence,
                                      size?0x18:0x10,payload,size);
-    if(result==Status::Success) { connection->local_sequence+=size; debug_marker("ZENITH_TCP_SEND_OK\\n"); }
+    if(result==Status::Success) {
+        if(size) remember_tcp_transmission(*connection,connection->local_sequence,size,0x18,payload,size);
+        connection->local_sequence+=size;
+        debug_marker("ZENITH_TCP_SEND_OK\\n");
+    }
     else debug_marker("ZENITH_TCP_SEND_FAILED\\n");
     return result;
 }
@@ -435,6 +492,7 @@ Status poll(u32 budget, u32* processed) {
     if (!active) return Status::NotInitialized;
     if (!processed || !budget) return Status::InvalidArgument;
     *processed = 0;
+    poll_tcp_retransmissions();
     u8 frame[2048]{};
     while (*processed < budget) {
         u16 length = 0;
@@ -449,6 +507,7 @@ Status poll(u32 budget, u32* processed) {
         ++counters.frames_received;
         (void)handle_frame(frame, length);
     }
+    poll_tcp_retransmissions();
     return *processed ? Status::Success : Status::NoFrame;
 }
 }
