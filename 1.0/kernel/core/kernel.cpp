@@ -480,6 +480,10 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     if (!zenith::network::interface::initialize(0x0A00020FU))
         panic("NETWORK_INTERFACE_INITIALIZATION_FAILED");
     debugcon_write("ZENITH_NETWORK_INTERFACE_READY\\n");
+    if (zenith::network::interface::dhcp_start() != zenith::network::interface::Status::Success)
+        debugcon_write("ZENITH_DHCP_DISCOVER_FAILED\\n");
+    else
+        debugcon_write("ZENITH_DHCP_DISCOVER_SENT\\n");
     if (!zenith::drivers::validate()) panic("ZDF_INVARIANT_FAILED");
     debugcon_write("ZENITH_ZDF_READY\n");
     debugcon_write("ZENITH_PCI_ENUMERATION_PASS\n");
@@ -642,6 +646,7 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     u64 session_id = 1;
     char command_line[128]{};
     u32 command_length = 0;
+    bool dhcp_bound_logged = false;
     for (;;) {
         zenith::drivers::serial::write("zeus[");
         char digits[21]{};
@@ -654,6 +659,11 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
         for (;;) {
             u32 network_processed = 0;
             (void)zenith::network::interface::poll(8, &network_processed);
+            if (!dhcp_bound_logged &&
+                zenith::network::interface::dhcp_state() == zenith::network::interface::DhcpState::Bound) {
+                debugcon_write("ZENITH_DHCP_BOUND\\n");
+                dhcp_bound_logged = true;
+            }
             char ch = 0;
             if (!zenith::drivers::serial::read(&ch)) {
                 zenith::kernel::scheduler::yield();
