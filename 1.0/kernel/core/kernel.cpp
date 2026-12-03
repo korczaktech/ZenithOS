@@ -119,6 +119,8 @@ bool validate_cpu_state() {
     return x87_control == 0x037F && mxcsr == 0x1F80;
 }
 
+zenith::storage::BlockDevice platform_usb_storage{};
+bool platform_usb_storage_valid=false;
 zenith::power::acpi::FadtInfo platform_fadt{};
 bool platform_fadt_valid=false;
 bool platform_s5_valid=false;
@@ -610,6 +612,8 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     zenith::storage::BlockDevice usb_storage{};
     if (!zenith::drivers::usb::xhci::block_device(&usb_storage))
         panic("USB_MASS_STORAGE_BLOCK_DEVICE_MISSING");
+    platform_usb_storage=usb_storage;
+    platform_usb_storage_valid=true;
     debugcon_write("ZENITH_USB_BLOCK_DEVICE_READY\\n");
     u8 usb_boot_sector[512]{};
     if (zenith::storage::read_blocks(usb_storage,0,1,usb_boot_sector)!=zenith::storage::BlockStatus::Success)
@@ -874,7 +878,7 @@ bool audio_queue_logged = false;
         };
         if (!command_size) continue;
         if (equals("help")) {
-            zenith::drivers::serial::write("help clear uname version uptime session logout echo status reboot shutdown exit\r\n");
+            zenith::drivers::serial::write("help clear uname version uptime session logout echo status usbtest reboot shutdown exit\r\n");
         } else if (equals("clear")) {
             zenith::drivers::serial::write("\x1B[2J\x1B[H");
         } else if (equals("uname")) {
@@ -902,6 +906,26 @@ bool audio_queue_logged = false;
             zenith::drivers::serial::write("\r\n");
         } else if (equals("status")) {
             zenith::drivers::serial::write("Kernel: online | PMM: online | VMM: online | VFS: online | ZDF: online | scheduler: online\r\n");
+        } else if (equals("usbtest")) {
+            if (!platform_usb_storage_valid) {
+                zenith::drivers::serial::write("USB storage indisponivel.\\r\\n");
+            } else {
+                alignas(4096) static u8 ring_test_buffer[32U*512U];
+                bool ring_test_ok=true;
+                for (u32 pass=0;pass<4;++pass) {
+                    if (zenith::storage::read_blocks(platform_usb_storage,0,32,ring_test_buffer)!=
+                        zenith::storage::BlockStatus::Success) {
+                        ring_test_ok=false;
+                        break;
+                    }
+                }
+                if (ring_test_ok) {
+                    debugcon_write("ZENITH_USB_RING_WRAP_PASS\\n");
+                    zenith::drivers::serial::write("USB ring wrap OK.\\r\\n");
+                } else {
+                    zenith::drivers::serial::write("USB ring wrap falhou.\\r\\n");
+                }
+            }
         } else if (equals("reboot")) {
             if (!platform_fadt_valid) {
                 zenith::drivers::serial::write("ACPI reset indisponivel.\\r\\n");
