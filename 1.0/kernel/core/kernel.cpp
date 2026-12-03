@@ -317,6 +317,17 @@ bool start_application_processors() {
             (void)zenith::smp::set_state(cpu.apic_id,zenith::smp::CpuState::Failed);
             continue;
         }
+        const u64 ipi_before=zenith::arch::x86_64::apic::ipi_count();
+        if(!zenith::arch::x86_64::apic::send_ipi(cpu.apic_id,0xF1)) return false;
+        bool ipi_received=false;
+        for(u32 attempt=0;attempt<1000000;++attempt) {
+            if(zenith::arch::x86_64::apic::ipi_count()>ipi_before) {
+                ipi_received=true; break;
+            }
+            asm volatile("pause");
+        }
+        if(!ipi_received) return false;
+        debugcon_write("ZENITH_SMP_AP_REMOTE_IPI_PASS\\n");
         debugcon_write("ZENITH_SMP_AP_ONLINE\\n");
     }
     return zenith::smp::validate();
