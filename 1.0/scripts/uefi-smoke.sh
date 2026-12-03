@@ -45,8 +45,8 @@ set +e
   send_command 'session'
   send_command 'status'
   send_command 'clear'
-  send_command 'exit'
-} | timeout 30s qemu-system-x86_64 -machine q35 -m 256M -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" -drive if=pflash,format=raw,file="$BUILD_DIR/OVMF_VARS.fd" -drive if=none,id=esp,format=raw,file="$BUILD_DIR/zenith-esp.img" -device qemu-xhci -device usb-storage,drive=esp -netdev user,id=net0,hostfwd=tcp::44242-:4242 -device e1000,netdev=net0 -audiodev none,id=audio0 -device AC97,audiodev=audio0 -serial stdio -debugcon "file:$DEBUG" -global isa-debugcon.iobase=0xe9 -display none -monitor none -no-reboot -no-shutdown > "$SERIAL"
+  send_command 'shutdown'
+} | timeout 30s qemu-system-x86_64 -machine q35 -m 256M -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" -drive if=pflash,format=raw,file="$BUILD_DIR/OVMF_VARS.fd" -drive if=none,id=esp,format=raw,file="$BUILD_DIR/zenith-esp.img" -device qemu-xhci -device usb-storage,drive=esp -netdev user,id=net0,hostfwd=tcp::44242-:4242 -device e1000,netdev=net0 -audiodev none,id=audio0 -device AC97,audiodev=audio0 -serial stdio -debugcon "file:$DEBUG" -global isa-debugcon.iobase=0xe9 -display none -monitor none -no-reboot > "$SERIAL"
 QEMU_STATUS=${PIPESTATUS[1]}
 set -e
 grep -q ZENITH_ZBL_HANDOFF "$DEBUG" || { echo "ZBL não alcançou handoff:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
@@ -107,7 +107,7 @@ grep -q ZENITH_USERMODE_SELF_TEST_PASS "$DEBUG" || { echo "Execução/isolamento
 grep -q ZENITH_VFS_READY "$DEBUG" || { echo "VFS não foi inicializado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_ZENITHFS_SELF_TEST_PASS "$DEBUG" || { echo "Autoteste do ZenithFS falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_SHELL_READY "$DEBUG" || { echo "Shell Zeus não foi inicializado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
-grep -q "help clear uname version uptime session logout echo status exit" "$SERIAL" || { echo "Comando help do Zeus falhou:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
+grep -q "help clear uname version uptime session logout echo status reboot shutdown exit" "$SERIAL" || { echo "Comando help do Zeus falhou:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
 grep -q "ZenithOS 1.0 x86_64 UEFI" "$SERIAL" || { echo "Comando uname do Zeus falhou:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
 grep -q "syscall ABI 1.1" "$SERIAL" || { echo "Comando version do Zeus falhou:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
 grep -q "PIT ticks:" "$SERIAL" || { echo "Comando uptime do Zeus falhou:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
@@ -116,6 +116,9 @@ grep -q "zenith-shell-smoke-pass" "$SERIAL" || { echo "Comando echo do Zeus falh
 grep -q "Nova sessao local iniciada" "$SERIAL" || { echo "Comando logout do Zeus falhou:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
 grep -q "Sessao ativa: 2" "$SERIAL" || { echo "Nova sessão não foi criada:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
 grep -q "Kernel: online" "$SERIAL" || { echo "Comando status do Zeus falhou:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
-grep -q "Zeus encerrado" "$SERIAL" || { echo "Comando exit do Zeus falhou:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
+grep -q "Solicitando desligamento ACPI S5" "$SERIAL" || { echo "Comando shutdown do Zeus não foi executado:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
+grep -q ZENITH_ACPI_S5_READY "$DEBUG" || { echo "Parser AML _S5_ não encontrou os tipos de sono:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q ZENITH_SHUTDOWN_REQUESTED "$DEBUG" || { echo "Kernel não enviou solicitação ACPI S5:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+if [[ "$QEMU_STATUS" -eq 124 ]]; then echo "QEMU não desligou após ACPI S5." >&2; cat "$DEBUG" >&2 || true; exit 1; fi
 grep -q ZENITH_UART_16550_READY "$SERIAL" || { echo "Saída serial COM1 ausente:" >&2; cat "$SERIAL" >&2 || true; exit 1; }
 echo "PASS: ZBL -> ExitBootServices -> kernel_main (QEMU exit=$QEMU_STATUS)"
