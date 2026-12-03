@@ -216,7 +216,7 @@ bool read_configuration_descriptor(u8 slot_id) {
     const u64 full_setup=0x80ULL|(6ULL<<8)|(0x0200ULL<<16)|(static_cast<u64>(total)<<48);
     if(!control_in(slot_id,full_setup,total,buffer)) { mm::physical::free_frame(buffer); return false; }
     u32 descriptor_count=0,interface_count=0,endpoint_count=0;
-    if(usb::validate_configuration(descriptor,total,&descriptor_count,&interface_count,&endpoint_count)!=usb::Status::Success||
+    if(zenith::usb::validate_configuration(descriptor,total,&descriptor_count,&interface_count,&endpoint_count)!=zenith::usb::Status::Success||
        !descriptor_count||!interface_count||!endpoint_count) {
         mm::physical::free_frame(buffer); return false;
     }
