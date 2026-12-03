@@ -16,7 +16,11 @@ void put32(u8* p, u32 value) {
     p[0] = static_cast<u8>(value >> 24); p[1] = static_cast<u8>(value >> 16);
     p[2] = static_cast<u8>(value >> 8); p[3] = static_cast<u8>(value);
 }
-bool same_mac(const u8* a, const MacAddress& b) {\n    for (u32 i = 0; i < 6; ++i) if (a[i] != b.bytes[i]) return false;\n    return true;\n}\nbool broadcast_mac(const u8* a) {
+bool same_mac(const u8* a, const MacAddress& b) {
+    for (u32 i = 0; i < 6; ++i) if (a[i] != b.bytes[i]) return false;
+    return true;
+}
+bool broadcast_mac(const u8* a) {
     for (u32 i = 0; i < 6; ++i) if (a[i] != 0xFF) return false;
     return true;
 }
@@ -62,7 +66,7 @@ Status transmit_icmp_reply(const EthernetFrame& ethernet, const Ipv4Packet& ip,
 }
 Status handle_frame(const u8* bytes, u16 length) {
     EthernetFrame ethernet{};
-    if (parse_ethernet(bytes, length, &ethernet) != network::Status::Success) {
+    if (parse_ethernet(bytes, length, &ethernet) != zenith::network::Status::Success) {
         ++counters.frames_dropped; return Status::Unsupported;
     }
     if (ethernet.ether_type == 0x0806) {
