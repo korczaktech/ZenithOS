@@ -16,17 +16,17 @@ set +e
   # Allow UEFI, ZBL, kernel initialization, and the Zeus prompt to come up
   # before injecting keystrokes through the emulated COM1 terminal.
   sleep 3
-  printf 'help\\r'; sleep 0.2
-  printf 'uname\\r'; sleep 0.2
-  printf 'version\\r'; sleep 0.2
-  printf 'uptime\\r'; sleep 0.2
-  printf 'session\\r'; sleep 0.2
-  printf 'echo zenith-shell-smoke-pass\\r'; sleep 0.2
-  printf 'logout\\r'; sleep 0.2
-  printf 'session\\r'; sleep 0.2
-  printf 'status\\r'; sleep 0.2
-  printf 'clear\\r'; sleep 0.2
-  printf 'exit\\r'
+  printf 'help\r'; sleep 0.2
+  printf 'uname\r'; sleep 0.2
+  printf 'version\r'; sleep 0.2
+  printf 'uptime\r'; sleep 0.2
+  printf 'session\r'; sleep 0.2
+  printf 'echo zenith-shell-smoke-pass\r'; sleep 0.2
+  printf 'logout\r'; sleep 0.2
+  printf 'session\r'; sleep 0.2
+  printf 'status\r'; sleep 0.2
+  printf 'clear\r'; sleep 0.2
+  printf 'exit\r'
 } | timeout 20s qemu-system-x86_64 -machine q35 -m 256M -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" -drive if=pflash,format=raw,file="$BUILD_DIR/OVMF_VARS.fd" -drive if=none,id=esp,format=raw,file="$BUILD_DIR/zenith-esp.img" -device qemu-xhci -device usb-storage,drive=esp -serial stdio -debugcon "file:$DEBUG" -global isa-debugcon.iobase=0xe9 -display none -monitor none -no-reboot -no-shutdown > "$SERIAL"
 QEMU_STATUS=${PIPESTATUS[1]}
 set -e
