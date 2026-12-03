@@ -11,18 +11,18 @@ bool add_cpu(u32 id,u32 uid,bool bsp,bool enabled) {
 bool set_state(u32 id,CpuState state) {
     if(!initialized || state==CpuState::Empty || state==CpuState::Discovered) return false;
     for(u32 i=0;i<count;++i) if(cpus[i].apic_id==id) {
-        const CpuState old=cpus[i].state;
+        const CpuState old=__atomic_load_n(&cpus[i].state,__ATOMIC_ACQUIRE);
         const bool allowed=(old==CpuState::Discovered && (state==CpuState::Starting || state==CpuState::Offline)) ||
             (old==CpuState::Starting && (state==CpuState::Online || state==CpuState::Failed)) ||
             (old==CpuState::Online && state==CpuState::Offline) ||
             (old==CpuState::Failed && state==CpuState::Starting);
         if(!allowed) return false;
-        cpus[i].state=state; return true;
+        __atomic_store_n(&cpus[i].state,state,__ATOMIC_RELEASE); return true;
     }
     return false;
 }
-bool get_cpu(u32 id,CpuInfo* out) { if(!out) return false; for(u32 i=0;i<count;++i) if(cpus[i].apic_id==id){*out=cpus[i];return true;} return false; }
+bool get_cpu(u32 id,CpuInfo* out) { if(!out) return false; for(u32 i=0;i<count;++i) if(cpus[i].apic_id==id){out->apic_id=cpus[i].apic_id;out->acpi_uid=cpus[i].acpi_uid;out->bootstrap=cpus[i].bootstrap;out->state=__atomic_load_n(&cpus[i].state,__ATOMIC_ACQUIRE);return true;} return false; }
 u32 cpu_count(){return count;}
-u32 online_count(){u32 n=0;for(u32 i=0;i<count;++i)if(cpus[i].state==CpuState::Online)++n;return n;}
-bool validate(){if(!initialized || count>kMaximumCpus)return false;u32 bsp=0;for(u32 i=0;i<count;++i){if(cpus[i].state==CpuState::Empty)return false;if(cpus[i].bootstrap)++bsp;for(u32 j=i+1;j<count;++j)if(cpus[i].apic_id==cpus[j].apic_id)return false;}return count==0 || bsp==1;}
+u32 online_count(){u32 n=0;for(u32 i=0;i<count;++i)if(__atomic_load_n(&cpus[i].state,__ATOMIC_ACQUIRE)==CpuState::Online)++n;return n;}
+bool validate(){if(!initialized || count>kMaximumCpus)return false;u32 bsp=0;for(u32 i=0;i<count;++i){if(__atomic_load_n(&cpus[i].state,__ATOMIC_ACQUIRE)==CpuState::Empty)return false;if(cpus[i].bootstrap)++bsp;for(u32 j=i+1;j<count;++j)if(cpus[i].apic_id==cpus[j].apic_id)return false;}return count==0 || bsp==1;}
 }
