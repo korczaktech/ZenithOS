@@ -250,20 +250,58 @@ Status request_shutdown(const FadtInfo& fadt, u8 type_a, u8 type_b,
     return write_sleep(fadt.pm1a_control, type_a);
 }
 
+
+Status read_pm1_control(const GenericAddress& reg,u16* output) {
+    if(!output||!reg.address||reg.bit_offset!=0||reg.bit_width!=16||
+       (reg.access_size!=0&&reg.access_size!=2)) return Status::Malformed;
+    if(reg.address_space==1) {
+        if(reg.address>0xFFFF) return Status::Malformed;
+        asm volatile("inw %1,%0":"=a"(*output):"Nd"(static_cast<u16>(reg.address)));
+        return Status::Success;
+    }
+    if(reg.address_space!=0||reg.address>mm::virtual_memory::kPhysicalAddressMask||
+       (reg.address&1U)) return Status::Unsupported;
+    constexpr u64 virtual_base=0xFFFFC00000030000ULL;
+    const u64 page=reg.address&~(mm::virtual_memory::kPageSize-1);
+    const u64 offset=reg.address&(mm::virtual_memory::kPageSize-1);
+    if(offset+sizeof(u16)>mm::virtual_memory::kPageSize) return Status::Malformed;
+    if(!mm::virtual_memory::map_kernel_mmio_page(virtual_base,page)) return Status::Malformed;
+    *output=*reinterpret_cast<volatile u16*>(virtual_base+offset);
+    (void)mm::virtual_memory::unmap_kernel_mmio_page(virtual_base);
+    return Status::Success;
+}
+Status write_pm1_control(const GenericAddress& reg,u16 value) {
+    if(!reg.address||reg.bit_offset!=0||reg.bit_width!=16||
+       (reg.access_size!=0&&reg.access_size!=2)) return Status::Malformed;
+    if(reg.address_space==1) {
+        if(reg.address>0xFFFF) return Status::Malformed;
+        asm volatile("outw %0,%1"::"a"(value),"Nd"(static_cast<u16>(reg.address)):"memory");
+        return Status::Success;
+    }
+    if(reg.address_space!=0||reg.address>mm::virtual_memory::kPhysicalAddressMask||
+       (reg.address&1U)) return Status::Unsupported;
+    constexpr u64 virtual_base=0xFFFFC00000030000ULL;
+    const u64 page=reg.address&~(mm::virtual_memory::kPageSize-1);
+    const u64 offset=reg.address&(mm::virtual_memory::kPageSize-1);
+    if(offset+sizeof(u16)>mm::virtual_memory::kPageSize) return Status::Malformed;
+    if(!mm::virtual_memory::map_kernel_mmio_page(virtual_base,page)) return Status::Malformed;
+    *reinterpret_cast<volatile u16*>(virtual_base+offset)=value;
+    asm volatile("mfence" ::: "memory");
+    (void)mm::virtual_memory::unmap_kernel_mmio_page(virtual_base);
+    return Status::Success;
+}
+
 Status execute_platform_shutdown(const FadtInfo& fadt, u8 type_a, u8 type_b) {
     if (type_a > 7 || type_b > 7) return Status::InvalidArgument;
     if (!fadt.sleep_control_supported) return Status::Unsupported;
     auto write_sleep = [](const GenericAddress& reg, u8 type) -> Status {
         if (!reg.address) return Status::Success;
-        if (reg.address_space != 1 || reg.address > 0xFFFF || reg.bit_width != 16 ||
-            reg.bit_offset != 0) return Status::Unsupported;
-        const u16 port = static_cast<u16>(reg.address);
-        u16 value;
-        asm volatile("inw %1,%0" : "=a"(value) : "Nd"(port));
-        value = static_cast<u16>((value & ~(7U << 10)) |
-                                 (static_cast<u16>(type) << 10) | (1U << 13));
-        asm volatile("outw %0,%1" :: "a"(value), "Nd"(port) : "memory");
-        return Status::Success;
+        u16 current=0;
+        const Status read_status=read_pm1_control(reg,&current);
+        if(read_status!=Status::Success) return read_status;
+        const u16 value=static_cast<u16>((current&~(7U<<10))|
+                                         (static_cast<u16>(type)<<10)|(1U<<13));
+        return write_pm1_control(reg,value);
     };
     const Status secondary = write_sleep(fadt.pm1b_control, type_b);
     if (secondary != Status::Success) return secondary;
