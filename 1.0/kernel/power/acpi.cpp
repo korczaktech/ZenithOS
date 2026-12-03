@@ -78,7 +78,36 @@ Status parse_fadt(const void* data, u64 available, FadtInfo* out) {
     if (supported && (reg.address_space > 1 || !reg.address || reg.bit_offset != 0 ||
         (reg.bit_width != 8 && reg.bit_width != 16 && reg.bit_width != 32 && reg.bit_width != 64) ||
         reg.access_size > 4)) return Status::Malformed;
-    *out = {reg, p[128], supported};
+    GenericAddress pm1a{};
+    GenericAddress pm1b{};
+    const u8 control_length = info.length > 89 ? p[89] : 0;
+    const u32 legacy_a = info.length >= 68 ? le32(p + 64) : 0;
+    const u32 legacy_b = info.length >= 72 ? le32(p + 68) : 0;
+    if (control_length >= 2 && control_length <= 4) {
+        const u8 width = static_cast<u8>(control_length * 8U);
+        const u8 access = control_length == 2 ? 2 : control_length == 4 ? 3 : 0;
+        if (legacy_a) pm1a = {1, width, 0, access, legacy_a};
+        if (legacy_b) pm1b = {1, width, 0, access, legacy_b};
+    }
+    if (info.length >= 184) {
+        const u8* extended_a = p + 172;
+        if (extended_a[0] <= 1 && extended_a[1] >= 16 && extended_a[2] == 0) {
+            const GenericAddress gas{extended_a[0],extended_a[1],extended_a[2],
+                                     extended_a[3],le64(extended_a+4)};
+            if (gas.address) pm1a = gas;
+        }
+    }
+    if (info.length >= 196) {
+        const u8* extended_b = p + 184;
+        if (extended_b[0] <= 1 && extended_b[1] >= 16 && extended_b[2] == 0) {
+            const GenericAddress gas{extended_b[0],extended_b[1],extended_b[2],
+                                     extended_b[3],le64(extended_b+4)};
+            if (gas.address) pm1b = gas;
+        }
+    }
+    const bool sleep_supported = pm1a.address != 0 && pm1a.address_space == 1 &&
+                                 pm1a.bit_width >= 16 && pm1a.bit_offset == 0;
+    *out = {reg, p[128], supported, pm1a, pm1b, control_length, sleep_supported};
     return Status::Success;
 }
 
@@ -115,6 +144,47 @@ Status execute_platform_reset(const FadtInfo& fadt) {
         default: return Status::Unsupported;
     }
 }
+
+Status request_shutdown(const FadtInfo& fadt, u8 type_a, u8 type_b,
+                        RegisterReadCallback reader, RegisterWriteCallback writer,
+                        void* context) {
+    if (!reader || !writer || type_a > 7 || type_b > 7) return Status::InvalidArgument;
+    if (!fadt.sleep_control_supported) return Status::Unsupported;
+    auto write_sleep = [&](const GenericAddress& reg, u8 type) -> Status {
+        if (!reg.address) return Status::Success;
+        if (reg.address_space != 1 || reg.address > 0xFFFF || reg.bit_width < 16 ||
+            reg.bit_offset != 0) return Status::Unsupported;
+        u64 current = 0;
+        if (!reader(context, reg, &current)) return Status::Malformed;
+        const u64 value = (current & ~(7ULL << 10)) |
+                          (static_cast<u64>(type) << 10) | (1ULL << 13);
+        return writer(context, reg, value) ? Status::Success : Status::Malformed;
+    };
+    const Status secondary = write_sleep(fadt.pm1b_control, type_b);
+    if (secondary != Status::Success) return secondary;
+    return write_sleep(fadt.pm1a_control, type_a);
+}
+
+Status execute_platform_shutdown(const FadtInfo& fadt, u8 type_a, u8 type_b) {
+    if (type_a > 7 || type_b > 7) return Status::InvalidArgument;
+    if (!fadt.sleep_control_supported) return Status::Unsupported;
+    auto write_sleep = [](const GenericAddress& reg, u8 type) -> Status {
+        if (!reg.address) return Status::Success;
+        if (reg.address_space != 1 || reg.address > 0xFFFF || reg.bit_width != 16 ||
+            reg.bit_offset != 0) return Status::Unsupported;
+        const u16 port = static_cast<u16>(reg.address);
+        u16 value;
+        asm volatile("inw %1,%0" : "=a"(value) : "Nd"(port));
+        value = static_cast<u16>((value & ~(7U << 10)) |
+                                 (static_cast<u16>(type) << 10) | (1U << 13));
+        asm volatile("outw %0,%1" :: "a"(value), "Nd"(port) : "memory");
+        return Status::Success;
+    };
+    const Status secondary = write_sleep(fadt.pm1b_control, type_b);
+    if (secondary != Status::Success) return secondary;
+    return write_sleep(fadt.pm1a_control, type_a);
+}
+
 Status request_reset(const FadtInfo& fadt, RegisterWriteCallback writer, void* context) {
     if (!writer) return Status::InvalidArgument;
     if (!fadt.reset_supported) return Status::Malformed;
