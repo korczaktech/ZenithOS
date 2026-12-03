@@ -58,7 +58,7 @@ u32 xhci_doorbell_offset = 0;
 u32 xhci_runtime_offset = 0;
 u32 xhci_operational_offset = 0;
 u32 xhci_context_size = 32;
-struct SlotResources { u64 device_context; u64 input_context; u64 ep0_ring; u64 descriptor_buffer; u64 configuration_buffer; u32 ep0_enqueue_index; u8 configuration_value; u8 mass_storage_interface; u8 bulk_in_endpoint; u8 bulk_out_endpoint; u16 bulk_in_packet; u16 bulk_out_packet; u64 bulk_in_ring; u64 bulk_out_ring; u32 bulk_in_enqueue_index; u32 bulk_out_enqueue_index; u32 block_size; u64 block_count; bool media_ready; };
+struct SlotResources { u64 device_context; u64 input_context; u64 ep0_ring; u64 descriptor_buffer; u64 configuration_buffer; u32 ep0_enqueue_index; u8 configuration_value; u8 mass_storage_interface; u8 bulk_in_endpoint; u8 bulk_out_endpoint; u16 bulk_in_packet; u16 bulk_out_packet; u64 bulk_in_ring; u64 bulk_out_ring; u32 bulk_in_enqueue_index; u32 bulk_out_enqueue_index; u8 bulk_in_cycle; u8 bulk_out_cycle; u32 block_size; u64 block_count; bool media_ready; };
 SlotResources slot_resources[256]{};
 Information info{};
 bool controller_ready = false;
@@ -220,12 +220,18 @@ bool bulk_transfer(u8 slot_id,bool input,u64 buffer_physical,u32 length) {
                             static_cast<u8>((resources.bulk_out_endpoint&0x0FU)*2U);
     const u64 ring_physical=input?resources.bulk_in_ring:resources.bulk_out_ring;
     u32& enqueue=input?resources.bulk_in_enqueue_index:resources.bulk_out_enqueue_index;
-    if(!ring_physical||enqueue>=kCommandRingEntries-1) return false;
+    u8& cycle=input?resources.bulk_in_cycle:resources.bulk_out_cycle;
+    if(!ring_physical) return false;
     auto* ring=static_cast<Trb*>(dma_ptr(ring_physical));
     if(!ring) return false;
+    if(enqueue>=kCommandRingEntries-1) {
+        ring[kCommandRingEntries-1]={ring_physical,0,(6U<<10)|(1U<<1)|(cycle&1U)};
+        enqueue=0;
+        cycle^=1U;
+    }
     const u32 index=enqueue++;
     debug_marker(input?"XHCI_BULK_IN_BEGIN\\n":"XHCI_BULK_OUT_BEGIN\\n");
-    ring[index]={buffer_physical,length,(1U<<10)|(1U<<5)|1U};
+    ring[index]={buffer_physical,length,(1U<<10)|(1U<<5)|(cycle&1U)};
     const u64 transfer_trb=ring_physical+static_cast<u64>(index)*sizeof(Trb);
     asm volatile("" ::: "memory");
     write32(xhci_doorbell_offset+static_cast<u32>(slot_id)*4U,endpoint);
@@ -383,6 +389,8 @@ bool configure_mass_storage(u8 slot_id) {
     resources.bulk_out_ring=bulk_out_ring;
     resources.bulk_in_enqueue_index=0;
     resources.bulk_out_enqueue_index=0;
+    resources.bulk_in_cycle=1;
+    resources.bulk_out_cycle=1;
     const u64 set_configuration=(9ULL<<8)|(static_cast<u64>(resources.configuration_value)<<16);
     if(!control_out_no_data(slot_id,set_configuration)) return false;
     ++info.configured_devices;
