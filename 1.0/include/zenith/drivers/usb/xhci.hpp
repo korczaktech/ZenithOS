@@ -1,0 +1,9 @@
+#pragma once
+#include <zenith/drivers/device.hpp>
+namespace zenith::drivers::usb::xhci {
+enum class Status : u8 { Success, NotInitialized, UnsupportedController, OutOfMemory, Timeout, HardwareError };
+struct Information { u16 version; u8 max_slots; u8 max_ports; u32 page_size_mask; bool running; };
+const Driver* driver();
+bool ready();
+Information information();
+}
