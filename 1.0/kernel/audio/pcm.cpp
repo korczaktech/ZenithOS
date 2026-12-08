@@ -5,7 +5,7 @@ bool convert_sample_to_s16(const void* source,SampleEncoding encoding,i16* outpu
     const auto* bytes=static_cast<const u8*>(source);
     switch(encoding) {
         case SampleEncoding::Unsigned8:
-            *output=static_cast<i16>((static_cast<i32>(bytes[0])-128)<<8);
+            *output=static_cast<i16>((static_cast<i32>(bytes[0])-128)*256);
             return true;
         case SampleEncoding::Signed16:
             *output=static_cast<i16>(static_cast<u16>(bytes[0])|
