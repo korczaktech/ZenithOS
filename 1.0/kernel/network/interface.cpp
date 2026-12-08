@@ -809,7 +809,7 @@ Status resolve_ipv6_neighbor(const u8 destination[16]) {
                                                   solicitation,sizeof(solicitation),58));
     const Status result=transmit_ipv6(solicited,multicast_mac,58,solicitation,
                                       sizeof(solicitation),255);
-    return result==Status::Success?Status::NoFrame:result;
+    return result==Status::Success?Status::Pending:result;
 }
 Status send_udp_ipv6_auto(const u8 destination[16],u16 source_port,u16 destination_port,
                           const void* payload,u16 size) {
