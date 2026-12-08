@@ -419,6 +419,15 @@ void build_tcp_syn_options(u32 peer_timestamp,u8 options[24]) {
     put32(options+14,static_cast<u32>(zenith_interrupt_timer_ticks()));
     put32(options+18,peer_timestamp);
 }
+void build_tcp_syn_options(u32 peer_timestamp,u8 options[24]) {
+    for(u8 i=0;i<24;++i) options[i]=1;
+    options[0]=2; options[1]=4; options[2]=0x05; options[3]=0xB4;
+    options[5]=3; options[6]=3; options[7]=0;
+    options[8]=4; options[9]=2;
+    options[12]=8; options[13]=10;
+    put32(options+14,static_cast<u32>(zenith_interrupt_timer_ticks()));
+    put32(options+18,peer_timestamp);
+}
 Status transmit_tcp_connection(const TcpConnection& connection,u32 sequence,u32 acknowledgement,
                                u8 flags,const void* payload,u16 payload_size) {
     u8 options[24]{}; u8 option_size=0;
