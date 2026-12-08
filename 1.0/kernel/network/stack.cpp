@@ -134,5 +134,10 @@ bool verify_tcp_ipv6_checksum(const u8 source[16],const u8 destination[16],
     if(header_size<20||header_size>size) return false;
     return verify_ipv6_transport_checksum(source,destination,segment,size,6);
 }
+bool verify_icmpv6_checksum(const u8 source[16],const u8 destination[16],
+                            const void* message,u64 size) {
+    return verify_ipv6_transport_checksum(source,destination,message,size,58);
+}
+
 
 }
