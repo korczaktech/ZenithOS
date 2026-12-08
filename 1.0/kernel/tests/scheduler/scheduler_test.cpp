@@ -62,12 +62,12 @@ int main() {
     ok &= expect(fourth_frame && fourth_frame != third_frame &&
                  current_thread().id == fourth_id,
                  "secondary CPU round robin uses its own current index");
-    auto* resumed_third = on_interrupt(fourth_frame);
-    ok &= expect(resumed_third && current_thread().id == third_id,
-                 "secondary CPU preserves its existing queue after migration");
-    auto* migrated_second = on_interrupt(resumed_third);
+    auto* migrated_second = on_interrupt(fourth_frame);
     ok &= expect(migrated_second && current_thread().id == second_id,
                  "migrated ready thread is dispatched on its target CPU");
+    auto* resumed_third = on_interrupt(migrated_second);
+    ok &= expect(resumed_third && current_thread().id == third_id,
+                 "secondary CPU preserves its existing queue after migration");
     set_test_cpu_id(0);
     ok &= expect(current_thread().id == first_id,
                  "bootstrap CPU context remains independent from secondary CPU");
