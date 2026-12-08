@@ -410,14 +410,16 @@ Status transmit_tcp_ipv6(const u8 destination_ip[16],const MacAddress& destinati
     return Status::Success;
 }
 
-void build_tcp_syn_options(u32 peer_timestamp,u8 options[24]) {
+void build_tcp_syn_options(const TcpConnection& connection,u8 options[24]) {
     for(u8 i=0;i<24;++i) options[i]=1;
     options[0]=2; options[1]=4; options[2]=0x05; options[3]=0xB4;
     options[5]=3; options[6]=3; options[7]=0;
     options[8]=4; options[9]=2;
-    options[12]=8; options[13]=10;
-    put32(options+14,static_cast<u32>(zenith_interrupt_timer_ticks()));
-    put32(options+18,peer_timestamp);
+    if(connection.timestamps_negotiated) {
+        options[12]=8; options[13]=10;
+        put32(options+14,static_cast<u32>(zenith_interrupt_timer_ticks()));
+        put32(options+18,connection.peer_timestamp);
+    }
 }
 void build_tcp_syn_options(u32 peer_timestamp,u8 options[24]) {
     for(u8 i=0;i<24;++i) options[i]=1;
@@ -432,7 +434,7 @@ Status transmit_tcp_connection(const TcpConnection& connection,u32 sequence,u32 
                                u8 flags,const void* payload,u16 payload_size) {
     u8 options[24]{}; u8 option_size=0;
     if(flags&0x02U) {
-        build_tcp_syn_options(connection.peer_timestamp,options);
+        build_tcp_syn_options(connection,options);
         option_size=24;
     } else if(connection.timestamps_negotiated) {
         options[0]=1; options[1]=1; options[2]=8; options[3]=10;
@@ -651,8 +653,8 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
         connection->retransmission_timeout=50U;
         connection->handler=listener->handler;
         connection->context=listener->context;
-        if(transmit_tcp(ip.source,peer,segment.destination_port,segment.source_port,
-                        connection->local_sequence,connection->remote_sequence,0x12,nullptr,0)!=Status::Success||
+        if(transmit_tcp_connection(*connection,connection->local_sequence,
+                                   connection->remote_sequence,0x12,nullptr,0)!=Status::Success||
            !remember_tcp_transmission(*connection,connection->local_sequence,1,0x12,nullptr,0)) {
             *connection={}; return Status::DeviceError;
         }
@@ -663,8 +665,8 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
     connection->remote_mac=peer;
     if(connection->state==TcpConnectionState::SynReceived) {
         if(syn) {
-            (void)transmit_tcp(ip.source,peer,connection->local_port,connection->remote_port,
-                               connection->local_sequence-1,connection->remote_sequence,0x12,nullptr,0);
+            (void)transmit_tcp_connection(*connection,connection->local_sequence-1,
+                                          connection->remote_sequence,0x12,nullptr,0);
             return Status::Success;
         }
         if(!ack||segment.acknowledgement!=connection->local_sequence||
@@ -678,10 +680,14 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
         return Status::Success;
     }
     if(connection->state!=TcpConnectionState::Established) return Status::Unsupported;
+    if(connection->timestamps_negotiated&&tcp_options.has_timestamps)
+        connection->peer_timestamp=tcp_options.timestamp_value;
     if(ack) {
         if(static_cast<i32>(segment.acknowledgement-connection->local_sequence)>0)
             return Status::Unsupported;
-        connection->peer_window=segment.window;
+        connection->peer_window=static_cast<u32>(segment.window) <<
+            (connection->window_scaling_negotiated?connection->peer_window_scale:0);
+        apply_tcp_sack(*connection,tcp_options);
         if(segment.acknowledgement==connection->last_acknowledgement) {
             ++connection->duplicate_ack_count;
             if(connection->duplicate_ack_count==3) {
@@ -729,8 +735,7 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
             }
             if(fin) {
                 ++connection->remote_sequence;
-                (void)transmit_tcp(ip.source,peer,connection->local_port,connection->remote_port,
-                                   connection->local_sequence,connection->remote_sequence,0x10,nullptr,0);
+                (void)transmit_tcp_connection_ack(*connection);
                 *connection={};
                 return Status::Success;
             }
@@ -751,8 +756,7 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
             }
             (void)stored;
         }
-        (void)transmit_tcp(ip.source,peer,connection->local_port,connection->remote_port,
-                           connection->local_sequence,connection->remote_sequence,0x10,nullptr,0);
+        (void)transmit_tcp_connection_ack(*connection);
     }
     return Status::Success;
 }
@@ -812,8 +816,8 @@ Status handle_tcp_ipv6(const EthernetFrame& ethernet,const Ipv6Packet& ip) {
         connection->retransmission_timeout=50U;
         connection->handler6=listener->handler;
         connection->context=listener->context;
-        if(transmit_tcp_ipv6(ip.source,peer,segment.destination_port,segment.source_port,
-                             connection->local_sequence,connection->remote_sequence,0x12,nullptr,0)!=Status::Success||
+        if(transmit_tcp_connection(*connection,connection->local_sequence,
+                                   connection->remote_sequence,0x12,nullptr,0)!=Status::Success||
            !remember_tcp_transmission(*connection,connection->local_sequence,1,0x12,nullptr,0)) {
             *connection={};return Status::DeviceError;
         }
@@ -823,8 +827,8 @@ Status handle_tcp_ipv6(const EthernetFrame& ethernet,const Ipv6Packet& ip) {
     connection->remote_mac=peer;
     if(connection->state==TcpConnectionState::SynReceived) {
         if(syn) {
-            (void)transmit_tcp_ipv6(ip.source,peer,connection->local_port,connection->remote_port,
-                                    connection->local_sequence-1,connection->remote_sequence,0x12,nullptr,0);
+            (void)transmit_tcp_connection(*connection,connection->local_sequence-1,
+                                          connection->remote_sequence,0x12,nullptr,0);
             return Status::Success;
         }
         if(!ack||segment.acknowledgement!=connection->local_sequence||
@@ -840,7 +844,9 @@ Status handle_tcp_ipv6(const EthernetFrame& ethernet,const Ipv6Packet& ip) {
     if(ack) {
         if(static_cast<i32>(segment.acknowledgement-connection->local_sequence)>0)
             return Status::Unsupported;
-        connection->peer_window=segment.window;
+        connection->peer_window=static_cast<u32>(segment.window) <<
+            (connection->window_scaling_negotiated?connection->peer_window_scale:0);
+        apply_tcp_sack(*connection,tcp_options);
         if(segment.acknowledgement==connection->last_acknowledgement) {
             ++connection->duplicate_ack_count;
             if(connection->duplicate_ack_count==3) {
@@ -886,8 +892,7 @@ Status handle_tcp_ipv6(const EthernetFrame& ethernet,const Ipv6Packet& ip) {
             }
             if(fin) {
                 ++connection->remote_sequence;
-                (void)transmit_tcp_ipv6(ip.source,peer,connection->local_port,connection->remote_port,
-                                        connection->local_sequence,connection->remote_sequence,0x10,nullptr,0);
+                (void)transmit_tcp_connection_ack(*connection);
                 *connection={};
                 return Status::Success;
             }
@@ -903,8 +908,7 @@ Status handle_tcp_ipv6(const EthernetFrame& ethernet,const Ipv6Packet& ip) {
                 }
             }
         }
-        (void)transmit_tcp_ipv6(ip.source,peer,connection->local_port,connection->remote_port,
-                                connection->local_sequence,connection->remote_sequence,0x10,nullptr,0);
+        (void)transmit_tcp_connection_ack(*connection);
     }
     return Status::Success;
 }
@@ -1245,7 +1249,8 @@ Status send_tcp_ipv6(u16 local_port,const u8 remote_ip[16],u16 remote_port,
     if(!size) return transmit_tcp_ipv6(remote_ip,connection->remote_mac,local_port,remote_port,
                                        connection->local_sequence,connection->remote_sequence,
                                        0x10,nullptr,0);
-    const u32 segments=(static_cast<u32>(size)+1459U)/1460U;
+    const u32 mss=connection->peer_mss?connection->peer_mss:1460U;
+    const u32 segments=(static_cast<u32>(size)+mss-1U)/mss;
     u32 free_flights=0,outstanding_bytes=0;
     for(const auto& flight:connection->flights) {
         if(!flight.active) ++free_flights;
