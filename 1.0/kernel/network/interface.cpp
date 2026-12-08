@@ -47,12 +47,15 @@ struct TcpReorderedSegment {
 struct TcpConnection {
     TcpConnectionState state;
     u32 remote_ipv4;
+    u8 remote_ipv6[16];
+    bool ipv6;
     MacAddress remote_mac;
     u16 local_port;
     u16 remote_port;
     u32 local_sequence;
     u32 remote_sequence;
     TcpHandler handler;
+    TcpIpv6Handler handler6;
     void* context;
     u16 peer_window;
     u32 congestion_window;
@@ -64,6 +67,8 @@ struct TcpConnection {
     TcpReorderedSegment reordered[kTcpMaximumReordered];
 };
 TcpListener tcp_listeners[4]{};
+struct TcpListener6 { u16 port; TcpIpv6Handler handler; void* context; };
+TcpListener6 tcp6_listeners[4]{};
 TcpConnection tcp_connections[8]{};
 constexpr u32 kDhcpXid = 0x5A454E49U;
 
@@ -419,9 +424,16 @@ void poll_tcp_retransmissions() {
     }
 }
 
+TcpConnection* find_tcp_connection_ipv6(const u8 remote_ip[16],u16 local_port,u16 remote_port) {
+    for(auto& connection:tcp_connections)
+        if(connection.state!=TcpConnectionState::Closed&&connection.ipv6&&
+           connection.local_port==local_port&&connection.remote_port==remote_port&&
+           equal_ipv6(connection.remote_ipv6,remote_ip)) return &connection;
+    return nullptr;
+}
 TcpConnection* find_tcp_connection(u32 remote_ip,u16 local_port,u16 remote_port) {
     for(auto& connection:tcp_connections)
-        if(connection.state!=TcpConnectionState::Closed&&connection.remote_ipv4==remote_ip&&
+        if(connection.state!=TcpConnectionState::Closed&&!connection.ipv6&&connection.remote_ipv4==remote_ip&&
            connection.local_port==local_port&&connection.remote_port==remote_port) return &connection;
     return nullptr;
 }
