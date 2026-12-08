@@ -214,6 +214,58 @@ bool control_out_no_data(u8 slot_id,u64 setup) {
     }
     return false;
 }
+bool submit_endpoint_command(u8 type,u8 slot_id,u8 endpoint_id,u64 parameter) {
+    if(!command_ring||!slot_id||!endpoint_id||endpoint_id>31||
+       command_enqueue_index>=kCommandRingEntries-1) return false;
+    const u32 index=command_enqueue_index++;
+    const u64 command_physical=command_ring_physical+static_cast<u64>(index)*sizeof(Trb);
+    command_ring[index].parameter=parameter;
+    command_ring[index].status=0;
+    command_ring[index].control=(static_cast<u32>(type)<<10)|
+        (static_cast<u32>(endpoint_id)<<16)|(static_cast<u32>(slot_id)<<24)|1U;
+    write32(xhci_doorbell_offset,0);
+    for(u32 attempt=0;attempt<10000000;++attempt) {
+        Trb event{};
+        if(!consume_event(&event)){asm volatile("pause");continue;}
+        if(((event.control>>10)&0x3FU)!=33||event.parameter!=command_physical) continue;
+        return static_cast<u8>(event.status>>24)==1;
+    }
+    return false;
+}
+bool reset_bulk_endpoint(u8 slot_id,bool input) {
+    SlotResources& resources=slot_resources[slot_id];
+    const u8 endpoint_id=input?static_cast<u8>((resources.bulk_in_endpoint&0x0FU)*2U+1U):
+                               static_cast<u8>((resources.bulk_out_endpoint&0x0FU)*2U);
+    const u64 ring=input?resources.bulk_in_ring:resources.bulk_out_ring;
+    u8& cycle=input?resources.bulk_in_cycle:resources.bulk_out_cycle;
+    u32& enqueue=input?resources.bulk_in_enqueue_index:resources.bulk_out_enqueue_index;
+    auto* trbs=static_cast<Trb*>(dma_ptr(ring));
+    if(!trbs||!ring||!submit_endpoint_command(14,slot_id,endpoint_id,0)) return false;
+    for(u32 i=0;i<kCommandRingEntries;++i) trbs[i]={};
+    trbs[kCommandRingEntries-1]={ring,0,(6U<<10)|(1U<<1)|1U};
+    enqueue=0; cycle=1;
+    return submit_endpoint_command(16,slot_id,endpoint_id,ring|1ULL);
+}
+bool bot_reset_recovery(u8 slot_id) {
+    if(!slot_id||!slot_resources[slot_id].ep0_ring) return false;
+    const SlotResources& resources=slot_resources[slot_id];
+    // USB Mass Storage Bulk-Only Transport reset (class/interface request).
+    const u64 reset_setup=0x21ULL|(0xFFULL<<8)|
+                          (static_cast<u64>(resources.mass_storage_interface)<<32);
+    bool ok=control_out_no_data(slot_id,reset_setup);
+    // Clear endpoint halt on both bulk pipes before resetting their xHCI state.
+    const u64 clear_in=0x02ULL|(1ULL<<8)|
+                       (static_cast<u64>(resources.bulk_in_endpoint)<<32);
+    const u64 clear_out=0x02ULL|(1ULL<<8)|
+                        (static_cast<u64>(resources.bulk_out_endpoint)<<32);
+    ok=control_out_no_data(slot_id,clear_in)&&ok;
+    ok=control_out_no_data(slot_id,clear_out)&&ok;
+    const bool in_reset=reset_bulk_endpoint(slot_id,true);
+    const bool out_reset=reset_bulk_endpoint(slot_id,false);
+    debug_marker(ok&&in_reset&&out_reset?"XHCI_BOT_RESET_RECOVERY_OK\\n":
+                                          "XHCI_BOT_RESET_RECOVERY_FAILED\\n");
+    return ok&&in_reset&&out_reset;
+}
 bool probe_mass_storage(u8 slot_id);
 bool bulk_transfer(u8 slot_id,bool input,u64 buffer_physical,u32 length) {
     if(!slot_id||!buffer_physical||!length||length>0x1FFFFU) return false;
