@@ -99,7 +99,7 @@ bool initialize_codec() {
     info.codec_device = device;
     return vendor != 0xFFFFU && device != 0xFFFFU;
 }
-bool prepare_tone() {
+bool prepare_silence_ring() {
     if (!allocate_dma(&bdl_physical)) return false;
     auto* bdl = static_cast<BufferDescriptor*>(dma_pointer(bdl_physical));
     if (!bdl) { release_dma(); return false; }
