@@ -55,6 +55,11 @@ struct TcpConnection {
     TcpHandler handler;
     void* context;
     u16 peer_window;
+    u32 congestion_window;
+    u32 slow_start_threshold;
+    u32 duplicate_ack_count;
+    u32 last_acknowledgement;
+    u64 retransmission_timeout;
     TcpFlight flights[kTcpMaximumOutstanding];
     TcpReorderedSegment reordered[kTcpMaximumReordered];
 };
@@ -349,13 +354,31 @@ bool remember_tcp_transmission(TcpConnection& connection,u32 sequence,u32 length
     }
     return false;
 }
-void acknowledge_tcp_transmissions(TcpConnection& connection,u32 acknowledgement) {
+u32 acknowledge_tcp_transmissions(TcpConnection& connection,u32 acknowledgement) {
+    u32 acknowledged_bytes=0;
     for(auto& flight:connection.flights) {
         if(!flight.active) continue;
         const u32 end=flight.sequence+flight.sequence_length;
         if(static_cast<i32>(acknowledgement-end)>=0&&
-           static_cast<i32>(connection.local_sequence-acknowledgement)>=0)
+           static_cast<i32>(connection.local_sequence-acknowledgement)>=0) {
+            acknowledged_bytes+=flight.sequence_length;
             flight.active=false;
+        }
+    }
+    return acknowledged_bytes;
+}
+void fast_retransmit(TcpConnection& connection) {
+    for(auto& flight:connection.flights) {
+        if(!flight.active) continue;
+        if(transmit_tcp(connection.remote_ipv4,connection.remote_mac,connection.local_port,
+                        connection.remote_port,flight.sequence,connection.remote_sequence,
+                        flight.flags,flight.payload_size?flight.payload:nullptr,
+                        flight.payload_size)==Status::Success) {
+            flight.last_tick=zenith_interrupt_timer_ticks();
+            ++flight.retries;
+            ++counters.tcp_retransmissions;
+        }
+        break;
     }
 }
 void poll_tcp_retransmissions() {
@@ -364,7 +387,7 @@ void poll_tcp_retransmissions() {
         if(connection.state==TcpConnectionState::Closed) continue;
         bool expired=false;
         for(auto& flight:connection.flights) {
-            if(!flight.active||now-flight.last_tick<50) continue;
+            if(!flight.active||now-flight.last_tick<connection.retransmission_timeout) continue;
             if(flight.retries>=5) {
                 connection={};
                 ++counters.tcp_timeouts;
@@ -372,6 +395,11 @@ void poll_tcp_retransmissions() {
                 expired=true;
                 break;
             }
+            connection.slow_start_threshold=connection.congestion_window/2U;
+            if(connection.slow_start_threshold<2920U) connection.slow_start_threshold=2920U;
+            connection.congestion_window=1460U;
+            connection.retransmission_timeout=connection.retransmission_timeout<200U?
+                connection.retransmission_timeout*2U:400U;
             const Status result=transmit_tcp(connection.remote_ipv4,connection.remote_mac,
                 connection.local_port,connection.remote_port,flight.sequence,
                 connection.remote_sequence,flight.flags,
@@ -439,6 +467,10 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
         connection->local_sequence=read_timestamp();
         connection->remote_sequence=segment.sequence+1;
         connection->peer_window=segment.window;
+        connection->congestion_window=5840U;
+        connection->slow_start_threshold=65535U;
+        connection->last_acknowledgement=connection->local_sequence;
+        connection->retransmission_timeout=50U;
         connection->handler=listener->handler;
         connection->context=listener->context;
         if(transmit_tcp(ip.source,peer,segment.destination_port,segment.source_port,
@@ -460,7 +492,8 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
         if(!ack||segment.acknowledgement!=connection->local_sequence||
            segment.sequence!=connection->remote_sequence) return Status::Unsupported;
         connection->peer_window=segment.window;
-        acknowledge_tcp_transmissions(*connection,segment.acknowledgement);
+        (void)acknowledge_tcp_transmissions(*connection,segment.acknowledgement);
+        connection->last_acknowledgement=segment.acknowledgement;
         connection->state=TcpConnectionState::Established;
         ++counters.tcp_connections_accepted;
         debug_marker("ZENITH_TCP_ESTABLISHED\\n");
@@ -471,7 +504,28 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
         if(static_cast<i32>(segment.acknowledgement-connection->local_sequence)>0)
             return Status::Unsupported;
         connection->peer_window=segment.window;
-        acknowledge_tcp_transmissions(*connection,segment.acknowledgement);
+        if(segment.acknowledgement==connection->last_acknowledgement) {
+            ++connection->duplicate_ack_count;
+            if(connection->duplicate_ack_count==3) {
+                connection->slow_start_threshold=connection->congestion_window/2U;
+                if(connection->slow_start_threshold<2920U) connection->slow_start_threshold=2920U;
+                connection->congestion_window=connection->slow_start_threshold+4380U;
+                fast_retransmit(*connection);
+            }
+        } else if(static_cast<i32>(segment.acknowledgement-connection->last_acknowledgement)>0) {
+            const u32 newly_acked=acknowledge_tcp_transmissions(*connection,segment.acknowledgement);
+            connection->last_acknowledgement=segment.acknowledgement;
+            connection->duplicate_ack_count=0;
+            connection->retransmission_timeout=50U;
+            if(newly_acked) {
+                if(connection->congestion_window<connection->slow_start_threshold)
+                    connection->congestion_window+=newly_acked;
+                else {
+                    const u32 increase=(1460U*newly_acked)/connection->congestion_window;
+                    connection->congestion_window+=increase?increase:1U;
+                }
+            }
+        }
     }
     if(segment.payload_size||fin) {
         const u32 expected=connection->remote_sequence;
@@ -778,8 +832,10 @@ Status send_tcp(u16 local_port,u32 remote_ip,u16 remote_port,const void* payload
         if(!flight.active) ++free_flights;
         else outstanding_bytes+=flight.sequence_length;
     }
-    if(segments>free_flights||outstanding_bytes>=connection->peer_window||
-       static_cast<u32>(size)>static_cast<u32>(connection->peer_window)-outstanding_bytes)
+    const u32 send_window=connection->peer_window<connection->congestion_window?
+        connection->peer_window:connection->congestion_window;
+    if(segments>free_flights||outstanding_bytes>=send_window||
+       static_cast<u32>(size)>send_window-outstanding_bytes)
         return Status::Unsupported;
     const auto* bytes=static_cast<const u8*>(payload);
     u32 offset=0;
