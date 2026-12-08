@@ -243,7 +243,7 @@ u32 write_pcm(const void* input,u32 frames,u8 channels,SampleFormat format) {
     u32 bytes_per_sample=0;
     zenith::audio::SampleEncoding encoding{};
     switch(format) {
-        case SampleFormat::Unsigned8: bytes_per_sample=1;encoding=zenith::zenith::audio::SampleEncoding::Unsigned8;break;
+        case SampleFormat::Unsigned8: bytes_per_sample=1;encoding=zenith::audio::SampleEncoding::Unsigned8;break;
         case SampleFormat::Signed16: bytes_per_sample=2;encoding=zenith::audio::SampleEncoding::Signed16;break;
         case SampleFormat::Signed24: bytes_per_sample=3;encoding=zenith::audio::SampleEncoding::Signed24;break;
         case SampleFormat::Signed32: bytes_per_sample=4;encoding=zenith::audio::SampleEncoding::Signed32;break;
