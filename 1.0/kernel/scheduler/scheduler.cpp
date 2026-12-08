@@ -23,9 +23,12 @@ struct Thread {
     u64 kernel_stack_top;
     u32 assigned_cpu;
     bool user_mode;
+    bool queued;
 };
 alignas(16) u8 kernel_stacks[kMaximumThreads][kKernelStackSize];
 Thread threads[kMaximumThreads]{};
+struct CpuRunQueue { u8 entries[kMaximumThreads]; u8 head; u8 tail; u8 count; };
+CpuRunQueue run_queues[kMaximumApicIds]{};
 u64 current_indices[kMaximumApicIds]{};
 arch::x86_64::InterruptFrame* idle_frames[kMaximumApicIds]{};
 bool exiting_cpu[kMaximumApicIds]{};
@@ -48,15 +51,38 @@ u32 current_cpu_id() {
     return id<kMaximumApicIds?id:0;
 #endif
 }
-u64 next_ready_thread(u64 after,u32 cpu_id) {
-    for(u64 offset=1;offset<=kMaximumThreads;++offset) {
-        const u64 index=(after+offset)%kMaximumThreads;
+void enqueue_thread(u32 cpu,u64 index) {
+    if(cpu>=kMaximumApicIds||index>=kMaximumThreads||threads[index].queued||
+       threads[index].state!=ThreadState::Ready) return;
+    CpuRunQueue& queue=run_queues[cpu];
+    if(queue.count>=kMaximumThreads) return;
+    queue.entries[queue.tail]=static_cast<u8>(index);
+    queue.tail=static_cast<u8>((queue.tail+1)%kMaximumThreads);
+    ++queue.count;
+    threads[index].queued=true;
+}
+u64 next_ready_thread(u32 cpu) {
+    // Unassigned kernel threads are claimed by the first CPU that becomes available.
+    for(u64 index=1;index<kMaximumThreads;++index) {
         if(threads[index].state==ThreadState::Ready&&
-           (threads[index].assigned_cpu==kUnassignedCpu||threads[index].assigned_cpu==cpu_id))
+           threads[index].assigned_cpu==kUnassignedCpu) {
+            threads[index].assigned_cpu=cpu;
+            return index;
+        }
+    }
+    CpuRunQueue& queue=run_queues[cpu];
+    while(queue.count) {
+        const u64 index=queue.entries[queue.head];
+        queue.head=static_cast<u8>((queue.head+1)%kMaximumThreads);
+        --queue.count;
+        if(index>=kMaximumThreads) continue;
+        threads[index].queued=false;
+        if(threads[index].state==ThreadState::Ready&&threads[index].assigned_cpu==cpu)
             return index;
     }
     return kMaximumThreads;
 }
+
 [[noreturn]] void thread_bootstrap() {
     const u32 cpu=current_cpu_id();
     const u64 index=cpu<kMaximumApicIds?current_indices[cpu]:0;
@@ -81,6 +107,7 @@ bool initialize() {
         current_indices[cpu]=0;
         idle_frames[cpu]=nullptr;
         exiting_cpu[cpu]=false;
+        run_queues[cpu]={};
     }
     const u32 bsp=current_cpu_id();
     bootstrap_cpu_id=bsp;
@@ -95,6 +122,7 @@ bool initialize() {
     threads[0].kernel_stack_top=reinterpret_cast<u64>(&kernel_stacks[0][kKernelStackSize]);
     threads[0].assigned_cpu=bsp;
     threads[0].state=ThreadState::Running;
+    threads[0].queued=false;
     created_count=0;
     completed_count=0;
     started=false;
@@ -123,7 +151,8 @@ u64 create_thread(ThreadEntry entry,void* argument) {
     assigned_cpu=current_cpu_id();
 #endif
     threads[index]={next_id++,ThreadState::Ready,entry,argument,frame,0,
-                    kernel_root,reinterpret_cast<u64>(stack_end),assigned_cpu,false};
+                    kernel_root,reinterpret_cast<u64>(stack_end),assigned_cpu,false,false};
+    if(assigned_cpu!=kUnassignedCpu) enqueue_thread(assigned_cpu,index);
     ++created_count;
     return threads[index].id;
 }
@@ -145,8 +174,10 @@ u64 create_user_thread(u64 entry_point,u64 user_stack,u64 address_space_root) {
     frame->rflags=0x202;
     frame->rsp=user_stack;
     frame->ss=0x23;
+    const u32 assigned_cpu=current_cpu_id();
     threads[index]={next_id++,ThreadState::Ready,nullptr,nullptr,frame,0,
-                    address_space_root,reinterpret_cast<u64>(stack_end),current_cpu_id(),true};
+                    address_space_root,reinterpret_cast<u64>(stack_end),assigned_cpu,true,false};
+    enqueue_thread(assigned_cpu,index);
     ++created_count;
     return threads[index].id;
 }
@@ -218,17 +249,19 @@ arch::x86_64::InterruptFrame* on_interrupt(arch::x86_64::InterruptFrame* frame) 
         if(cpu==bootstrap_cpu_id&&threads[0].state==ThreadState::Running) {
             threads[0].frame=frame;
             threads[0].state=ThreadState::Ready;
+            enqueue_thread(cpu,0);
         }
     } else {
         threads[current].frame=frame;
         if(threads[current].state==ThreadState::Running) {
             threads[current].state=ThreadState::Ready;
+            enqueue_thread(cpu,current);
 #if !defined(ZENITH_SCHEDULER_HOST_TEST)
             zenith_process_on_thread_descheduled(threads[current].id);
 #endif
         }
     }
-    const u64 next=next_ready_thread(current,cpu);
+    const u64 next=next_ready_thread(cpu);
     if(next==kMaximumThreads) {
         if(current!=0&&threads[current].state==ThreadState::Ready) {
             current_indices[cpu]=current;
