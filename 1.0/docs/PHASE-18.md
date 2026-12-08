@@ -35,7 +35,7 @@ O teste `phase18-advanced-resource-foundations` verifica:
 - parsing IPv6 com cabeçalho Hop-by-Hop, limite de cabeçalhos de extensão e rejeição de fragmentos que exigem reassembly; checksums UDPv6/TCPv6 com pseudo-cabeçalho;
 - construção/parsing ARP IPv4, validação de formato e endereços;
 - parsing de ICMPv4, geração de echo reply e checksum;
-- parsing de cabeçalho TCP, validação do data offset e checksum TCP com pseudo-cabeçalho IPv4;
+- parsing de cabeçalho TCP, validação do data offset, parsing de MSS/window scale/SACK/timestamps e rejeição de opções malformadas, além do checksum TCP com pseudo-cabeçalho IPv4;
 - validação do checksum UDP com pseudo-cabeçalho IPv4;
 - escrita/leitura PCM, preservação da ordem e underrun;
 - conversão de amostras PCM unsigned 8-bit e signed 16/24/32-bit, incluindo limites e extensão de sinal;
