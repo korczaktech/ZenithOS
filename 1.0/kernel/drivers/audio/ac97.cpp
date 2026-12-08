@@ -294,6 +294,8 @@ u32 mix_pcm(const void* input,u32 frames,u8 channels,SampleFormat format,u8 gain
             slot=queue_tail;
             queue_tail=(queue_tail+1)%kQueueCapacityFrames;
             ++queue_count;
+            sample_queue[slot*2]=0;
+            sample_queue[slot*2+1]=0;
         }
         sample_queue[slot*2]=zenith::audio::mix_s16_saturating(sample_queue[slot*2],left,gain_percent);
         sample_queue[slot*2+1]=zenith::audio::mix_s16_saturating(sample_queue[slot*2+1],right,gain_percent);
