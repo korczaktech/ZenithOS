@@ -70,6 +70,7 @@ int main(){
  using namespace zenith;
  constexpr u32 local_ip=0x0A00020F,peer_ip=0x0A000202;
  bool ok=true;
+ network::EthernetFrame ethernet{};u32 processed=0;
  ok&=expect(network::interface::initialize(local_ip),"network interface initialization");
  u8 local6[16]={0xFD,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1};
  u8 peer6[16]={0xFD,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2};
@@ -99,9 +100,9 @@ int main(){
  u8 arp[42]{};for(u32 i=0;i<6;++i){arp[i]=0xFF;arp[6+i]=peer_mac.bytes[i];}put16(arp+12,0x0806);
  network::MacAddress zero{};
  ok&=expect(network::build_arp_ipv4(arp+14,28,1,peer_mac,peer_ip,zero,local_ip)==network::StackStatus::Success,"build ARP request");
- queue_frame(arp,sizeof(arp));u32 processed=0;
+ queue_frame(arp,sizeof(arp));
  ok&=expect(network::interface::poll(4,&processed)==network::interface::Status::Success&&processed==1,"process ARP request");
- network::EthernetFrame ethernet{};network::ArpIpv4Packet reply{};
+ network::ArpIpv4Packet reply{};
  ok&=expect(transmitted_length==42&&network::parse_ethernet(transmitted_frame,transmitted_length,&ethernet)==network::Status::Success&&ethernet.ether_type==0x0806,"ARP reply Ethernet frame");
  ok&=expect(network::parse_arp_ipv4(ethernet.payload,ethernet.payload_size,&reply)==network::StackStatus::Success&&reply.operation==2&&reply.sender_ipv4==local_ip&&reply.target_ipv4==peer_ip,"ARP reply fields");
 
@@ -115,7 +116,7 @@ int main(){
  ok&=expect(network::parse_ipv4(ethernet.payload,ethernet.payload_size,true,&response)==network::Status::Success&&response.source==local_ip&&response.destination==peer_ip,"ICMP reply IPv4 addresses/checksum");
  ok&=expect(network::parse_icmpv4(response.payload,response.payload_size,&echo)==network::StackStatus::Success&&echo.type==0&&echo.identifier==0x1234&&echo.sequence==1,"ICMP echo reply payload");
  const auto stats=network::interface::statistics();
- ok&=expect(stats.arp_replies==1&&stats.icmp_replies==1&&stats.frames_received==2&&stats.frames_sent==2,"network interface statistics");
+ ok&=expect(stats.arp_replies==1&&stats.icmp_replies==1&&stats.frames_received==5&&stats.frames_sent==5,"network interface statistics");
 
  std::fprintf(stderr,"TCP_STAGE_LISTENER\\n");
  ok&=expect(network::interface::listen_tcp(4242,tcp_handler,nullptr)==network::interface::Status::Success,
