@@ -100,7 +100,7 @@ grep -q XHCI_USB_DEVICE_DESCRIPTOR_READ "$DEBUG" || { echo "xHCI não conseguiu 
 grep -q XHCI_USB_CONFIGURATION_READ "$DEBUG" || { echo "xHCI não conseguiu ler o descritor de configuração USB:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q XHCI_USB_MASS_STORAGE_ENDPOINTS "$DEBUG" || { echo "xHCI não identificou endpoints bulk do dispositivo de armazenamento:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q XHCI_USB_MASS_STORAGE_CONFIGURED "$DEBUG" || { echo "xHCI não configurou o dispositivo de armazenamento USB:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
-grep -q XHCI_USB_MASS_STORAGE_READY "$DEBUG" || { echo "xHCI não concluiu SCSI Inquiry/Read Capacity no armazenamento USB:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -Eq 'XHCI_USB_MASS_STORAGE_(READY|LUN_READY)' "$DEBUG" || { echo "xHCI não concluiu SCSI Inquiry/Read Capacity no armazenamento USB:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q XHCI_USB_MASS_STORAGE_READ10_OK "$DEBUG" || { echo "xHCI não conseguiu ler o primeiro setor via SCSI READ(10):" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_USB_BLOCK_DEVICE_READY "$DEBUG" || { echo "dispositivo de bloco USB não foi publicado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_USB_BLOCK_READ_PASS "$DEBUG" || { echo "leitura de setor pela API de bloco falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
