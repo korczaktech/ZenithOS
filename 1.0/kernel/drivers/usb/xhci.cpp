@@ -398,6 +398,7 @@ bool probe_mass_storage(u8 slot_id) {
         media.block_count=static_cast<u64>(last_lba)+1;
         if(!execute_scsi_command(slot_id,lun,static_cast<u32>(3+lun*3),read10,10,512,true,cbw,data,csw))
             continue;
+        debug_marker("XHCI_USB_MASS_STORAGE_READ10_OK\\n");
         media.media_ready=true;
         any_ready=true;
         ++info.mass_storage_ready_devices;
