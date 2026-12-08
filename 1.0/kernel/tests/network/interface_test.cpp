@@ -18,7 +18,9 @@ void put16(u8* p,u16 v){p[0]=static_cast<u8>(v>>8);p[1]=static_cast<u8>(v);}
 void put32(u8* p,u32 v){p[0]=static_cast<u8>(v>>24);p[1]=static_cast<u8>(v>>16);p[2]=static_cast<u8>(v>>8);p[3]=static_cast<u8>(v);}
 bool expect(bool value,const char* message){if(!value)std::fprintf(stderr,"FAIL: %s\n",message);return value;}
 u8 tcp_received[4096]{};u32 tcp_received_size=0;
+u32 tcp6_received_size=0;
 void tcp_handler(u16,u32,u16,const u8* payload,u16 size,void*) { for(u16 i=0;i<size&&tcp_received_size<sizeof(tcp_received);++i)tcp_received[tcp_received_size++]=payload[i]; }
+void tcp6_handler(u16,const u8 source[16],u16,const u8* payload,u16 size,void*) { if(source&&size==3&&payload[0]=='v'&&payload[1]=='6'&&payload[2]=='!')++tcp6_received_size; }
 u32 udp6_received=0;
 void udp6_handler(const u8 source[16],u16 port,const u8* payload,u16 size,void*) {
     if(source&&port==5353&&payload&&size==3&&payload[0]=='v'&&payload[1]=='6'&&payload[2]=='!') ++udp6_received;
@@ -42,6 +44,23 @@ u16 build_ipv6_frame(u8* frame,const network::MacAddress& destination_mac,
     return static_cast<u16>(14+40+size);
 }
 u32 read_be32(const u8* p){return (static_cast<u32>(p[0])<<24)|(static_cast<u32>(p[1])<<16)|(static_cast<u32>(p[2])<<8)|p[3];}
+
+u16 build_tcp6_frame(u8* frame,const network::MacAddress& destination_mac,
+                     const network::MacAddress& source_mac,const u8 source_ip[16],
+                     const u8 destination_ip[16],u16 source_port,u16 destination_port,
+                     u32 sequence,u32 acknowledgement,u8 flags,const u8* payload,u16 payload_size) {
+    for(u32 i=0;i<6;++i){frame[i]=destination_mac.bytes[i];frame[6+i]=source_mac.bytes[i];}
+    put16(frame+12,0x86DD);
+    u8* ip=frame+14;u8* tcp=ip+40;
+    ip[0]=0x60;put16(ip+4,static_cast<u16>(20+payload_size));ip[6]=6;ip[7]=64;
+    for(u32 i=0;i<16;++i){ip[8+i]=source_ip[i];ip[24+i]=destination_ip[i];}
+    put16(tcp,source_port);put16(tcp+2,destination_port);put32(tcp+4,sequence);
+    put32(tcp+8,acknowledgement);tcp[12]=0x50;tcp[13]=flags;put16(tcp+14,4096);
+    for(u16 i=0;i<payload_size;++i)tcp[20+i]=payload[i];
+    const u16 tcp_size=static_cast<u16>(20+payload_size);
+    put16(tcp+16,ipv6_checksum(source_ip,destination_ip,tcp,tcp_size,6));
+    return static_cast<u16>(14+40+tcp_size);
+}
 void build_tcp_frame(u8* frame,u32 source_ip,u32 destination_ip,u16 source_port,
                      u16 destination_port,u32 sequence,u32 acknowledgement,u8 flags) {
     for(u32 i=0;i<6;++i){frame[i]=device_mac.bytes[i];frame[6+i]=peer_mac.bytes[i];}
@@ -229,6 +248,32 @@ int main(){
  test_ticks=1601;processed=0;(void)network::interface::poll(4,&processed);
  ok&=expect(network::interface::statistics().tcp_retransmissions==6,
             "cumulative ACK retires every outstanding TCP segment");
+ ok&=expect(network::interface::listen_tcp_ipv6(4243,tcp6_handler,nullptr)==network::interface::Status::Success,
+            "register TCPv6 listener");
+ u8 syn6[74]{};u16 syn6_size=build_tcp6_frame(syn6,device_mac,peer_mac,peer6,local6,50002,4243,
+                                              0x3000,0,0x02,nullptr,0);
+ queue_frame(syn6,syn6_size);processed=0;(void)network::interface::poll(4,&processed);
+ ok&=expect(network::parse_ethernet(transmitted_frame,transmitted_length,&ethernet)==network::Status::Success&&
+            network::parse_ipv6(ethernet.payload,ethernet.payload_size,&out6)==network::Status::Success&&
+            out6.next_header==6&&network::verify_tcp_ipv6_checksum(out6.source,out6.destination,
+            out6.payload,out6.payload_size),"TCPv6 SYN-ACK and checksum");
+ network::TcpSegment tcp6_synack{};ok&=expect(network::parse_tcp(out6.payload,out6.payload_size,&tcp6_synack)==network::StackStatus::Success,
+            "parse TCPv6 SYN-ACK");
+ u8 ack6[74]{};u16 ack6_size=build_tcp6_frame(ack6,device_mac,peer_mac,peer6,local6,50002,4243,
+                                              0x3001,tcp6_synack.sequence+1,0x10,nullptr,0);
+ queue_frame(ack6,ack6_size);processed=0;(void)network::interface::poll(4,&processed);
+ const u8 tcp6_payload[3]={'v','6','!'};
+ u8 data6[77]{};u16 data6_size=build_tcp6_frame(data6,device_mac,peer_mac,peer6,local6,50002,4243,
+                                                0x3001,tcp6_synack.sequence+1,0x18,tcp6_payload,3);
+ queue_frame(data6,data6_size);processed=0;(void)network::interface::poll(4,&processed);
+ ok&=expect(tcp6_received_size==1&&network::interface::tcp_connection_count()==2,
+            "TCPv6 handshake and payload delivery");
+ ok&=expect(network::interface::send_tcp_ipv6(4243,peer6,50002,tcp6_payload,3)==network::interface::Status::Success,
+            "send TCPv6 payload");
+ ok&=expect(network::parse_ethernet(transmitted_frame,transmitted_length,&ethernet)==network::Status::Success&&
+            network::parse_ipv6(ethernet.payload,ethernet.payload_size,&out6)==network::Status::Success&&
+            out6.next_header==6&&network::verify_tcp_ipv6_checksum(out6.source,out6.destination,
+            out6.payload,out6.payload_size),"outgoing TCPv6 checksum");
  ok&=expect(first_synack_sequence!=second_synack_sequence,"TCP connection sequence numbers vary");
  return ok?0:1;
 }
