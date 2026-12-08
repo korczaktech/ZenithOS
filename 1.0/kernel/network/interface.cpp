@@ -104,7 +104,7 @@ TcpListener tcp_listeners[4]{};
 struct TcpListener6 { u16 port; TcpIpv6Handler handler; void* context; TcpAcceptIpv6Handler accept_handler; };
 TcpListener6 tcp6_listeners[4]{};
 TcpConnection tcp_connections[8]{};
-enum class SocketState:u8 { Free,Created,Bound,Listening,Connected };
+enum class SocketState:u8 { Free,Created,Bound,Listening,Connecting,Connected };
 constexpr u32 kMaximumSockets=32,kSocketStreamBytes=16384,kSocketDatagrams=8;
 struct SocketDatagram {
     u16 size;
@@ -1780,6 +1780,46 @@ void socket_tcp6_data(u16 local_port,const u8 remote_ip[16],u16 remote_port,
         return;
     }
 }
+void socket_tcp_client_connected4(u16,u32,u16,void* context) {
+    auto* socket=static_cast<SocketRecord*>(context);
+    if(!socket) return;
+    zenith::kernel::synchronization::LockGuard guard(socket_lock);
+    if(socket->state==SocketState::Connecting) socket->state=SocketState::Connected;
+}
+void socket_tcp_client_connected6(u16,const u8[16],u16,void* context) {
+    socket_tcp_client_connected4(0,0,0,context);
+}
+void socket_tcp_client_data4(u16,u32 remote_ip,u16 remote_port,const u8* payload,u16 size,void* context) {
+    auto* socket=static_cast<SocketRecord*>(context);
+    if(!socket||!payload) return;
+    zenith::kernel::synchronization::LockGuard guard(socket_lock);
+    if((socket->state!=SocketState::Connecting&&socket->state!=SocketState::Connected)||
+       socket->peer.family!=SocketFamily::IPv4||socket->peer.ipv4!=remote_ip||
+       socket->peer.port!=remote_port) return;
+    const u32 accepted=size<(kSocketStreamBytes-socket->stream_count)?
+        size:(kSocketStreamBytes-socket->stream_count);
+    for(u32 i=0;i<accepted;++i) {
+        socket->stream_bytes[socket->stream_tail]=payload[i];
+        socket->stream_tail=(socket->stream_tail+1U)%kSocketStreamBytes;
+    }
+    socket->stream_count+=accepted;
+}
+void socket_tcp_client_data6(u16,const u8 remote_ip[16],u16 remote_port,
+                              const u8* payload,u16 size,void* context) {
+    auto* socket=static_cast<SocketRecord*>(context);
+    if(!socket||!remote_ip||!payload) return;
+    zenith::kernel::synchronization::LockGuard guard(socket_lock);
+    if((socket->state!=SocketState::Connecting&&socket->state!=SocketState::Connected)||
+       socket->peer.family!=SocketFamily::IPv6||socket->peer.port!=remote_port||
+       !equal_ipv6(socket->peer.ipv6,remote_ip)) return;
+    const u32 accepted=size<(kSocketStreamBytes-socket->stream_count)?
+        size:(kSocketStreamBytes-socket->stream_count);
+    for(u32 i=0;i<accepted;++i) {
+        socket->stream_bytes[socket->stream_tail]=payload[i];
+        socket->stream_tail=(socket->stream_tail+1U)%kSocketStreamBytes;
+    }
+    socket->stream_count+=accepted;
+}
 }
 Status socket_open(u64 process_id,SocketFamily family,SocketType type,u32* handle) {
     if(!active) return Status::NotInitialized;
@@ -1835,12 +1875,30 @@ Status socket_connect(u64 process_id,u32 handle,const SocketAddress* peer) {
     if(!peer||!peer->port) return Status::InvalidArgument;
     zenith::kernel::synchronization::LockGuard guard(socket_lock);
     SocketRecord* socket=find_socket_locked(process_id,handle);
-    if(!socket||socket->state!=SocketState::Bound||socket->type!=SocketType::Datagram||
-       peer->family!=socket->family) return Status::Unsupported;
+    if(!socket||peer->family!=socket->family||
+       (socket->state!=SocketState::Bound&&socket->state!=SocketState::Connecting&&
+        socket->state!=SocketState::Connected)) return Status::Unsupported;
     if(peer->family==SocketFamily::IPv4&&!peer->ipv4) return Status::InvalidArgument;
     if(peer->family==SocketFamily::IPv6&&zero_ipv6(peer->ipv6)) return Status::InvalidArgument;
-    socket->peer=*peer;socket->peer_valid=true;socket->state=SocketState::Connected;
-    return Status::Success;
+    if(socket->peer_valid&&socket->state!=SocketState::Bound&&
+       (socket->peer.port!=peer->port||
+        (peer->family==SocketFamily::IPv4?socket->peer.ipv4!=peer->ipv4:
+         !equal_ipv6(socket->peer.ipv6,peer->ipv6)))) return Status::InvalidArgument;
+    socket->peer=*peer;socket->peer_valid=true;
+    if(socket->type==SocketType::Datagram) {
+        socket->state=SocketState::Connected;
+        return Status::Success;
+    }
+    if(socket->state==SocketState::Connected) return Status::Success;
+    socket->state=SocketState::Connecting;
+    const Status result=peer->family==SocketFamily::IPv4?
+        connect_tcp(socket->local_port,peer->ipv4,peer->port,socket_tcp_client_data4,
+                    socket_tcp_client_connected4,socket):
+        connect_tcp_ipv6(socket->local_port,peer->ipv6,peer->port,socket_tcp_client_data6,
+                         socket_tcp_client_connected6,socket);
+    if(result==Status::Success) socket->state=SocketState::Connected;
+    else if(result!=Status::Pending) socket->state=SocketState::Bound;
+    return result;
 }
 Status socket_send(u64 process_id,u32 handle,const void* payload,u16 size) {
     if(!payload&&size) return Status::InvalidArgument;
@@ -1848,7 +1906,8 @@ Status socket_send(u64 process_id,u32 handle,const void* payload,u16 size) {
     {
         zenith::kernel::synchronization::LockGuard guard(socket_lock);
         SocketRecord* socket=find_socket_locked(process_id,handle);
-        if(!socket||socket->state!=SocketState::Connected||!socket->peer_valid)
+        if(!socket||!socket->peer_valid||
+           (socket->state!=SocketState::Connected&&socket->state!=SocketState::Connecting))
             return Status::Unsupported;
         family=socket->family;type=socket->type;local_port=socket->local_port;peer=socket->peer;
     }
@@ -1858,7 +1917,17 @@ Status socket_send(u64 process_id,u32 handle,const void* payload,u16 size) {
             return send_udp_auto(peer.ipv4,local_port,peer.port,payload,size);
         return send_udp_ipv6_auto(peer.ipv6,local_port,peer.port,payload,size);
     }
-    if(family==SocketFamily::IPv4) return send_tcp(local_port,peer.ipv4,peer.port,payload,size);
+    if(family==SocketFamily::IPv4) {
+        const Status connected=connect_tcp(local_port,peer.ipv4,peer.port,socket_tcp_client_data4,
+                                             socket_tcp_client_connected4,nullptr);
+        if(connected==Status::Pending) return Status::Pending;
+        if(connected!=Status::Success) return connected;
+        return send_tcp(local_port,peer.ipv4,peer.port,payload,size);
+    }
+    const Status connected=connect_tcp_ipv6(local_port,peer.ipv6,peer.port,socket_tcp_client_data6,
+                                             socket_tcp_client_connected6,nullptr);
+    if(connected==Status::Pending) return Status::Pending;
+    if(connected!=Status::Success) return connected;
     return send_tcp_ipv6(local_port,peer.ipv6,peer.port,payload,size);
 }
 Status socket_receive(u64 process_id,u32 handle,void* output,u16 capacity,u16* received,SocketAddress* peer) {
@@ -1866,7 +1935,7 @@ Status socket_receive(u64 process_id,u32 handle,void* output,u16 capacity,u16* r
     *received=0;
     zenith::kernel::synchronization::LockGuard guard(socket_lock);
     SocketRecord* socket=find_socket_locked(process_id,handle);
-    if(!socket||(socket->state!=SocketState::Connected&&socket->state!=SocketState::Bound))
+    if(!socket||(socket->state!=SocketState::Connected&&socket->state!=SocketState::Bound&&socket->state!=SocketState::Connecting))
         return Status::Unsupported;
     if(socket->type==SocketType::Datagram) {
         if(!socket->datagram_count) return Status::Pending;
@@ -1917,7 +1986,7 @@ Status socket_close(u64 process_id,u32 handle) {
     } else if(type==SocketType::Datagram&&state!=SocketState::Created) {
         if(family==SocketFamily::IPv4) (void)unbind_udp(local_port,socket);
         else (void)unbind_udp_ipv6(local_port,socket);
-    } else if(type==SocketType::Stream&&state==SocketState::Connected) {
+    } else if(type==SocketType::Stream&&(state==SocketState::Connected||state==SocketState::Connecting)) {
         if(family==SocketFamily::IPv4)
             (void)close_tcp(local_port,peer.ipv4,peer.port);
         else
