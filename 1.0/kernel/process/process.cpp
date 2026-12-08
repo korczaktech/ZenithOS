@@ -17,6 +17,7 @@ struct Record {
     u64 stack_top;
     u64 virtual_pages[kMaximumOwnedPages];
     u64 physical_pages[kMaximumOwnedPages];
+    u8 page_permissions[kMaximumOwnedPages];
     u32 page_count;
 };
 Record records[kMaximumProcesses]{};
@@ -48,6 +49,7 @@ bool allocate_page(Record& record, u64 virtual_address, bool writable, bool exec
     }
     record.virtual_pages[record.page_count] = virtual_address;
     record.physical_pages[record.page_count] = physical;
+    record.page_permissions[record.page_count] = static_cast<u8>((writable?1U:0U)|(executable?2U:0U));
     ++record.page_count;
     return true;
 }
@@ -176,6 +178,41 @@ u64 current_principal_id() {
     if (!ready || !kernel::scheduler::is_initialized()) return 0;
     Record* record = find_thread(kernel::scheduler::current_thread().id);
     return record ? record->info.principal_id : 0;
+}
+namespace {
+bool copy_user_memory(u64 process_id,u64 user_address,void* kernel_buffer,u64 size,bool to_user) {
+    if(!ready||!process_id||(!kernel_buffer&&size)||size>65536U||
+       user_address>=0x0000800000000000ULL||
+       size>0x0000800000000000ULL-user_address) return false;
+    Record* record=find(process_id);
+    if(!record||record->info.state==State::Exited||record->info.state==State::Faulted||
+       record->info.state==State::Reaped) return false;
+    auto* bytes=static_cast<u8*>(kernel_buffer);
+    u64 copied=0;
+    while(copied<size) {
+        const u64 address=user_address+copied;
+        const u64 page=address&~4095ULL;
+        u32 index=0;
+        while(index<record->page_count&&record->virtual_pages[index]!=page) ++index;
+        if(index==record->page_count||(to_user&&(record->page_permissions[index]&1U)==0))
+            return false;
+        const u64 offset=address&4095ULL;
+        const u64 chunk=(size-copied)<(4096U-offset)?(size-copied):(4096U-offset);
+        auto* physical=reinterpret_cast<u8*>(record->physical_pages[index])+offset;
+        for(u64 i=0;i<chunk;++i) {
+            if(to_user) physical[i]=bytes[copied+i];
+            else bytes[copied+i]=physical[i];
+        }
+        copied+=chunk;
+    }
+    return true;
+}
+}
+bool copy_from_user(u64 process_id,u64 source,void* destination,u64 size) {
+    return copy_user_memory(process_id,source,destination,size,false);
+}
+bool copy_to_user(u64 process_id,u64 destination,const void* source,u64 size) {
+    return copy_user_memory(process_id,destination,const_cast<void*>(source),size,true);
 }
 bool validate() {
     if (!ready) return false;
