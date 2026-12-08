@@ -48,6 +48,7 @@ struct TcpFlight {
     u8 flags;
     u16 payload_size;
     u8 retries;
+    bool sacked;
     u64 last_tick;
     u8 payload[1460];
 };
@@ -70,7 +71,13 @@ struct TcpConnection {
     TcpHandler handler;
     TcpIpv6Handler handler6;
     void* context;
-    u16 peer_window;
+    u32 peer_window;
+    u16 peer_mss;
+    u8 peer_window_scale;
+    bool window_scaling_negotiated;
+    bool sack_negotiated;
+    bool timestamps_negotiated;
+    u32 peer_timestamp;
     u32 congestion_window;
     u32 slow_start_threshold;
     u32 duplicate_ack_count;
@@ -517,7 +524,7 @@ u32 acknowledge_tcp_transmissions(TcpConnection& connection,u32 acknowledgement)
 }
 void fast_retransmit(TcpConnection& connection) {
     for(auto& flight:connection.flights) {
-        if(!flight.active) continue;
+        if(!flight.active||flight.sacked) continue;
         if(transmit_tcp_connection(connection,flight.sequence,connection.remote_sequence,
                         flight.flags,flight.payload_size?flight.payload:nullptr,
                         flight.payload_size)==Status::Success) {
@@ -534,7 +541,7 @@ void poll_tcp_retransmissions() {
         if(connection.state==TcpConnectionState::Closed) continue;
         bool expired=false;
         for(auto& flight:connection.flights) {
-            if(!flight.active||now-flight.last_tick<connection.retransmission_timeout) continue;
+            if(!flight.active||flight.sacked||now-flight.last_tick<connection.retransmission_timeout) continue;
             if(flight.retries>=5) {
                 connection={};
                 ++counters.tcp_timeouts;
@@ -622,6 +629,13 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
         connection->local_sequence=read_timestamp();
         connection->remote_sequence=segment.sequence+1;
         connection->peer_window=segment.window;
+        connection->peer_mss=tcp_options.has_mss?
+            (tcp_options.maximum_segment_size<1460U?tcp_options.maximum_segment_size:1460U):536U;
+        connection->window_scaling_negotiated=tcp_options.has_window_scale;
+        connection->peer_window_scale=connection->window_scaling_negotiated?tcp_options.window_scale:0;
+        connection->sack_negotiated=tcp_options.sack_permitted;
+        connection->timestamps_negotiated=tcp_options.has_timestamps;
+        connection->peer_timestamp=tcp_options.has_timestamps?tcp_options.timestamp_value:0;
         connection->congestion_window=5840U;
         connection->slow_start_threshold=65535U;
         connection->last_acknowledgement=connection->local_sequence;
@@ -776,6 +790,13 @@ Status handle_tcp_ipv6(const EthernetFrame& ethernet,const Ipv6Packet& ip) {
         connection->local_sequence=read_timestamp();
         connection->remote_sequence=segment.sequence+1;
         connection->peer_window=segment.window;
+        connection->peer_mss=tcp_options.has_mss?
+            (tcp_options.maximum_segment_size<1460U?tcp_options.maximum_segment_size:1460U):1220U;
+        connection->window_scaling_negotiated=tcp_options.has_window_scale;
+        connection->peer_window_scale=connection->window_scaling_negotiated?tcp_options.window_scale:0;
+        connection->sack_negotiated=tcp_options.sack_permitted;
+        connection->timestamps_negotiated=tcp_options.has_timestamps;
+        connection->peer_timestamp=tcp_options.has_timestamps?tcp_options.timestamp_value:0;
         connection->congestion_window=5840U;
         connection->slow_start_threshold=65535U;
         connection->last_acknowledgement=connection->local_sequence;
