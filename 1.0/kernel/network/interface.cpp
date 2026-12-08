@@ -135,7 +135,7 @@ u16 checksum_ipv6_transport(const u8 source[16],const u8 destination[16],
     return checksum(pseudo,40+length);
 }
 Status transmit_ipv6(const u8 destination_ip[16],const MacAddress& destination_mac,
-                     u8 next_header,const void* payload,u16 payload_size) {
+                     u8 next_header,const void* payload,u16 payload_size,u8 hop_limit=64) {
     if(!destination_ip||(!payload&&payload_size)||payload_size>1452) return Status::InvalidArgument;
     u8 frame[14+40+1452]{};
     for(u32 i=0;i<6;++i) { frame[i]=destination_mac.bytes[i]; frame[6+i]=local_mac.bytes[i]; }
@@ -144,7 +144,7 @@ Status transmit_ipv6(const u8 destination_ip[16],const MacAddress& destination_m
     ip[0]=0x60;
     put16(ip+4,payload_size);
     ip[6]=next_header;
-    ip[7]=64;
+    ip[7]=hop_limit;
     for(u32 i=0;i<16;++i) { ip[8+i]=local_ipv6[i]; ip[24+i]=destination_ip[i]; }
     const auto* bytes=static_cast<const u8*>(payload);
     for(u32 i=0;i<payload_size;++i) ip[40+i]=bytes[i];
@@ -789,6 +789,39 @@ Status send_udp_ipv6(const u8 destination[16],const MacAddress& destination_mac,
     const Status result=transmit_ipv6(destination,destination_mac,17,datagram,static_cast<u16>(8+size));
     if(result==Status::Success) ++counters.udp_datagrams_sent;
     return result;
+}
+
+Status resolve_ipv6_neighbor(const u8 destination[16]) {
+    if(!active) return Status::NotInitialized;
+    if(!ipv6_configured) return Status::Unsupported;
+    if(!destination||zero_ipv6(destination)||multicast_ipv6(destination)) return Status::InvalidArgument;
+    MacAddress cached{};
+    if(ipv6_neighbor_mac(destination,&cached)) return Status::Success;
+    u8 solicited[16]={0xFF,0x02,0,0,0,0,0,0,0,0,0,1,0xFF,
+                      destination[13],destination[14],destination[15]};
+    MacAddress multicast_mac{{0x33,0x33,0xFF,destination[13],destination[14],destination[15]}};
+    u8 solicitation[32]{};
+    solicitation[0]=135;
+    for(u32 i=0;i<16;++i) solicitation[8+i]=destination[i];
+    solicitation[24]=1; solicitation[25]=1;
+    for(u32 i=0;i<6;++i) solicitation[26+i]=local_mac.bytes[i];
+    put16(solicitation+2,checksum_ipv6_transport(local_ipv6,solicited,
+                                                  solicitation,sizeof(solicitation),58));
+    const Status result=transmit_ipv6(solicited,multicast_mac,58,solicitation,
+                                      sizeof(solicitation),255);
+    return result==Status::Success?Status::NoFrame:result;
+}
+Status send_udp_ipv6_auto(const u8 destination[16],u16 source_port,u16 destination_port,
+                          const void* payload,u16 size) {
+    if(!destination) return Status::InvalidArgument;
+    MacAddress mac{};
+    if(multicast_ipv6(destination)) {
+        mac.bytes[0]=0x33; mac.bytes[1]=0x33;
+        for(u32 i=0;i<4;++i) mac.bytes[2+i]=destination[12+i];
+        return send_udp_ipv6(destination,mac,source_port,destination_port,payload,size);
+    }
+    if(!ipv6_neighbor_mac(destination,&mac)) return resolve_ipv6_neighbor(destination);
+    return send_udp_ipv6(destination,mac,source_port,destination_port,payload,size);
 }
 u32 ipv4_address() { return local_ipv4; }
 MacAddress mac_address() { return local_mac; }
