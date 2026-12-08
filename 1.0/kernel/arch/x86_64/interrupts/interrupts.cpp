@@ -72,7 +72,9 @@ bool initialize_gdt_tss(u32 cpu_id,u64 stack_top) {
 volatile u64 timer_ticks = 0;
 volatile u64 breakpoint_count = 0;
 volatile u64 irq_self_test_ticks = 0;
+volatile u64 irq_self_test_shared_ticks = 0;
 void irq_self_test_handler(void*) { irq_self_test_ticks = irq_self_test_ticks + 1; }
+void irq_self_test_shared_handler(void*) { irq_self_test_shared_ticks = irq_self_test_shared_ticks + 1; }
 struct IrqRegistration { zenith::arch::x86_64::IrqHandler handler; void* context; };
 IrqRegistration irq_handlers[16][8]{};
 bool irq_controller_initialized = false;
@@ -286,18 +288,24 @@ extern "C" int zenith_interrupt_self_test() {
     asm volatile("int3");
     if (breakpoint_count != before_breakpoint + 1) return 1;
 
-    if (!zenith::arch::x86_64::register_irq_handler(0, irq_self_test_handler, nullptr))
+    if(!zenith::arch::x86_64::register_irq_handler(0,irq_self_test_handler,nullptr))
         return 3;
-    irq_self_test_ticks = 0;
-    const u64 before_timer = timer_ticks;
-    zenith::arch::x86_64::enable_interrupts();
-    while (timer_ticks < before_timer + 3) {
-        asm volatile("hlt");
+    if(!zenith::arch::x86_64::register_irq_handler(0,irq_self_test_shared_handler,nullptr)) {
+        (void)zenith::arch::x86_64::unregister_irq_handler(0);
+        return 3;
     }
+    irq_self_test_ticks=0;
+    irq_self_test_shared_ticks=0;
+    const u64 before_timer=timer_ticks;
+    zenith::arch::x86_64::enable_interrupts();
+    while(timer_ticks<before_timer+3) asm volatile("hlt");
     zenith::arch::x86_64::disable_interrupts();
-    const bool delivered = irq_self_test_ticks >= 3;
-    if (!zenith::arch::x86_64::unregister_irq_handler(0)) return 4;
-    return delivered && timer_ticks >= before_timer + 3 ? 0 : 2;
+    const bool delivered=irq_self_test_ticks>=3&&irq_self_test_shared_ticks>=3;
+    const bool first_removed=zenith::arch::x86_64::unregister_irq_handler(
+        0,irq_self_test_handler,nullptr);
+    const bool second_removed=zenith::arch::x86_64::unregister_irq_handler(
+        0,irq_self_test_shared_handler,nullptr);
+    return delivered&&first_removed&&second_removed&&timer_ticks>=before_timer+3?0:4;
 }
 
 extern "C" bool zenith_arch_initialize_cpu_tss(zenith::u64 stack_top) {
