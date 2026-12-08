@@ -1903,12 +1903,14 @@ Status socket_connect(u64 process_id,u32 handle,const SocketAddress* peer) {
 Status socket_send(u64 process_id,u32 handle,const void* payload,u16 size) {
     if(!payload&&size) return Status::InvalidArgument;
     SocketFamily family{};SocketType type{};u16 local_port=0;SocketAddress peer{};
+    SocketRecord* socket_context=nullptr;
     {
         zenith::kernel::synchronization::LockGuard guard(socket_lock);
         SocketRecord* socket=find_socket_locked(process_id,handle);
         if(!socket||!socket->peer_valid||
            (socket->state!=SocketState::Connected&&socket->state!=SocketState::Connecting))
             return Status::Unsupported;
+        socket_context=socket;
         family=socket->family;type=socket->type;local_port=socket->local_port;peer=socket->peer;
     }
     if(type==SocketType::Datagram) {
@@ -1919,13 +1921,13 @@ Status socket_send(u64 process_id,u32 handle,const void* payload,u16 size) {
     }
     if(family==SocketFamily::IPv4) {
         const Status connected=connect_tcp(local_port,peer.ipv4,peer.port,socket_tcp_client_data4,
-                                             socket_tcp_client_connected4,nullptr);
+                                             socket_tcp_client_connected4,socket_context);
         if(connected==Status::Pending) return Status::Pending;
         if(connected!=Status::Success) return connected;
         return send_tcp(local_port,peer.ipv4,peer.port,payload,size);
     }
     const Status connected=connect_tcp_ipv6(local_port,peer.ipv6,peer.port,socket_tcp_client_data6,
-                                             socket_tcp_client_connected6,nullptr);
+                                             socket_tcp_client_connected6,socket_context);
     if(connected==Status::Pending) return Status::Pending;
     if(connected!=Status::Success) return connected;
     return send_tcp_ipv6(local_port,peer.ipv6,peer.port,payload,size);
