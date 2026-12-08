@@ -45,7 +45,7 @@ A conclusão da Fase 18 exige, além desses testes, drivers e caminhos de hardwa
 ## Próximos marcos obrigatórios
 
 1. Completar TCP com SACK, persist timer, negociação de opções e recuperação de congestionamento compatível com RFCs; completar IPv6 com resolução automática de MAC, expiração/estado NUD do cache, TCPv6 e roteamento; integrar sockets aos processos e executar testes de tráfego externos.
-2. Completar o driver AC97 com interrupções, mixer/volume, conversão dos formatos PCM e validação audível em backend e hardware.
+2. Completar o driver AC97 com interrupções, mixer, conversão dos formatos PCM e validação audível em backend e hardware.
 3. Completar USB Mass Storage com validação BOT em dispositivos reais, ring recycling robusto e hotplug; implementar interrupções USB e avaliar EHCI.
 4. Completar gerenciamento térmico/energia e bateria; adicionar testes de escrita real em registradores GAS System Memory e validar em hardware compatível.
 5. Integrar scheduler por CPU e locks SMP-safe; adicionar testes de concorrência, falhas de AP e estabilidade.
