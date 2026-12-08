@@ -125,7 +125,7 @@ int main(){
  queue_frame(udp_frame,udp_frame_size);processed=0;
  ok&=expect(network::interface::poll(4,&processed)==network::interface::Status::Success&&udp6_received==1,"receive UDP IPv6 datagram");
  ok&=expect(network::interface::resolve_ipv6_neighbor(peer6)==network::interface::Status::Pending,"unresolved IPv6 neighbor triggers Neighbor Solicitation");
- u8 na[32]{};na[0]=136;na[4]=0x20;for(u32 i=0;i<16;++i)na[8+i]=peer6[i];na[24]=2;na[25]=1;for(u32 i=0;i<6;++i)na[26+i]=peer_mac.bytes[i];
+ u8 na[32]{};na[0]=136;na[4]=0x60;for(u32 i=0;i<16;++i)na[8+i]=peer6[i];na[24]=2;na[25]=1;for(u32 i=0;i<6;++i)na[26+i]=peer_mac.bytes[i];
  put16(na+2,ipv6_checksum(peer6,local6,na,sizeof(na),58));
  u8 na_frame[14+40+32]{};const u16 na_size=build_ipv6_frame(na_frame,device_mac,peer_mac,peer6,local6,58,na,sizeof(na));
  queue_frame(na_frame,na_size);processed=0;(void)network::interface::poll(4,&processed);
@@ -275,5 +275,21 @@ int main(){
             out6.next_header==6&&network::verify_tcp_ipv6_checksum(out6.source,out6.destination,
             out6.payload,out6.payload_size),"outgoing TCPv6 checksum");
  ok&=expect(first_synack_sequence!=second_synack_sequence,"TCP connection sequence numbers vary");
+
+ test_ticks=3000;
+ ok&=expect(network::interface::resolve_ipv6_neighbor(peer6)==network::interface::Status::Pending,
+            "IPv6 reachable neighbor ages into NUD probe state");
+ ok&=expect(network::parse_ethernet(transmitted_frame,transmitted_length,&ethernet)==network::Status::Success&&
+            network::parse_ipv6(ethernet.payload,ethernet.payload_size,&out6)==network::Status::Success&&
+            out6.next_header==58&&out6.payload[0]==135,
+            "NUD sends a Neighbor Solicitation when reachability expires");
+ test_ticks+=100;
+ ok&=expect(network::interface::resolve_ipv6_neighbor(peer6)==network::interface::Status::Pending,
+            "IPv6 NUD retransmits a probe after its retry interval");
+ na[2]=na[3]=0;
+ put16(na+2,ipv6_checksum(peer6,local6,na,sizeof(na),58));
+ queue_frame(na_frame,na_size);processed=0;(void)network::interface::poll(4,&processed);
+ ok&=expect(network::interface::resolve_ipv6_neighbor(peer6)==network::interface::Status::Success,
+            "solicited Neighbor Advertisement restores reachable state");
  return ok?0:1;
 }
