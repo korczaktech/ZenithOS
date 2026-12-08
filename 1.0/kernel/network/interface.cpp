@@ -102,6 +102,33 @@ TcpListener tcp_listeners[4]{};
 struct TcpListener6 { u16 port; TcpIpv6Handler handler; void* context; TcpAcceptIpv6Handler accept_handler; };
 TcpListener6 tcp6_listeners[4]{};
 TcpConnection tcp_connections[8]{};
+enum class SocketState:u8 { Free,Created,Bound,Listening,Connected };
+constexpr u32 kMaximumSockets=32,kSocketStreamBytes=16384,kSocketDatagrams=8;
+struct SocketDatagram {
+    u16 size;
+    SocketAddress peer;
+    u8 bytes[1472];
+};
+struct SocketRecord {
+    u64 owner_process;
+    u32 handle;
+    u32 parent_handle;
+    SocketFamily family;
+    SocketType type;
+    SocketState state;
+    u16 local_port;
+    SocketAddress peer;
+    bool peer_valid;
+    u32 accept_queue[kSocketDatagrams];
+    u8 accept_head,accept_count;
+    u8 stream_bytes[kSocketStreamBytes];
+    u32 stream_head,stream_tail,stream_count;
+    SocketDatagram datagrams[kSocketDatagrams];
+    u8 datagram_head,datagram_tail,datagram_count;
+};
+SocketRecord sockets[kMaximumSockets]{};
+u32 next_socket_handle=1;
+zenith::kernel::synchronization::Spinlock socket_lock;
 constexpr u32 kDhcpXid = 0x5A454E49U;
 
 void debug_marker(const char* value) {
