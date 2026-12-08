@@ -118,8 +118,12 @@ u64 create_thread(ThreadEntry entry,void* argument) {
     frame->rflags=0x202;
     frame->rsp=reinterpret_cast<u64>(stack_end)-8;
     frame->ss=arch::x86_64::read_ss();
+    u32 assigned_cpu=kUnassignedCpu;
+#if defined(ZENITH_SCHEDULER_HOST_TEST)
+    assigned_cpu=current_cpu_id();
+#endif
     threads[index]={next_id++,ThreadState::Ready,entry,argument,frame,0,
-                    kernel_root,reinterpret_cast<u64>(stack_end),kUnassignedCpu,false};
+                    kernel_root,reinterpret_cast<u64>(stack_end),assigned_cpu,false};
     ++created_count;
     return threads[index].id;
 }
