@@ -201,6 +201,19 @@ int main(){
  std::fprintf(stderr,"TCP_STAGE_ACKED\\n");
  ok&=expect(network::interface::statistics().tcp_retransmissions==6,
             "stop TCP retransmission after acknowledgement");
+ u8 large_payload[3000]{};for(u32 i=0;i<sizeof(large_payload);++i)large_payload[i]=static_cast<u8>(i);
+ const u64 sent_before=network::interface::statistics().tcp_segments_sent;
+ const u32 large_sequence=data_sequence+3;
+ ok&=expect(network::interface::send_tcp(4242,peer_ip,50001,large_payload,sizeof(large_payload))==
+            network::interface::Status::Success,"send TCP payload spanning multiple MSS segments");
+ ok&=expect(network::interface::statistics().tcp_segments_sent==sent_before+3&&
+            read_be32(transmitted_frame+38)==large_sequence+2920,"TCP sliding window emits three sequenced segments");
+ u8 large_ack[54]{};build_tcp_frame(large_ack,peer_ip,local_ip,50001,4242,0x2007,
+                                     large_sequence+3000,0x10);
+ queue_frame(large_ack,sizeof(large_ack));processed=0;(void)network::interface::poll(4,&processed);
+ test_ticks=450;processed=0;(void)network::interface::poll(4,&processed);
+ ok&=expect(network::interface::statistics().tcp_retransmissions==6,
+            "cumulative ACK retires every outstanding TCP segment");
  ok&=expect(first_synack_sequence!=second_synack_sequence,"TCP connection sequence numbers vary");
  return ok?0:1;
 }
