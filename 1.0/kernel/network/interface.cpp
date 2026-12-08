@@ -1507,6 +1507,8 @@ Status send_tcp(u16 local_port,u32 remote_ip,u16 remote_port,const void* payload
     }
     const u32 send_window=connection->peer_window<connection->congestion_window?
         connection->peer_window:connection->congestion_window;
+    if(!connection->peer_window)
+        return queue_tcp_pending(*connection,payload,size)?Status::Pending:Status::Unsupported;
     if(segments>free_flights||outstanding_bytes>=send_window||
        static_cast<u32>(size)>send_window-outstanding_bytes)
         return Status::Unsupported;
