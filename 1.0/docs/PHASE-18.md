@@ -38,6 +38,7 @@ O teste `phase18-advanced-resource-foundations` verifica:
 - parsing de cabeçalho TCP, validação do data offset e checksum TCP com pseudo-cabeçalho IPv4;
 - validação do checksum UDP com pseudo-cabeçalho IPv4;
 - escrita/leitura PCM, preservação da ordem e underrun;
+- conversão de amostras PCM unsigned 8-bit e signed 16/24/32-bit, incluindo limites e extensão de sinal;
 - validação de descritores USB e rejeição de contagem inconsistente;
 - checksums RSDP/FADT/DSDT, parsing de entradas MADT de CPU/IOAPIC, extração AML de `_S5_`, validação/despacho do reset register, rejeição segura de reset MMIO não mapeado e rejeição segura de PM1 System Memory quando o mapeamento não está disponível;
 - invariantes e transições permitidas da topologia SMP.
