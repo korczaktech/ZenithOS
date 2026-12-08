@@ -74,8 +74,67 @@ StackStatus parse_tcp(const void* data, u64 size, TcpSegment* out) {
     const u64 header_size = static_cast<u64>(p[12] >> 4) * 4;
     if (header_size < 20) return StackStatus::Malformed;
     if (header_size > size) return StackStatus::Truncated;
+    const u16 options_size=static_cast<u16>(header_size-20);
     *out = {read_be16(p), read_be16(p + 2), read_be32(p + 4), read_be32(p + 8),
-            static_cast<u8>(p[13]), read_be16(p + 14), p + header_size, size - header_size};
+            static_cast<u8>(p[13]), read_be16(p + 14), options_size?p+20:nullptr,
+            options_size,p + header_size, size - header_size};
+    return StackStatus::Success;
+}
+
+StackStatus parse_tcp_options(const void* data,u64 size,TcpOptions* out) {
+    if(!out||(!data&&size)) return StackStatus::InvalidArgument;
+    if(size>40||size%4) return StackStatus::Malformed;
+    *out={};
+    const auto* bytes=static_cast<const u8*>(data);
+    u64 offset=0;
+    while(offset<size) {
+        const u8 kind=bytes[offset];
+        if(kind==0) break;
+        if(kind==1) { ++offset; continue; }
+        if(size-offset<2) return StackStatus::Truncated;
+        const u8 length=bytes[offset+1];
+        if(length<2) return StackStatus::Malformed;
+        if(length>size-offset) return StackStatus::Truncated;
+        const u8* option=bytes+offset;
+        switch(kind) {
+            case 2:
+                if(length!=4||out->has_mss) return StackStatus::Malformed;
+                out->has_mss=true;
+                out->maximum_segment_size=read_be16(option+2);
+                if(!out->maximum_segment_size) return StackStatus::Malformed;
+                break;
+            case 3:
+                if(length!=3||out->has_window_scale||option[2]>14) return StackStatus::Malformed;
+                out->has_window_scale=true;
+                out->window_scale=option[2];
+                break;
+            case 4:
+                if(length!=2||out->sack_permitted) return StackStatus::Malformed;
+                out->sack_permitted=true;
+                break;
+            case 5:
+                if(out->sack_block_count||length<10||((length-2)%8)!=0||
+                   (length-2)/8>4) return StackStatus::Malformed;
+                out->sack_block_count=static_cast<u8>((length-2)/8);
+                for(u8 block=0;block<out->sack_block_count;++block) {
+                    const u8* pair=option+2+static_cast<u32>(block)*8;
+                    out->sack_left[block]=read_be32(pair);
+                    out->sack_right[block]=read_be32(pair+4);
+                    if(static_cast<i32>(out->sack_right[block]-out->sack_left[block])<=0)
+                        return StackStatus::Malformed;
+                }
+                break;
+            case 8:
+                if(length!=10||out->has_timestamps) return StackStatus::Malformed;
+                out->has_timestamps=true;
+                out->timestamp_value=read_be32(option+2);
+                out->timestamp_echo=read_be32(option+6);
+                break;
+            default:
+                break;
+        }
+        offset+=length;
+    }
     return StackStatus::Success;
 }
 
