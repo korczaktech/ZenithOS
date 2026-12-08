@@ -933,6 +933,7 @@ bool initialize(u32 ipv4) {
     local_ipv6[15]=local_mac.bytes[5];
     ipv6_configured=true;
     for(auto& item:tcp_listeners) item={};
+    for(auto& item:tcp6_listeners) item={};
     for(auto& item:tcp_connections) item={};
     dhcp_status=DhcpState::Disabled;
     active = true;
