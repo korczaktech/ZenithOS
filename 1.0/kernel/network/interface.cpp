@@ -1550,6 +1550,261 @@ u32 tcp_connection_count() {
     for(const auto& item:tcp_connections) if(item.state==TcpConnectionState::Established) ++count;
     return count;
 }
+namespace {
+SocketRecord* find_socket_locked(u64 owner,u32 handle) {
+    for(auto& item:sockets)
+        if(item.state!=SocketState::Free&&item.owner_process==owner&&item.handle==handle)
+            return &item;
+    return nullptr;
+}
+SocketRecord* allocate_socket_locked(u64 owner) {
+    for(auto& item:sockets) if(item.state==SocketState::Free) {
+        item={};
+        item.owner_process=owner;
+        item.handle=next_socket_handle++;
+        if(!item.handle) item.handle=next_socket_handle++;
+        return &item;
+    }
+    return nullptr;
+}
+void socket_udp4_handler(u32 source,u16 source_port,const u8* payload,u16 size,void* context) {
+    auto* socket=static_cast<SocketRecord*>(context);
+    if(!socket||!payload||size>1472) return;
+    zenith::kernel::synchronization::LockGuard guard(socket_lock);
+    if(socket->state==SocketState::Free||socket->type!=SocketType::Datagram||
+       socket->family!=SocketFamily::IPv4||socket->datagram_count==kSocketDatagrams) return;
+    auto& packet=socket->datagrams[socket->datagram_tail];
+    packet.size=size;packet.peer={};packet.peer.family=SocketFamily::IPv4;
+    packet.peer.port=source_port;packet.peer.ipv4=source;
+    for(u16 i=0;i<size;++i) packet.bytes[i]=payload[i];
+    socket->datagram_tail=static_cast<u8>((socket->datagram_tail+1U)%kSocketDatagrams);
+    ++socket->datagram_count;
+}
+void socket_udp6_handler(const u8 source[16],u16 source_port,const u8* payload,u16 size,void* context) {
+    auto* socket=static_cast<SocketRecord*>(context);
+    if(!socket||!source||!payload||size>1472) return;
+    zenith::kernel::synchronization::LockGuard guard(socket_lock);
+    if(socket->state==SocketState::Free||socket->type!=SocketType::Datagram||
+       socket->family!=SocketFamily::IPv6||socket->datagram_count==kSocketDatagrams) return;
+    auto& packet=socket->datagrams[socket->datagram_tail];
+    packet.size=size;packet.peer={};packet.peer.family=SocketFamily::IPv6;
+    packet.peer.port=source_port;
+    for(u32 i=0;i<16;++i) packet.peer.ipv6[i]=source[i];
+    for(u16 i=0;i<size;++i) packet.bytes[i]=payload[i];
+    socket->datagram_tail=static_cast<u8>((socket->datagram_tail+1U)%kSocketDatagrams);
+    ++socket->datagram_count;
+}
+void socket_tcp_accept4(u16 local_port,u32 remote_ip,u16 remote_port,void* context) {
+    auto* listener=static_cast<SocketRecord*>(context);
+    if(!listener) return;
+    zenith::kernel::synchronization::LockGuard guard(socket_lock);
+    if(listener->state!=SocketState::Listening||listener->accept_count==kSocketDatagrams) return;
+    SocketRecord* child=allocate_socket_locked(listener->owner_process);
+    if(!child) return;
+    child->parent_handle=listener->handle;child->family=SocketFamily::IPv4;
+    child->type=SocketType::Stream;child->state=SocketState::Connected;
+    child->local_port=local_port;child->peer={};child->peer.family=SocketFamily::IPv4;
+    child->peer.port=remote_port;child->peer.ipv4=remote_ip;child->peer_valid=true;
+    const u8 tail=static_cast<u8>((listener->accept_head+listener->accept_count)%kSocketDatagrams);
+    listener->accept_queue[tail]=child->handle;++listener->accept_count;
+}
+void socket_tcp_accept6(u16 local_port,const u8 remote_ip[16],u16 remote_port,void* context) {
+    auto* listener=static_cast<SocketRecord*>(context);
+    if(!listener||!remote_ip) return;
+    zenith::kernel::synchronization::LockGuard guard(socket_lock);
+    if(listener->state!=SocketState::Listening||listener->accept_count==kSocketDatagrams) return;
+    SocketRecord* child=allocate_socket_locked(listener->owner_process);
+    if(!child) return;
+    child->parent_handle=listener->handle;child->family=SocketFamily::IPv6;
+    child->type=SocketType::Stream;child->state=SocketState::Connected;
+    child->local_port=local_port;child->peer={};child->peer.family=SocketFamily::IPv6;
+    child->peer.port=remote_port;
+    for(u32 i=0;i<16;++i) child->peer.ipv6[i]=remote_ip[i];
+    child->peer_valid=true;
+    const u8 tail=static_cast<u8>((listener->accept_head+listener->accept_count)%kSocketDatagrams);
+    listener->accept_queue[tail]=child->handle;++listener->accept_count;
+}
+void socket_tcp4_data(u16 local_port,u32 remote_ip,u16 remote_port,
+                      const u8* payload,u16 size,void* context) {
+    auto* listener=static_cast<SocketRecord*>(context);
+    if(!listener||!payload) return;
+    zenith::kernel::synchronization::LockGuard guard(socket_lock);
+    for(auto& child:sockets) {
+        if(child.state!=SocketState::Connected||child.parent_handle!=listener->handle||
+           child.local_port!=local_port||child.peer.family!=SocketFamily::IPv4||
+           child.peer.ipv4!=remote_ip||child.peer.port!=remote_port) continue;
+        const u32 accepted=size<(kSocketStreamBytes-child.stream_count)?
+            size:(kSocketStreamBytes-child.stream_count);
+        for(u32 i=0;i<accepted;++i) {
+            child.stream_bytes[child.stream_tail]=payload[i];
+            child.stream_tail=(child.stream_tail+1U)%kSocketStreamBytes;
+        }
+        child.stream_count+=accepted;
+        return;
+    }
+}
+void socket_tcp6_data(u16 local_port,const u8 remote_ip[16],u16 remote_port,
+                      const u8* payload,u16 size,void* context) {
+    auto* listener=static_cast<SocketRecord*>(context);
+    if(!listener||!remote_ip||!payload) return;
+    zenith::kernel::synchronization::LockGuard guard(socket_lock);
+    for(auto& child:sockets) {
+        if(child.state!=SocketState::Connected||child.parent_handle!=listener->handle||
+           child.local_port!=local_port||child.peer.family!=SocketFamily::IPv6||
+           child.peer.port!=remote_port||!equal_ipv6(child.peer.ipv6,remote_ip)) continue;
+        const u32 accepted=size<(kSocketStreamBytes-child.stream_count)?
+            size:(kSocketStreamBytes-child.stream_count);
+        for(u32 i=0;i<accepted;++i) {
+            child.stream_bytes[child.stream_tail]=payload[i];
+            child.stream_tail=(child.stream_tail+1U)%kSocketStreamBytes;
+        }
+        child.stream_count+=accepted;
+        return;
+    }
+}
+}
+Status socket_open(u64 process_id,SocketFamily family,SocketType type,u32* handle) {
+    if(!active) return Status::NotInitialized;
+    if(!process_id||!handle||(family!=SocketFamily::IPv4&&family!=SocketFamily::IPv6)||
+       (type!=SocketType::Datagram&&type!=SocketType::Stream)) return Status::InvalidArgument;
+    if(family==SocketFamily::IPv6&&!ipv6_configured) return Status::Unsupported;
+    zenith::kernel::synchronization::LockGuard guard(socket_lock);
+    SocketRecord* socket=allocate_socket_locked(process_id);
+    if(!socket) return Status::DeviceError;
+    socket->family=family;socket->type=type;socket->state=SocketState::Created;
+    *handle=socket->handle;
+    return Status::Success;
+}
+Status socket_bind(u64 process_id,u32 handle,u16 port) {
+    if(!port) return Status::InvalidArgument;
+    zenith::kernel::synchronization::LockGuard guard(socket_lock);
+    SocketRecord* socket=find_socket_locked(process_id,handle);
+    if(!socket||socket->state!=SocketState::Created) return Status::Unsupported;
+    if(socket->type==SocketType::Datagram) {
+        const Status result=socket->family==SocketFamily::IPv4?
+            bind_udp(port,socket_udp4_handler,socket):
+            bind_udp_ipv6(port,socket_udp6_handler,socket);
+        if(result!=Status::Success) return result;
+    }
+    socket->local_port=port;socket->state=SocketState::Bound;
+    return Status::Success;
+}
+Status socket_listen(u64 process_id,u32 handle) {
+    zenith::kernel::synchronization::LockGuard guard(socket_lock);
+    SocketRecord* socket=find_socket_locked(process_id,handle);
+    if(!socket||socket->state!=SocketState::Bound||socket->type!=SocketType::Stream)
+        return Status::Unsupported;
+    const Status result=socket->family==SocketFamily::IPv4?
+        listen_tcp_with_accept(socket->local_port,socket_tcp4_data,socket_tcp_accept4,socket):
+        listen_tcp_ipv6_with_accept(socket->local_port,socket_tcp6_data,socket_tcp_accept6,socket);
+    if(result==Status::Success) socket->state=SocketState::Listening;
+    return result;
+}
+Status socket_accept(u64 process_id,u32 handle,u32* accepted_handle) {
+    if(!accepted_handle) return Status::InvalidArgument;
+    zenith::kernel::synchronization::LockGuard guard(socket_lock);
+    SocketRecord* socket=find_socket_locked(process_id,handle);
+    if(!socket||socket->state!=SocketState::Listening) return Status::Unsupported;
+    if(!socket->accept_count) return Status::Pending;
+    const u32 child=socket->accept_queue[socket->accept_head];
+    socket->accept_head=static_cast<u8>((socket->accept_head+1U)%kSocketDatagrams);
+    --socket->accept_count;
+    if(!find_socket_locked(process_id,child)) return Status::Pending;
+    *accepted_handle=child;
+    return Status::Success;
+}
+Status socket_connect(u64 process_id,u32 handle,const SocketAddress* peer) {
+    if(!peer||!peer->port) return Status::InvalidArgument;
+    zenith::kernel::synchronization::LockGuard guard(socket_lock);
+    SocketRecord* socket=find_socket_locked(process_id,handle);
+    if(!socket||socket->state!=SocketState::Bound||socket->type!=SocketType::Datagram||
+       peer->family!=socket->family) return Status::Unsupported;
+    if(peer->family==SocketFamily::IPv4&&!peer->ipv4) return Status::InvalidArgument;
+    if(peer->family==SocketFamily::IPv6&&zero_ipv6(peer->ipv6)) return Status::InvalidArgument;
+    socket->peer=*peer;socket->peer_valid=true;socket->state=SocketState::Connected;
+    return Status::Success;
+}
+Status socket_send(u64 process_id,u32 handle,const void* payload,u16 size) {
+    if(!payload&&size) return Status::InvalidArgument;
+    SocketRecord copy{};
+    {
+        zenith::kernel::synchronization::LockGuard guard(socket_lock);
+        SocketRecord* socket=find_socket_locked(process_id,handle);
+        if(!socket||socket->state!=SocketState::Connected||!socket->peer_valid)
+            return Status::Unsupported;
+        copy=*socket;
+    }
+    if(copy.type==SocketType::Datagram) {
+        if(copy.family==SocketFamily::IPv4) {
+            if(size>1472) return Status::InvalidArgument;
+            return send_udp_auto(copy.peer.ipv4,copy.local_port,copy.peer.port,payload,size);
+        }
+        return send_udp_ipv6_auto(copy.peer.ipv6,copy.local_port,copy.peer.port,payload,size);
+    }
+    if(copy.family==SocketFamily::IPv4) return send_tcp(copy.local_port,copy.peer.ipv4,copy.peer.port,payload,size);
+    return send_tcp_ipv6(copy.local_port,copy.peer.ipv6,copy.peer.port,payload,size);
+}
+Status socket_receive(u64 process_id,u32 handle,void* output,u16 capacity,u16* received,SocketAddress* peer) {
+    if(!received||(!output&&capacity)) return Status::InvalidArgument;
+    *received=0;
+    zenith::kernel::synchronization::LockGuard guard(socket_lock);
+    SocketRecord* socket=find_socket_locked(process_id,handle);
+    if(!socket||(socket->state!=SocketState::Connected&&socket->state!=SocketState::Bound))
+        return Status::Unsupported;
+    if(socket->type==SocketType::Datagram) {
+        if(!socket->datagram_count) return Status::Pending;
+        const auto& packet=socket->datagrams[socket->datagram_head];
+        const u16 copied=packet.size<capacity?packet.size:capacity;
+        auto* bytes=static_cast<u8*>(output);
+        for(u16 i=0;i<copied;++i) bytes[i]=packet.bytes[i];
+        if(peer) *peer=packet.peer;
+        *received=copied;
+        socket->datagrams[socket->datagram_head]={};
+        socket->datagram_head=static_cast<u8>((socket->datagram_head+1U)%kSocketDatagrams);
+        --socket->datagram_count;
+        return Status::Success;
+    }
+    if(!socket->stream_count) return Status::Pending;
+    const u32 copied=socket->stream_count<capacity?socket->stream_count:capacity;
+    auto* bytes=static_cast<u8*>(output);
+    for(u32 i=0;i<copied;++i) {
+        bytes[i]=socket->stream_bytes[socket->stream_head];
+        socket->stream_head=(socket->stream_head+1U)%kSocketStreamBytes;
+    }
+    socket->stream_count-=copied;
+    if(peer) *peer=socket->peer;
+    *received=static_cast<u16>(copied);
+    return Status::Success;
+}
+Status socket_close(u64 process_id,u32 handle) {
+    zenith::kernel::synchronization::LockGuard guard(socket_lock);
+    SocketRecord* socket=find_socket_locked(process_id,handle);
+    if(!socket) return Status::Unsupported;
+    const SocketRecord closing=*socket;
+    if(closing.state==SocketState::Listening) {
+        if(closing.family==SocketFamily::IPv4) (void)unlisten_tcp(closing.local_port,socket);
+        else (void)unlisten_tcp_ipv6(closing.local_port,socket);
+        for(auto& child:sockets) {
+            if(child.state!=SocketState::Free&&child.parent_handle==handle) {
+                if(child.family==SocketFamily::IPv4)
+                    (void)close_tcp(child.local_port,child.peer.ipv4,child.peer.port);
+                else
+                    (void)close_tcp_ipv6(child.local_port,child.peer.ipv6,child.peer.port);
+                child={};
+            }
+        }
+    } else if(closing.type==SocketType::Datagram&&closing.state!=SocketState::Created) {
+        if(closing.family==SocketFamily::IPv4) (void)unbind_udp(closing.local_port,socket);
+        else (void)unbind_udp_ipv6(closing.local_port,socket);
+    } else if(closing.type==SocketType::Stream&&closing.state==SocketState::Connected) {
+        if(closing.family==SocketFamily::IPv4)
+            (void)close_tcp(closing.local_port,closing.peer.ipv4,closing.peer.port);
+        else
+            (void)close_tcp_ipv6(closing.local_port,closing.peer.ipv6,closing.peer.port);
+    }
+    *socket={};
+    return Status::Success;
+}
 
 Status dhcp_start() {
     if(!active) return Status::NotInitialized;
