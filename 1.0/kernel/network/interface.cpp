@@ -415,7 +415,7 @@ Status transmit_tcp_ipv6(const u8 destination_ip[16],const MacAddress& destinati
     return Status::Success;
 }
 
-void build_tcp_syn_options(const TcpConnection& connection,u8 options[24]) {
+u8 build_tcp_syn_options(const TcpConnection& connection,u8 options[24]) {
     for(u8 i=0;i<24;++i) options[i]=1;
     options[0]=2; options[1]=4; options[2]=0x05; options[3]=0xB4;
     options[5]=3; options[6]=3; options[7]=0;
@@ -424,14 +424,15 @@ void build_tcp_syn_options(const TcpConnection& connection,u8 options[24]) {
         options[12]=8; options[13]=10;
         put32(options+14,static_cast<u32>(zenith_interrupt_timer_ticks()));
         put32(options+18,connection.peer_timestamp);
+        return 24;
     }
+    return 12;
 }
 Status transmit_tcp_connection(const TcpConnection& connection,u32 sequence,u32 acknowledgement,
                                u8 flags,const void* payload,u16 payload_size) {
     u8 options[24]{}; u8 option_size=0;
     if(flags&0x02U) {
-        build_tcp_syn_options(connection,options);
-        option_size=24;
+        option_size=build_tcp_syn_options(connection,options);
     } else if(connection.timestamps_negotiated) {
         options[0]=1; options[1]=1; options[2]=8; options[3]=10;
         put32(options+4,static_cast<u32>(zenith_interrupt_timer_ticks()));
