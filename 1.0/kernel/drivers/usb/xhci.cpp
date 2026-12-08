@@ -327,9 +327,9 @@ struct __attribute__((packed)) CommandStatusWrapper {
 };
 static_assert(sizeof(CommandBlockWrapper)==31);
 static_assert(sizeof(CommandStatusWrapper)==13);
-bool execute_scsi_command(u8 slot_id,u8 lun,u32 tag,const u8* command,u8 command_length,
-                          u32 transfer_length,bool data_in,u64 cbw_physical,
-                          u64 data_physical,u64 csw_physical) {
+bool execute_scsi_command_once(u8 slot_id,u8 lun,u32 tag,const u8* command,u8 command_length,
+                               u32 transfer_length,bool data_in,u64 cbw_physical,
+                               u64 data_physical,u64 csw_physical) {
     auto* cbw=static_cast<CommandBlockWrapper*>(dma_ptr(cbw_physical));
     auto* csw=static_cast<CommandStatusWrapper*>(dma_ptr(csw_physical));
     if(!cbw||!csw||!command||!command_length||command_length>16) return false;
@@ -358,6 +358,23 @@ bool execute_scsi_command(u8 slot_id,u8 lun,u32 tag,const u8* command,u8 command
         (void)bot_reset_recovery(slot_id);
     }
     return valid;
+}
+bool execute_scsi_command(u8 slot_id,u8 lun,u32 tag,const u8* command,u8 command_length,
+                          u32 transfer_length,bool data_in,u64 cbw_physical,
+                          u64 data_physical,u64 csw_physical) {
+    if(!command||!command_length||command_length>16||!cbw_physical||!csw_physical||
+       (transfer_length&&!data_physical)) return false;
+    constexpr u32 maximum_attempts=3;
+    for(u32 attempt=0;attempt<maximum_attempts;++attempt) {
+        if(execute_scsi_command_once(slot_id,lun,tag+attempt,command,command_length,
+                                     transfer_length,data_in,cbw_physical,data_physical,csw_physical)) {
+            if(attempt) debug_marker("XHCI_USB_BOT_RETRY_RECOVERED\\n");
+            return true;
+        }
+        if(attempt+1<maximum_attempts) debug_marker("XHCI_USB_BOT_RETRY\\n");
+    }
+    debug_marker("XHCI_USB_BOT_RETRY_EXHAUSTED\\n");
+    return false;
 }
 bool probe_mass_storage(u8 slot_id) {
     u64 cbw=0,data=0,csw=0;
