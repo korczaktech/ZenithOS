@@ -33,6 +33,8 @@ volatile u64 tlb_ack_generation[256]{};
 bool initialized = false;
 bool timer_enabled = false;
 u32 timer_frequency = 0;
+u32 timer_initial_count = 0;
+volatile u64 per_cpu_timer_ticks[256]{};
 u64 read_msr(u32 index) {
     u32 low=0,high=0;
     asm volatile("rdmsr":"=a"(low),"=d"(high):"c"(index));
@@ -111,6 +113,26 @@ bool initialize_local_cpu(u32 expected_apic_id) {
     write_register(0x370,1U<<16);
     return (read_register(kId)>>24)==expected_apic_id;
 }
+bool initialize_local_timer() {
+    if(!initialized||!timer_initial_count) return false;
+    write_register(kTaskPriority,0);
+    write_register(kDivideConfig,3U);
+    write_register(kLvtTimer,0xF3U|(1U<<17));
+    write_register(kInitialCount,timer_initial_count);
+    return (read_register(kLvtTimer)&0xFFU)==0xF3U&&read_register(kInitialCount)!=0;
+}
+u32 current_apic_id() {
+    return initialized?read_register(kId)>>24:0xFFFFFFFFU;
+}
+u64 local_timer_ticks(u32 apic_id) {
+    if(apic_id>=256) return 0;
+    return __atomic_load_n(&per_cpu_timer_ticks[apic_id],__ATOMIC_ACQUIRE);
+}
+void handle_local_timer() {
+    const u32 id=read_register(kId)>>24;
+    if(id<256) __atomic_add_fetch(&per_cpu_timer_ticks[id],1ULL,__ATOMIC_RELEASE);
+    eoi();
+}
 bool send_self_ipi(u8 vector) {
     if(!initialized || vector<32 || !wait_icr()) return false;
     write_register(kIcrLow,static_cast<u32>(vector)|(1U<<14)|(1U<<18));
@@ -183,6 +205,7 @@ bool initialize_timer(u32 frequency_hz) {
     write_register(kLvtTimer,32U|(1U<<17)); // Periodic mode, vector 32.
     write_register(kInitialCount,static_cast<u32>(period));
     timer_frequency=frequency_hz;
+    timer_initial_count=static_cast<u32>(period);
     timer_enabled=true;
     zenith_interrupts_mask_pic_timer();
     return true;
