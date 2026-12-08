@@ -2,6 +2,7 @@
 #include <zenith/audio/pcm.hpp>
 #include <zenith/kernel/spinlock.hpp>
 #include <zenith/arch/x86_64/pci.hpp>
+#include <zenith/arch/x86_64/interrupts.hpp>
 #include <zenith/mm/physical.hpp>
 
 namespace zenith::drivers::audio::ac97 {
@@ -30,6 +31,10 @@ u64 bdl_physical = 0;
 u64 pcm_physical[kDescriptors]{};
 Information info{};
 bool initialized = false;
+u8 interrupt_line=0xFF;
+bool irq_registered=false;
+volatile u32 irq_fifo_errors=0;
+volatile u32 irq_status_events=0;
 zenith::kernel::synchronization::Spinlock audio_lock;
 u8 last_descriptor = 0;
 i16 sample_queue[kQueueCapacityFrames*2]{};
@@ -50,6 +55,16 @@ void out8(u16 port,u8 value) {
 }
 void out16(u16 port,u16 value) {
     asm volatile("outw %0,%1" :: "a"(value), "Nd"(port));
+}
+void ac97_irq_handler(void*) {
+    if(!busmaster_base) return;
+    const u16 status=in16(static_cast<u16>(busmaster_base+kBmPoSr));
+    const u16 pending=static_cast<u16>(status&((1U<<2)|(1U<<3)|(1U<<4)));
+    if(pending) {
+        if(pending&(1U<<4)) __atomic_add_fetch(&irq_fifo_errors,1U,__ATOMIC_RELAXED);
+        __atomic_add_fetch(&irq_status_events,1U,__ATOMIC_RELEASE);
+        out16(static_cast<u16>(busmaster_base+kBmPoSr),pending);
+    }
 }
 void out32(u16 port,u32 value) {
     asm volatile("outl %0,%1" :: "a"(value), "Nd"(port));
@@ -127,7 +142,8 @@ bool start_engine(u8 last_valid_descriptor) {
     out32(static_cast<u16>(busmaster_base+kBmPoBdb),static_cast<u32>(bdl_physical));
     out8(static_cast<u16>(busmaster_base+kBmPoLvi),last_valid_descriptor);
     asm volatile("" ::: "memory");
-    out8(static_cast<u16>(busmaster_base+kBmPoCr),1U);
+    const u8 control=static_cast<u8>(1U|(irq_registered?((1U<<2)|(1U<<3)|(1U<<4)):0U));
+    out8(static_cast<u16>(busmaster_base+kBmPoCr),control);
     for(u32 i=0;i<1000000;++i) {
         const u16 status=in16(static_cast<u16>(busmaster_base+kBmPoSr));
         if(!(status&1U)) {
@@ -210,9 +226,13 @@ bool start_queued_playback() {
 }
 bool probe(Device& device) {
     if (device.vendor_id!=kVendor || device.device_id!=kDevice) return false;
-    mixer_base=0; busmaster_base=0;
+    mixer_base=0; busmaster_base=0; interrupt_line=0xFF; irq_registered=false;
     for (u8 i=0;i<device.resource_count;++i) {
         const Resource& r=device.resources[i];
+        if(r.type==ResourceType::Interrupt&&r.base<16) {
+            interrupt_line=static_cast<u8>(r.base);
+            continue;
+        }
         if (r.type!=ResourceType::IoPort || !r.base || r.base>0xFFFFU) continue;
         if (!mixer_base) mixer_base=static_cast<u16>(r.base);
         else if (!busmaster_base) busmaster_base=static_cast<u16>(r.base);
@@ -224,9 +244,18 @@ bool probe(Device& device) {
             device.bus_number,device.slot,device.function,4,
             (command&0xFFFFU)|0x0005U)) return false;
     if (!initialize_codec()) return false;
-    if (!start_playback()) return false;
+    irq_fifo_errors=irq_status_events=0;
+    irq_registered=interrupt_line<16&&
+        arch::x86_64::register_irq_handler(interrupt_line,ac97_irq_handler,nullptr);
+    if (!start_playback()) {
+        if(irq_registered) (void)arch::x86_64::unregister_irq_handler(
+            interrupt_line,ac97_irq_handler,nullptr);
+        irq_registered=false;
+        return false;
+    }
     info.sample_rate=kSampleRate;
     info.controller_ready=true;
+    info.interrupt_enabled=irq_registered;
     initialized=true;
     return true;
 }
@@ -320,6 +349,9 @@ void poll() {
     if(!initialized||!busmaster_base) return;
     const u8 current=in8(static_cast<u16>(busmaster_base+kBmPoCiv));
     const u16 status=in16(static_cast<u16>(busmaster_base+kBmPoSr));
+    const u32 irq_errors=__atomic_exchange_n(&irq_fifo_errors,0U,__ATOMIC_ACQ_REL);
+    if(irq_errors) info.fifo_errors+=irq_errors;
+    (void)__atomic_exchange_n(&irq_status_events,0U,__ATOMIC_ACQ_REL);
     if(current!=last_descriptor) {
         const u8 delta=static_cast<u8>((current+kDescriptors-last_descriptor)%kDescriptors);
         info.descriptors_completed+=delta;
@@ -344,6 +376,11 @@ void poll() {
     }
 }
 void stop() {
+    if(irq_registered) {
+        if(busmaster_base) out8(static_cast<u16>(busmaster_base+kBmPoCr),0);
+        (void)arch::x86_64::unregister_irq_handler(interrupt_line,ac97_irq_handler,nullptr);
+        irq_registered=false;
+    }
     zenith::kernel::synchronization::LockGuard guard(audio_lock);
     if (busmaster_base) out8(static_cast<u16>(busmaster_base+kBmPoCr),0);
     initialized=false;
