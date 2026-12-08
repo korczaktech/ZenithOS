@@ -41,7 +41,7 @@ Statistics counters{};
 struct UdpBinding { u16 port; UdpHandler handler; void* context; };
 UdpBinding udp_bindings[8]{};
 DhcpState dhcp_status = DhcpState::Disabled;
-struct TcpListener { u16 port; TcpHandler handler; void* context; };
+struct TcpListener { u16 port; TcpHandler handler; void* context; TcpAcceptHandler accept_handler; };
 enum class TcpConnectionState : u8 { Closed, SynReceived, Established };
 constexpr u32 kTcpMaximumOutstanding=4;
 constexpr u32 kTcpMaximumReordered=4;
@@ -75,6 +75,8 @@ struct TcpConnection {
     u32 remote_sequence;
     TcpHandler handler;
     TcpIpv6Handler handler6;
+    TcpAcceptHandler accept_handler;
+    TcpAcceptIpv6Handler accept_handler6;
     void* context;
     u32 peer_window;
     u16 peer_mss;
@@ -97,7 +99,7 @@ struct TcpConnection {
     TcpReorderedSegment reordered[kTcpMaximumReordered];
 };
 TcpListener tcp_listeners[4]{};
-struct TcpListener6 { u16 port; TcpIpv6Handler handler; void* context; };
+struct TcpListener6 { u16 port; TcpIpv6Handler handler; void* context; TcpAcceptIpv6Handler accept_handler; };
 TcpListener6 tcp6_listeners[4]{};
 TcpConnection tcp_connections[8]{};
 constexpr u32 kDhcpXid = 0x5A454E49U;
@@ -746,6 +748,7 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
         connection->last_acknowledgement=connection->local_sequence;
         connection->retransmission_timeout=50U;
         connection->handler=listener->handler;
+        connection->accept_handler=listener->accept_handler;
         connection->context=listener->context;
         if(transmit_tcp_connection(*connection,connection->local_sequence,
                                    connection->remote_sequence,0x12,nullptr,0)!=Status::Success||
@@ -771,6 +774,9 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
         connection->last_acknowledgement=segment.acknowledgement;
         connection->state=TcpConnectionState::Established;
         ++counters.tcp_connections_accepted;
+        if(connection->accept_handler)
+            connection->accept_handler(connection->local_port,connection->remote_ipv4,
+                                        connection->remote_port,connection->context);
         debug_marker("ZENITH_TCP_ESTABLISHED\\n");
         return Status::Success;
     }
@@ -944,6 +950,9 @@ Status handle_tcp_ipv6(const EthernetFrame& ethernet,const Ipv6Packet& ip) {
         connection->last_acknowledgement=segment.acknowledgement;
         connection->state=TcpConnectionState::Established;
         ++counters.tcp_connections_accepted;
+        if(connection->accept_handler6)
+            connection->accept_handler6(connection->local_port,connection->remote_ipv6,
+                                         connection->remote_port,connection->context);
         return Status::Success;
     }
     if(connection->state!=TcpConnectionState::Established) return Status::Unsupported;
@@ -1356,23 +1365,48 @@ Status send_udp_auto(u32 destination,u16 source_port,u16 destination_port,
 }
 
 Status listen_tcp(u16 port,TcpHandler handler,void* context) {
+    return listen_tcp_with_accept(port,handler,nullptr,context);
+}
+Status listen_tcp_with_accept(u16 port,TcpHandler handler,TcpAcceptHandler accept_handler,void* context) {
     if(!active) return Status::NotInitialized;
     if(!port||!handler) return Status::InvalidArgument;
     for(const auto& item:tcp_listeners) if(item.handler&&item.port==port) return Status::InvalidArgument;
-    for(auto& item:tcp_listeners) if(!item.handler) { item={port,handler,context}; debug_marker("ZENITH_TCP_LISTENING\\n"); return Status::Success; }
+    for(auto& item:tcp_listeners) if(!item.handler) {
+        item={port,handler,context,accept_handler};
+        debug_marker("ZENITH_TCP_LISTENING\\n");
+        return Status::Success;
+    }
     return Status::DeviceError;
 }
+Status unlisten_tcp(u16 port,void* context) {
+    if(!active||!port) return Status::InvalidArgument;
+    for(auto& item:tcp_listeners)
+        if(item.handler&&item.port==port&&item.context==context) { item={};return Status::Success; }
+    return Status::Unsupported;
+}
 Status listen_tcp_ipv6(u16 port,TcpIpv6Handler handler,void* context) {
+    return listen_tcp_ipv6_with_accept(port,handler,nullptr,context);
+}
+Status listen_tcp_ipv6_with_accept(u16 port,TcpIpv6Handler handler,
+                                   TcpAcceptIpv6Handler accept_handler,void* context) {
     if(!active) return Status::NotInitialized;
     if(!ipv6_configured) return Status::Unsupported;
     if(!port||!handler) return Status::InvalidArgument;
     for(const auto& item:tcp6_listeners)
         if(item.handler&&item.port==port) return Status::InvalidArgument;
     for(auto& item:tcp6_listeners) if(!item.handler) {
-        item={port,handler,context};return Status::Success;
+        item={port,handler,context,accept_handler};
+        return Status::Success;
     }
     return Status::DeviceError;
 }
+Status unlisten_tcp_ipv6(u16 port,void* context) {
+    if(!active||!port) return Status::InvalidArgument;
+    for(auto& item:tcp6_listeners)
+        if(item.handler&&item.port==port&&item.context==context) { item={};return Status::Success; }
+    return Status::Unsupported;
+}
+
 Status send_tcp_ipv6(u16 local_port,const u8 remote_ip[16],u16 remote_port,
                       const void* payload,u16 size) {
     if(!active) return Status::NotInitialized;
