@@ -285,7 +285,11 @@ extern "C" int zenith_interrupt_self_test() {
     return delivered && timer_ticks >= before_timer + 3 ? 0 : 2;
 }
 
-extern "C" void zenith_arch_set_kernel_stack(zenith::u64 stack_top) { if (user_mode_initialized && stack_top) tss.rsp0 = stack_top; }
+extern "C" void zenith_arch_set_kernel_stack(zenith::u64 stack_top) {
+    if (user_mode_initialized && stack_top &&
+        zenith::arch::x86_64::apic::current_apic_id()==zenith::arch::x86_64::apic::information().apic_id)
+        tss.rsp0=stack_top;
+}
 extern "C" bool zenith_arch_user_mode_ready() { return user_mode_initialized; }
 
 namespace zenith::arch::x86_64 {
