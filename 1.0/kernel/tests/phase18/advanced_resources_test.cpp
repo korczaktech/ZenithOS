@@ -70,6 +70,26 @@ int main(){
  u8 tcp[24]{};tcp[0]=0x00;tcp[1]=0x50;tcp[2]=0x01;tcp[3]=0xBB;tcp[4]=0x12;tcp[7]=1;tcp[12]=0x60;tcp[13]=0x12;tcp[14]=0x20;
  network::TcpSegment tcp_segment{};ok&=expect(network::parse_tcp(tcp,sizeof(tcp),&tcp_segment)==network::StackStatus::Success&&tcp_segment.source_port==80&&tcp_segment.destination_port==443&&tcp_segment.flags==0x12,"TCP segment header parse");
  tcp[12]=0x40;ok&=expect(network::parse_tcp(tcp,sizeof(tcp),&tcp_segment)==network::StackStatus::Malformed,"TCP invalid data offset rejection");
+ u8 tcp_options[20]={2,4,0x05,0xB4,3,3,7,4,2,8,10,0,0,0,1,0,0,0,2,0};
+ network::TcpOptions parsed_options{};
+ ok&=expect(network::parse_tcp_options(tcp_options,sizeof(tcp_options),&parsed_options)==network::StackStatus::Success&&
+            parsed_options.has_mss&&parsed_options.maximum_segment_size==1460&&
+            parsed_options.has_window_scale&&parsed_options.window_scale==7&&parsed_options.sack_permitted&&
+            parsed_options.has_timestamps&&parsed_options.timestamp_value==1&&parsed_options.timestamp_echo==2,
+            "TCP MSS, window scale, SACK-permitted and timestamp option parsing");
+ u8 sack_options[12]={5,10,0,0,0,10,0,0,0,20,0,0};
+ ok&=expect(network::parse_tcp_options(sack_options,sizeof(sack_options),&parsed_options)==network::StackStatus::Success&&
+            parsed_options.sack_block_count==1&&parsed_options.sack_left[0]==10&&parsed_options.sack_right[0]==20,
+            "TCP SACK block option parsing");
+ u8 malformed_tcp_options[4]={2,3,0,0};
+ ok&=expect(network::parse_tcp_options(malformed_tcp_options,sizeof(malformed_tcp_options),&parsed_options)==network::StackStatus::Malformed,
+            "TCP malformed option length rejection");
+ u8 truncated_tcp_options[4]={8,10,0,0};
+ ok&=expect(network::parse_tcp_options(truncated_tcp_options,sizeof(truncated_tcp_options),&parsed_options)==network::StackStatus::Truncated,
+            "TCP truncated option rejection");
+ u8 invalid_sack_options[12]={5,10,0,0,0,20,0,0,0,10,0,0};
+ ok&=expect(network::parse_tcp_options(invalid_sack_options,sizeof(invalid_sack_options),&parsed_options)==network::StackStatus::Malformed,
+            "TCP invalid SACK block ordering rejection");
  u8 tcp_checksum_fixture[32]{};
  tcp_checksum_fixture[0]=10;tcp_checksum_fixture[3]=1;
  tcp_checksum_fixture[4]=10;tcp_checksum_fixture[7]=2;
