@@ -6,6 +6,7 @@ struct Statistics { u64 frames_received; u64 frames_sent; u64 frames_dropped; u6
 enum class DhcpState : u8 { Disabled, DiscoverSent, RequestSent, Bound, Failed };
 using UdpHandler = void (*)(u32 source_ipv4, u16 source_port, const u8* payload, u16 payload_size, void* context);
 using TcpHandler = void (*)(u16 local_port, u32 remote_ipv4, u16 remote_port, const u8* payload, u16 payload_size, void* context);
+using TcpIpv6Handler = void (*)(u16 local_port, const u8 remote_ipv6[16], u16 remote_port, const u8* payload, u16 payload_size, void* context);
 using UdpIpv6Handler = void (*)(const u8 source_ipv6[16], u16 source_port, const u8* payload, u16 payload_size, void* context);
 bool initialize(u32 ipv4_address);
 Status configure_ipv6(const u8 address[16]);
@@ -26,7 +27,9 @@ Status bind_udp(u16 port, UdpHandler handler, void* context);
 Status send_udp(u32 destination_ipv4, const MacAddress& destination_mac,
                 u16 source_port, u16 destination_port, const void* payload, u16 payload_size);
 Status listen_tcp(u16 port, TcpHandler handler, void* context);
+Status listen_tcp_ipv6(u16 port, TcpIpv6Handler handler, void* context);
 Status send_tcp(u16 local_port, u32 remote_ipv4, u16 remote_port, const void* payload, u16 payload_size);
+Status send_tcp_ipv6(u16 local_port, const u8 remote_ipv6[16], u16 remote_port, const void* payload, u16 payload_size);
 u32 tcp_connection_count();
 Status dhcp_start();
 DhcpState dhcp_state();
