@@ -61,21 +61,28 @@ u16 build_tcp6_frame(u8* frame,const network::MacAddress& destination_mac,
     put16(tcp+16,ipv6_checksum(source_ip,destination_ip,tcp,tcp_size,6));
     return static_cast<u16>(14+40+tcp_size);
 }
-void build_tcp_frame(u8* frame,u32 source_ip,u32 destination_ip,u16 source_port,
-                     u16 destination_port,u32 sequence,u32 acknowledgement,u8 flags) {
+u16 build_tcp_frame(u8* frame,u32 source_ip,u32 destination_ip,u16 source_port,
+                     u16 destination_port,u32 sequence,u32 acknowledgement,u8 flags,
+                     u16 window=4096,const u8* options=nullptr,u8 options_size=0) {
+    if(options_size>40||(options_size%4U)||(!options&&options_size)) return 0;
+    const u16 header_size=static_cast<u16>(20U+options_size);
+    const u16 tcp_size=header_size;
     for(u32 i=0;i<6;++i){frame[i]=device_mac.bytes[i];frame[6+i]=peer_mac.bytes[i];}
     put16(frame+12,0x0800);
     u8* ip=frame+14; u8* tcp=ip+20;
-    ip[0]=0x45; put16(ip+2,40); put16(ip+4,19); put16(ip+6,0x4000);
+    ip[0]=0x45; put16(ip+2,static_cast<u16>(20+tcp_size)); put16(ip+4,19); put16(ip+6,0x4000);
     ip[8]=64; ip[9]=6; put32(ip+12,source_ip); put32(ip+16,destination_ip);
     put16(tcp,source_port);put16(tcp+2,destination_port);
     put32(tcp+4,sequence);put32(tcp+8,acknowledgement);
-    tcp[12]=0x50;tcp[13]=flags;put16(tcp+14,4096);put16(tcp+16,0);put16(tcp+18,0);
-    u8 pseudo[32]{};put32(pseudo,source_ip);put32(pseudo+4,destination_ip);
-    pseudo[9]=6;put16(pseudo+10,20);
-    for(u32 i=0;i<20;++i)pseudo[12+i]=tcp[i];
-    put16(tcp+16,network::checksum(pseudo,sizeof(pseudo)));
+    tcp[12]=static_cast<u8>((header_size/4U)<<4);tcp[13]=flags;
+    put16(tcp+14,window);put16(tcp+16,0);put16(tcp+18,0);
+    for(u8 i=0;i<options_size;++i)tcp[20+i]=options[i];
+    u8 pseudo[12+60]{};put32(pseudo,source_ip);put32(pseudo+4,destination_ip);
+    pseudo[9]=6;put16(pseudo+10,tcp_size);
+    for(u16 i=0;i<tcp_size;++i)pseudo[12+i]=tcp[i];
+    put16(tcp+16,network::checksum(pseudo,12+tcp_size));
     put16(ip+10,network::checksum(ip,20));
+    return static_cast<u16>(14+20+tcp_size);
 }
 
 u16 build_tcp_payload_frame(u8* frame,u32 source_ip,u32 destination_ip,u16 source_port,
@@ -190,9 +197,21 @@ int main(){
             network::interface::statistics().tcp_timeouts==1,
             "bound TCP retries and expire stalled handshake");
  std::fprintf(stderr,"TCP_STAGE_SECOND_SYN\\n");
- u8 syn2[54]{};build_tcp_frame(syn2,peer_ip,local_ip,50001,4242,0x2000,0,0x02);
- queue_frame(syn2,sizeof(syn2));processed=0;(void)network::interface::poll(4,&processed);
+ const u8 syn_options[24]={2,4,0x05,0xB4,1,3,3,2,4,2,1,1,8,10,
+                              0x11,0x11,0x11,0x11,0,0,0,0,1,1};
+ u8 syn2[78]{};const u16 syn2_size=build_tcp_frame(syn2,peer_ip,local_ip,50001,4242,
+                                                  0x2000,0,0x02,4096,syn_options,sizeof(syn_options));
+ queue_frame(syn2,syn2_size);processed=0;(void)network::interface::poll(4,&processed);
  const u32 second_synack_sequence=read_be32(transmitted_frame+38);
+ network::Ipv4Packet synack_ip{};network::TcpSegment synack_segment{};network::TcpOptions synack_options{};
+ ok&=expect(network::parse_ipv4(transmitted_frame+14,transmitted_length-14,true,&synack_ip)==network::Status::Success&&
+            network::parse_tcp(synack_ip.payload,synack_ip.payload_size,&synack_segment)==network::StackStatus::Success&&
+            network::parse_tcp_options(synack_segment.options,synack_segment.options_size,&synack_options)==network::StackStatus::Success&&
+            synack_options.has_mss&&synack_options.maximum_segment_size==1460&&
+            synack_options.has_window_scale&&synack_options.window_scale==0&&
+            synack_options.sack_permitted&&synack_options.has_timestamps&&
+            synack_options.timestamp_echo==0x11111111,
+            "TCP SYN-ACK negotiates MSS, window scaling, SACK and timestamps");
  u8 ack[54]{};build_tcp_frame(ack,peer_ip,local_ip,50001,4242,0x2001,
                                second_synack_sequence+1,0x10);
  queue_frame(ack,sizeof(ack));processed=0;(void)network::interface::poll(4,&processed);
@@ -202,6 +221,13 @@ int main(){
  u8 later_frame[57]{};u16 later_size=build_tcp_payload_frame(later_frame,peer_ip,local_ip,50001,4242,0x2004,
      second_synack_sequence+1,0x18,later_data,3);
  queue_frame(later_frame,later_size);processed=0;(void)network::interface::poll(4,&processed);
+ network::Ipv4Packet sack_ack_ip{};network::TcpSegment sack_ack_segment{};network::TcpOptions sack_ack_options{};
+ ok&=expect(network::parse_ipv4(transmitted_frame+14,transmitted_length-14,true,&sack_ack_ip)==network::Status::Success&&
+            network::parse_tcp(sack_ack_ip.payload,sack_ack_ip.payload_size,&sack_ack_segment)==network::StackStatus::Success&&
+            network::parse_tcp_options(sack_ack_segment.options,sack_ack_segment.options_size,&sack_ack_options)==network::StackStatus::Success&&
+            sack_ack_options.sack_block_count==1&&sack_ack_options.sack_left[0]==0x2004&&
+            sack_ack_options.sack_right[0]==0x2007,
+            "TCP ACK reports out-of-order payload using negotiated SACK");
  ok&=expect(tcp_received_size==0,"TCP buffers out-of-order payload without delivering it");
  u8 first_frame[57]{};u16 first_size=build_tcp_payload_frame(first_frame,peer_ip,local_ip,50001,4242,0x2001,
      second_synack_sequence+1,0x18,first_data,3);
