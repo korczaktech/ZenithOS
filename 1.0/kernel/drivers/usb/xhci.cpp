@@ -893,18 +893,36 @@ storage::BlockStatus usb_mass_storage_flush(void* context) {
 }
 
 }
-bool block_device(storage::BlockDevice* output) {
+u32 block_device_count() {
+    zenith::kernel::synchronization::LockGuard guard(controller_lock);
+    if(!controller_ready) return 0;
+    u32 count=0;
+    for(u32 slot=1;slot<256;++slot)
+        for(u32 lun=0;lun<8;++lun)
+            if(slot_resources[slot].device_context&&slot_resources[slot].luns[lun].media_ready)
+                ++count;
+    return count;
+}
+bool block_device_at(u32 index,storage::BlockDevice* output) {
     zenith::kernel::synchronization::LockGuard guard(controller_lock);
     if(!controller_ready||!output) return false;
+    u32 current=0;
     for(u32 slot=1;slot<256;++slot) {
         const SlotResources& resources=slot_resources[slot];
-        if(!resources.device_context||!resources.media_ready||resources.block_size!=512U||!resources.block_count) continue;
-        *output={reinterpret_cast<void*>(static_cast<u64>(slot)),resources.block_count,512,
-                 usb_mass_storage_read,usb_mass_storage_write,usb_mass_storage_flush};
-        return storage::valid(*output);
+        if(!resources.device_context) continue;
+        for(u32 lun=0;lun<8;++lun) {
+            const LunResources& media=resources.luns[lun];
+            if(!media.media_ready||media.block_size!=512U||!media.block_count) continue;
+            if(current++!=index) continue;
+            const u64 encoded=(static_cast<u64>(slot)<<8)|lun;
+            *output={reinterpret_cast<void*>(encoded),media.block_count,media.block_size,
+                     usb_mass_storage_read,usb_mass_storage_write,usb_mass_storage_flush};
+            return storage::valid(*output);
+        }
     }
     return false;
 }
+bool block_device(storage::BlockDevice* output) { return block_device_at(0,output); }
 
 bool ready(){zenith::kernel::synchronization::LockGuard guard(controller_lock);return controller_ready;}
 Information information(){zenith::kernel::synchronization::LockGuard guard(controller_lock);return info;}
