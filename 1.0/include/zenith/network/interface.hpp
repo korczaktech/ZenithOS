@@ -6,7 +6,13 @@ struct Statistics { u64 frames_received; u64 frames_sent; u64 frames_dropped; u6
 enum class DhcpState : u8 { Disabled, DiscoverSent, RequestSent, Bound, Failed };
 using UdpHandler = void (*)(u32 source_ipv4, u16 source_port, const u8* payload, u16 payload_size, void* context);
 using TcpHandler = void (*)(u16 local_port, u32 remote_ipv4, u16 remote_port, const u8* payload, u16 payload_size, void* context);
+using UdpIpv6Handler = void (*)(const u8 source_ipv6[16], u16 source_port, const u8* payload, u16 payload_size, void* context);
 bool initialize(u32 ipv4_address);
+Status configure_ipv6(const u8 address[16]);
+bool ipv6_ready();
+Status bind_udp_ipv6(u16 port, UdpIpv6Handler handler, void* context);
+Status send_udp_ipv6(const u8 destination_ipv6[16], const MacAddress& destination_mac,
+                     u16 source_port, u16 destination_port, const void* payload, u16 payload_size);
 bool ready();
 Status poll(u32 budget, u32* processed);
 u32 ipv4_address();
