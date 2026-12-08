@@ -143,7 +143,7 @@ bool start_engine(u8 last_valid_descriptor) {
     return false;
 }
 bool start_playback() {
-    if(!prepare_tone()) return false;
+    if(!prepare_silence_ring()) return false;
     info.descriptors_completed=0; info.fifo_errors=0; info.underruns=0;
     if(!start_engine(static_cast<u8>(kDescriptors-1))) {
         release_dma();
