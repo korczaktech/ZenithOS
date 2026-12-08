@@ -18,4 +18,7 @@ ThreadInfo current_thread();
 u64 created_threads();
 u64 completed_threads();
 bool is_initialized();
+#if defined(ZENITH_SCHEDULER_HOST_TEST)
+void set_test_cpu_id(u32 apic_id);
+#endif
 }
