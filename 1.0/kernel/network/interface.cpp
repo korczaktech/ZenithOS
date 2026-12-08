@@ -343,23 +343,27 @@ u32 read_timestamp() {
 }
 Status transmit_tcp(u32 destination_ip,const MacAddress& destination_mac,
                     u16 source_port,u16 destination_port,u32 sequence,u32 acknowledgement,
-                    u8 flags,const void* payload,u16 payload_size) {
-    if((!payload&&payload_size)||payload_size>1460) return Status::InvalidArgument;
-    u8 output[14+20+20+1460]{};
+                    u8 flags,const void* payload,u16 payload_size,
+                    const u8* options=nullptr,u8 options_size=0) {
+    if((!payload&&payload_size)||payload_size>1460||options_size>40||
+       (options_size%4)!=0||(!options&&options_size)) return Status::InvalidArgument;
+    const u16 header_size=static_cast<u16>(20U+options_size);
+    u8 output[14+20+60+1460]{};
     for(u32 i=0;i<6;++i) { output[i]=destination_mac.bytes[i]; output[6+i]=local_mac.bytes[i]; }
     put16(output+12,0x0800);
-    u8* ip=output+14;
-    u8* tcp=ip+20;
+    u8* ip=output+14; u8* tcp=ip+20;
     put16(tcp,source_port); put16(tcp+2,destination_port);
     put32(tcp+4,sequence); put32(tcp+8,acknowledgement);
-    tcp[12]=0x50; tcp[13]=flags; put16(tcp+14,kTcpReceiveWindow); put16(tcp+16,0); put16(tcp+18,0);
+    tcp[12]=static_cast<u8>((header_size/4U)<<4); tcp[13]=flags;
+    put16(tcp+14,kTcpReceiveWindow); put16(tcp+16,0); put16(tcp+18,0);
+    for(u8 n=0;n<options_size;++n) tcp[20+n]=options[n];
     const auto* input=static_cast<const u8*>(payload);
-    for(u16 i=0;i<payload_size;++i) tcp[20+i]=input[i];
-    const u16 tcp_size=static_cast<u16>(20+payload_size);
-    u8 pseudo[12+20+1460]{};
+    for(u16 n=0;n<payload_size;++n) tcp[header_size+n]=input[n];
+    const u16 tcp_size=static_cast<u16>(header_size+payload_size);
+    u8 pseudo[12+60+1460]{};
     put32(pseudo,local_ipv4); put32(pseudo+4,destination_ip);
     pseudo[9]=6; put16(pseudo+10,tcp_size);
-    for(u16 i=0;i<tcp_size;++i) pseudo[12+i]=tcp[i];
+    for(u16 n=0;n<tcp_size;++n) pseudo[12+n]=tcp[n];
     put16(tcp+16,checksum(pseudo,12+tcp_size));
     ip[0]=0x45; put16(ip+2,static_cast<u16>(20+tcp_size));
     put16(ip+4,ip_identification++); put16(ip+6,0x4000);
@@ -374,26 +378,32 @@ Status transmit_tcp(u32 destination_ip,const MacAddress& destination_mac,
 
 Status transmit_tcp_ipv6(const u8 destination_ip[16],const MacAddress& destination_mac,
                          u16 source_port,u16 destination_port,u32 sequence,u32 acknowledgement,
-                         u8 flags,const void* payload,u16 payload_size) {
-    if(!destination_ip||(!payload&&payload_size)||payload_size>1460) return Status::InvalidArgument;
-    u8 output[14+40+20+1460]{};
+                         u8 flags,const void* payload,u16 payload_size,
+                         const u8* options=nullptr,u8 options_size=0) {
+    if(!destination_ip||(!payload&&payload_size)||payload_size>1460||options_size>40||
+       (options_size%4)!=0||(!options&&options_size)) return Status::InvalidArgument;
+    const u16 header_size=static_cast<u16>(20U+options_size);
+    u8 output[14+40+60+1460]{};
     for(u32 i=0;i<6;++i){output[i]=destination_mac.bytes[i];output[6+i]=local_mac.bytes[i];}
     put16(output+12,0x86DD);
     u8* ip=output+14;u8* tcp=ip+40;
-    ip[0]=0x60;put16(ip+4,static_cast<u16>(20+payload_size));ip[6]=6;ip[7]=64;
+    ip[0]=0x60;put16(ip+4,static_cast<u16>(header_size+payload_size));ip[6]=6;ip[7]=64;
     for(u32 i=0;i<16;++i){ip[8+i]=local_ipv6[i];ip[24+i]=destination_ip[i];}
+    put16(tcp,tcp?0:0);
     put16(tcp,source_port);put16(tcp+2,destination_port);
     put32(tcp+4,sequence);put32(tcp+8,acknowledgement);
-    tcp[12]=0x50;tcp[13]=flags;put16(tcp+14,kTcpReceiveWindow);
+    tcp[12]=static_cast<u8>((header_size/4U)<<4);tcp[13]=flags;put16(tcp+14,kTcpReceiveWindow);
+    for(u8 n=0;n<options_size;++n)tcp[20+n]=options[n];
     const auto* input=static_cast<const u8*>(payload);
-    for(u16 i=0;i<payload_size;++i)tcp[20+i]=input[i];
-    put16(tcp+16,checksum_ipv6_transport(local_ipv6,destination_ip,tcp,20U+payload_size,6));
-    const u16 frame_size=static_cast<u16>(14+40+20+payload_size);
+    for(u16 n=0;n<payload_size;++n)tcp[header_size+n]=input[n];
+    put16(tcp+16,checksum_ipv6_transport(local_ipv6,destination_ip,tcp,header_size+payload_size,6));
+    const u16 frame_size=static_cast<u16>(14+40+header_size+payload_size);
     if(drivers::network::e1000::send(output,frame_size)!=drivers::network::e1000::Status::Success)
         return Status::DeviceError;
     ++counters.frames_sent;++counters.tcp_segments_sent;
     return Status::Success;
 }
+
 Status transmit_tcp_connection(const TcpConnection& connection,u32 sequence,u32 acknowledgement,
                                u8 flags,const void* payload,u16 payload_size) {
     if(connection.ipv6)
