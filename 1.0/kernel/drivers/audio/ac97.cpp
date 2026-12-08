@@ -14,6 +14,8 @@ constexpr u32 kBufferBytes = 4096;
 constexpr u32 kSampleRate = 48000;
 constexpr u32 kQueueCapacityFrames = 65536;
 constexpr u32 kFramesPerDescriptor = 1024;
+constexpr u32 kMaximumStreams=8;
+constexpr u32 kStreamCapacityFrames=4096;
 constexpr u32 kBmPoBdb = 0x10;
 constexpr u32 kBmPoCiv = 0x14;
 constexpr u32 kBmPoLvi = 0x15;
@@ -39,6 +41,15 @@ zenith::kernel::synchronization::Spinlock audio_lock;
 u8 last_descriptor = 0;
 i16 sample_queue[kQueueCapacityFrames*2]{};
 u32 queue_head=0,queue_tail=0,queue_count=0;
+struct PcmStream {
+    u32 id;
+    bool active;
+    u8 gain_percent;
+    u32 head,tail,count;
+    i16 samples[kStreamCapacityFrames*2];
+};
+PcmStream pcm_streams[kMaximumStreams]{};
+u32 next_stream_id=1;
 
 u8 in8(u16 port) {
     u8 value;
@@ -69,6 +80,33 @@ void ac97_irq_handler(void*) {
 void out32(u16 port,u32 value) {
     asm volatile("outl %0,%1" :: "a"(value), "Nd"(port));
 }
+void mix_streams_into_queue() {
+    u32 mixed=0;
+    while(mixed<kFramesPerDescriptor&&queue_count<kQueueCapacityFrames) {
+        bool any=false;
+        i16 left=0,right=0;
+        for(auto& stream:pcm_streams) {
+            if(!stream.active||!stream.count) continue;
+            const u32 index=stream.head*2U;
+            left=zenith::audio::mix_s16_saturating(left,stream.samples[index],stream.gain_percent);
+            right=zenith::audio::mix_s16_saturating(right,stream.samples[index+1],stream.gain_percent);
+            stream.head=(stream.head+1U)%kStreamCapacityFrames;
+            --stream.count;
+            any=true;
+        }
+        if(!any) break;
+        sample_queue[queue_tail*2]=left;
+        sample_queue[queue_tail*2+1]=right;
+        queue_tail=(queue_tail+1U)%kQueueCapacityFrames;
+        ++queue_count;
+        ++mixed;
+    }
+    u8 active=0;
+    for(const auto& stream:pcm_streams) if(stream.active) ++active;
+    info.active_streams=active;
+    info.queued_frames=queue_count;
+}
+
 void* dma_pointer(u64 physical) {
     if (!physical || physical >= 0x100000000ULL) return nullptr;
     return reinterpret_cast<void*>(physical);
@@ -337,6 +375,73 @@ u32 write_samples(const i16* input,u32 frames) {
     return write_pcm(input,frames,2,SampleFormat::Signed16);
 }
 
+u32 open_stream(u8 gain_percent) {
+    zenith::kernel::synchronization::LockGuard guard(audio_lock);
+    if(!initialized||gain_percent>100) return 0;
+    for(auto& stream:pcm_streams) {
+        if(stream.active) continue;
+        u32 id=next_stream_id++;
+        if(!id) id=next_stream_id++;
+        stream={}; stream.id=id; stream.active=true; stream.gain_percent=gain_percent;
+        u8 active=0;for(const auto& item:pcm_streams)if(item.active)++active;
+        info.active_streams=active;
+        return id;
+    }
+    return 0;
+}
+bool close_stream(u32 stream_id) {
+    zenith::kernel::synchronization::LockGuard guard(audio_lock);
+    for(auto& stream:pcm_streams) if(stream.active&&stream.id==stream_id) {
+        stream={};
+        u8 active=0;for(const auto& item:pcm_streams)if(item.active)++active;
+        info.active_streams=active;
+        return true;
+    }
+    return false;
+}
+bool set_stream_gain(u32 stream_id,u8 gain_percent) {
+    zenith::kernel::synchronization::LockGuard guard(audio_lock);
+    if(gain_percent>100) return false;
+    for(auto& stream:pcm_streams)
+        if(stream.active&&stream.id==stream_id) { stream.gain_percent=gain_percent;return true; }
+    return false;
+}
+u32 write_stream(u32 stream_id,const void* input,u32 frames,u8 channels,SampleFormat format) {
+    zenith::kernel::synchronization::LockGuard guard(audio_lock);
+    if(!initialized||!input||!frames||(channels!=1&&channels!=2)) return 0;
+    PcmStream* stream=nullptr;
+    for(auto& item:pcm_streams) if(item.active&&item.id==stream_id) { stream=&item;break; }
+    if(!stream) return 0;
+    u32 bytes_per_sample=0;
+    zenith::audio::SampleEncoding encoding{};
+    switch(format) {
+        case SampleFormat::Unsigned8: bytes_per_sample=1;encoding=zenith::audio::SampleEncoding::Unsigned8;break;
+        case SampleFormat::Signed16: bytes_per_sample=2;encoding=zenith::audio::SampleEncoding::Signed16;break;
+        case SampleFormat::Signed24: bytes_per_sample=3;encoding=zenith::audio::SampleEncoding::Signed24;break;
+        case SampleFormat::Signed32: bytes_per_sample=4;encoding=zenith::audio::SampleEncoding::Signed32;break;
+        default: return 0;
+    }
+    const u32 available=kStreamCapacityFrames-stream->count;
+    const u32 accepted=frames<available?frames:available;
+    const auto* bytes=static_cast<const u8*>(input);
+    for(u32 frame=0;frame<accepted;++frame) {
+        const u8* source=bytes+static_cast<u64>(frame)*channels*bytes_per_sample;
+        i16 left=0,right=0;
+        if(!zenith::audio::convert_sample_to_s16(source,encoding,&left)) return frame;
+        if(channels==2&&!zenith::audio::convert_sample_to_s16(source+bytes_per_sample,encoding,&right)) return frame;
+        if(channels==1) right=left;
+        const u32 index=stream->tail*2U;
+        stream->samples[index]=left;stream->samples[index+1]=right;
+        stream->tail=(stream->tail+1U)%kStreamCapacityFrames;
+        ++stream->count;
+    }
+    return accepted;
+}
+u8 stream_count() {
+    zenith::kernel::synchronization::LockGuard guard(audio_lock);
+    u8 count=0;for(const auto& stream:pcm_streams)if(stream.active)++count;
+    return count;
+}
 u32 queued_frames() { zenith::kernel::synchronization::LockGuard guard(audio_lock); return queue_count; }
 bool set_volume(u8 percent) {
     zenith::kernel::synchronization::LockGuard guard(audio_lock);
@@ -347,6 +452,7 @@ bool set_volume(u8 percent) {
 void poll() {
     zenith::kernel::synchronization::LockGuard guard(audio_lock);
     if(!initialized||!busmaster_base) return;
+    mix_streams_into_queue();
     const u8 current=in8(static_cast<u16>(busmaster_base+kBmPoCiv));
     const u16 status=in16(static_cast<u16>(busmaster_base+kBmPoSr));
     const u32 irq_errors=__atomic_exchange_n(&irq_fifo_errors,0U,__ATOMIC_ACQ_REL);
@@ -385,6 +491,8 @@ void stop() {
     if (busmaster_base) out8(static_cast<u16>(busmaster_base+kBmPoCr),0);
     initialized=false;
     queue_head=queue_tail=queue_count=0;
+    for(auto& stream:pcm_streams) stream={};
+    info.active_streams=0;
     info.queued_frames=0;
     info.playback_running=false;
     info.controller_ready=false;
