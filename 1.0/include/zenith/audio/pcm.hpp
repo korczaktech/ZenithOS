@@ -3,6 +3,8 @@
 namespace zenith::audio {
 enum class Status : u8 { Success, InvalidArgument, Full, Empty, InvalidFormat };
 struct PcmFormat { u32 sample_rate; u8 channels; u8 bits_per_sample; };
+enum class SampleEncoding : u8 { Unsigned8, Signed16, Signed24, Signed32 };
+bool convert_sample_to_s16(const void* source, SampleEncoding encoding, i16* output);
 struct Statistics { u64 frames_written; u64 frames_read; u64 overruns; u64 underruns; u64 queued_frames; };
 class RingBuffer {
 public:
