@@ -16,12 +16,16 @@ int main() {
     ok &= expect(!initialize(), "scheduler rejects duplicate initialization");
     const auto first_id = create_thread(empty_thread);
     const auto second_id = create_thread(empty_thread);
-    ok &= expect(first_id != 0 && second_id != 0 && first_id != second_id, "thread IDs are unique");
+    const auto third_id = create_thread(empty_thread);
+    const auto fourth_id = create_thread(empty_thread);
+    ok &= expect(first_id != 0 && second_id != 0 && third_id != 0 && fourth_id != 0 &&
+                 first_id != second_id && second_id != third_id && third_id != fourth_id,
+                 "thread IDs are unique");
     ok &= expect(create_thread(nullptr) == 0, "null entry is rejected");
-    ok &= expect(created_threads() == 2, "created thread count");
+    ok &= expect(created_threads() == 4, "created thread count");
     ok &= expect(start(), "scheduler host test starts");
     ok &= expect(create_thread(empty_thread) == 0, "thread creation is rejected after scheduling starts");
-    ok &= expect(created_threads() == 2, "thread count remains stable after start");
+    ok &= expect(created_threads() == 4, "thread count remains stable after start");
     InterruptFrame boot_frame{};
     auto* first_frame = on_interrupt(&boot_frame);
     ok &= expect(first_frame && first_frame != &boot_frame, "boot context switches to first ready thread");
@@ -39,6 +43,20 @@ int main() {
     auto* resumed_first = on_interrupt(resumed_boot);
     ok &= expect(resumed_first == first_frame, "round robin can resume a saved context");
     ok &= expect(current_thread().context_switches > 0, "context switch counter increments");
+    set_test_cpu_id(1);
+    InterruptFrame ap_idle_frame{};
+    auto* third_frame = on_interrupt(&ap_idle_frame);
+    ok &= expect(third_frame && third_frame != &ap_idle_frame,
+                 "secondary CPU receives an independent ready thread");
+    ok &= expect(current_thread().id == third_id && current_thread().state == ThreadState::Running,
+                 "secondary CPU owns its selected thread context");
+    auto* fourth_frame = on_interrupt(third_frame);
+    ok &= expect(fourth_frame && fourth_frame != third_frame &&
+                 current_thread().id == fourth_id,
+                 "secondary CPU round robin uses its own current index");
+    set_test_cpu_id(0);
+    ok &= expect(current_thread().id == first_id,
+                 "bootstrap CPU context remains independent from secondary CPU");
     zenith::kernel::synchronization::Spinlock lock;
     const auto flags = lock.lock();
     ok &= expect(lock.is_locked(), "spinlock enters locked state");
