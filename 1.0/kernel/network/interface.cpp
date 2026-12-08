@@ -183,6 +183,7 @@ Status transmit_neighbor_advertisement(const EthernetFrame& ethernet,const Ipv6P
     (void)request;
     return transmit_ipv6(destination_ip,destination_mac,58,advertisement,sizeof(advertisement));
 }
+Status handle_tcp_ipv6(const EthernetFrame& ethernet,const Ipv6Packet& ip);
 Status handle_ipv6(const EthernetFrame& ethernet) {
     Ipv6Packet ip{};
     if(parse_ipv6(ethernet.payload,ethernet.payload_size,&ip)!=network::Status::Success) {
@@ -203,6 +204,10 @@ Status handle_ipv6(const EthernetFrame& ethernet) {
             return Status::Success;
         }
         return Status::Unsupported;
+    }
+    if(ip.next_header==6) {
+        if(!equal_ipv6(ip.destination,local_ipv6)) return Status::Unsupported;
+        return handle_tcp_ipv6(ethernet,ip);
     }
     if(ip.next_header!=58||ip.payload_size<8||
        !verify_icmpv6_checksum(ip.source,ip.destination,ip.payload,ip.payload_size)) {
