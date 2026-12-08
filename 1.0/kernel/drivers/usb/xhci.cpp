@@ -332,17 +332,26 @@ bool execute_scsi_command(u8 slot_id,u32 tag,const u8* command,u8 command_length
     for(u8 i=0;i<command_length;++i) cbw->command[i]=command[i];
     asm volatile("" ::: "memory");
     if(!bulk_transfer(slot_id,false,cbw_physical,sizeof(CommandBlockWrapper))) {
-        debug_marker("XHCI_USB_BOT_CBW_FAILED\\n"); return false;
+        debug_marker("XHCI_USB_BOT_CBW_FAILED\\n");
+        (void)bot_reset_recovery(slot_id);
+        return false;
     }
     if(transfer_length&&(!data_physical||!bulk_transfer(slot_id,data_in,data_physical,transfer_length))) {
-        debug_marker("XHCI_USB_BOT_DATA_FAILED\\n"); return false;
+        debug_marker("XHCI_USB_BOT_DATA_FAILED\\n");
+        (void)bot_reset_recovery(slot_id);
+        return false;
     }
     if(!bulk_transfer(slot_id,true,csw_physical,sizeof(CommandStatusWrapper))) {
-        debug_marker("XHCI_USB_BOT_CSW_FAILED\\n"); return false;
+        debug_marker("XHCI_USB_BOT_CSW_FAILED\\n");
+        (void)bot_reset_recovery(slot_id);
+        return false;
     }
     asm volatile("" ::: "memory");
     const bool valid=csw->signature==0x53425355U&&csw->tag==tag&&csw->status==0&&csw->residue==0;
-    if(!valid) debug_marker("XHCI_USB_BOT_CSW_INVALID\\n");
+    if(!valid) {
+        debug_marker("XHCI_USB_BOT_CSW_INVALID\\n");
+        (void)bot_reset_recovery(slot_id);
+    }
     return valid;
 }
 bool probe_mass_storage(u8 slot_id) {
