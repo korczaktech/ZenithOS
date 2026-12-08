@@ -17,7 +17,8 @@ const network::MacAddress peer_mac{{0x02,0,0,0,0,2}};
 void put16(u8* p,u16 v){p[0]=static_cast<u8>(v>>8);p[1]=static_cast<u8>(v);}
 void put32(u8* p,u32 v){p[0]=static_cast<u8>(v>>24);p[1]=static_cast<u8>(v>>16);p[2]=static_cast<u8>(v>>8);p[3]=static_cast<u8>(v);}
 bool expect(bool value,const char* message){if(!value)std::fprintf(stderr,"FAIL: %s\n",message);return value;}
-void tcp_handler(u16,u32,u16,const u8*,u16,void*) {}
+u8 tcp_received[4096]{};u32 tcp_received_size=0;
+void tcp_handler(u16,u32,u16,const u8* payload,u16 size,void*) { for(u16 i=0;i<size&&tcp_received_size<sizeof(tcp_received);++i)tcp_received[tcp_received_size++]=payload[i]; }
 u32 udp6_received=0;
 void udp6_handler(const u8 source[16],u16 port,const u8* payload,u16 size,void*) {
     if(source&&port==5353&&payload&&size==3&&payload[0]=='v'&&payload[1]=='6'&&payload[2]=='!') ++udp6_received;
@@ -56,6 +57,25 @@ void build_tcp_frame(u8* frame,u32 source_ip,u32 destination_ip,u16 source_port,
     for(u32 i=0;i<20;++i)pseudo[12+i]=tcp[i];
     put16(tcp+16,network::checksum(pseudo,sizeof(pseudo)));
     put16(ip+10,network::checksum(ip,20));
+}
+
+u16 build_tcp_payload_frame(u8* frame,u32 source_ip,u32 destination_ip,u16 source_port,
+                            u16 destination_port,u32 sequence,u32 acknowledgement,
+                            u8 flags,const u8* payload,u16 payload_size) {
+    for(u32 i=0;i<6;++i){frame[i]=device_mac.bytes[i];frame[6+i]=peer_mac.bytes[i];}
+    put16(frame+12,0x0800);
+    u8* ip=frame+14;u8* tcp=ip+20;
+    ip[0]=0x45;put16(ip+2,static_cast<u16>(40+payload_size));put16(ip+4,20);put16(ip+6,0x4000);
+    ip[8]=64;ip[9]=6;put32(ip+12,source_ip);put32(ip+16,destination_ip);
+    put16(tcp,source_port);put16(tcp+2,destination_port);put32(tcp+4,sequence);
+    put32(tcp+8,acknowledgement);tcp[12]=0x50;tcp[13]=flags;put16(tcp+14,4096);
+    for(u16 i=0;i<payload_size;++i)tcp[20+i]=payload[i];
+    const u16 tcp_size=static_cast<u16>(20+payload_size);
+    u8 pseudo[12+20+1460]{};put32(pseudo,source_ip);put32(pseudo+4,destination_ip);
+    pseudo[9]=6;put16(pseudo+10,tcp_size);
+    for(u16 i=0;i<tcp_size;++i)pseudo[12+i]=tcp[i];
+    put16(tcp+16,network::checksum(pseudo,12+tcp_size));put16(ip+10,network::checksum(ip,20));
+    return static_cast<u16>(14+20+tcp_size);
 }
 void queue_frame(const u8* bytes,u16 length){for(u16 i=0;i<length;++i)receive_frame[i]=bytes[i];receive_length=length;receive_pending=true;}
 }
@@ -154,6 +174,16 @@ int main(){
  queue_frame(ack,sizeof(ack));processed=0;(void)network::interface::poll(4,&processed);
  std::fprintf(stderr,"TCP_STAGE_HANDSHAKE\\n");
  ok&=expect(network::interface::tcp_connection_count()==1,"complete TCP three-way handshake");
+ const u8 later_data[3]={'x','y','z'},first_data[3]={'a','b','c'};
+ u8 later_frame[57]{};u16 later_size=build_tcp_payload_frame(later_frame,peer_ip,local_ip,50001,4242,0x2004,
+     second_synack_sequence+1,0x18,later_data,3);
+ queue_frame(later_frame,later_size);processed=0;(void)network::interface::poll(4,&processed);
+ ok&=expect(tcp_received_size==0,"TCP buffers out-of-order payload without delivering it");
+ u8 first_frame[57]{};u16 first_size=build_tcp_payload_frame(first_frame,peer_ip,local_ip,50001,4242,0x2001,
+     second_synack_sequence+1,0x18,first_data,3);
+ queue_frame(first_frame,first_size);processed=0;(void)network::interface::poll(4,&processed);
+ ok&=expect(tcp_received_size==6&&tcp_received[0]=='a'&&tcp_received[2]=='c'&&tcp_received[3]=='x'&&tcp_received[5]=='z',
+     "TCP reorders buffered segments before invoking the receive handler");
  std::fprintf(stderr,"TCP_STAGE_SEND\\n");
  const u8 payload[3]={'a','b','c'};
  ok&=expect(network::interface::send_tcp(4242,peer_ip,50001,payload,3)==
