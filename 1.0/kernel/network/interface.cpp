@@ -745,8 +745,18 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
     if(connection->timestamps_negotiated&&tcp_options.has_timestamps)
         connection->peer_timestamp=tcp_options.timestamp_value;
     if(ack) {
-        if(static_cast<i32>(segment.acknowledgement-connection->local_sequence)>0)
-            return Status::Unsupported;
+        if(static_cast<i32>(segment.acknowledgement-connection->local_sequence)>0) {
+            if(!connection->persist_probe_active||
+               segment.acknowledgement!=connection->local_sequence+1U)
+                return Status::Unsupported;
+            ++connection->local_sequence;
+            if(connection->pending_offset<connection->pending_size) ++connection->pending_offset;
+            connection->persist_probe_active=false;
+            if(connection->pending_offset==connection->pending_size) {
+                connection->pending_offset=0; connection->pending_size=0;
+            }
+        }
+        if(segment.window) connection->persist_probe_active=false;
         connection->peer_window=static_cast<u32>(segment.window) <<
             (connection->window_scaling_negotiated?connection->peer_window_scale:0);
         apply_tcp_sack(*connection,tcp_options);
@@ -895,7 +905,8 @@ Status handle_tcp_ipv6(const EthernetFrame& ethernet,const Ipv6Packet& ip) {
         }
         if(!ack||segment.acknowledgement!=connection->local_sequence||
            segment.sequence!=connection->remote_sequence) return Status::Unsupported;
-        connection->peer_window=segment.window;
+        connection->peer_window=static_cast<u32>(segment.window) <<
+            (connection->window_scaling_negotiated?connection->peer_window_scale:0);
         (void)acknowledge_tcp_transmissions(*connection,segment.acknowledgement);
         connection->last_acknowledgement=segment.acknowledgement;
         connection->state=TcpConnectionState::Established;
@@ -1320,6 +1331,8 @@ Status send_tcp_ipv6(u16 local_port,const u8 remote_ip[16],u16 remote_port,
     }
     const u32 send_window=connection->peer_window<connection->congestion_window?
         connection->peer_window:connection->congestion_window;
+    if(!connection->peer_window)
+        return queue_tcp_pending(*connection,payload,size)?Status::Pending:Status::Unsupported;
     if(segments>free_flights||outstanding_bytes>=send_window||
        static_cast<u32>(size)>send_window-outstanding_bytes) return Status::Unsupported;
     const auto* bytes=static_cast<const u8*>(payload);
