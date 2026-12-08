@@ -389,7 +389,6 @@ Status transmit_tcp_ipv6(const u8 destination_ip[16],const MacAddress& destinati
     u8* ip=output+14;u8* tcp=ip+40;
     ip[0]=0x60;put16(ip+4,static_cast<u16>(header_size+payload_size));ip[6]=6;ip[7]=64;
     for(u32 i=0;i<16;++i){ip[8+i]=local_ipv6[i];ip[24+i]=destination_ip[i];}
-    put16(tcp,tcp?0:0);
     put16(tcp,source_port);put16(tcp+2,destination_port);
     put32(tcp+4,sequence);put32(tcp+8,acknowledgement);
     tcp[12]=static_cast<u8>((header_size/4U)<<4);tcp[13]=flags;put16(tcp+14,kTcpReceiveWindow);
@@ -404,15 +403,85 @@ Status transmit_tcp_ipv6(const u8 destination_ip[16],const MacAddress& destinati
     return Status::Success;
 }
 
+void build_tcp_syn_options(u32 peer_timestamp,u8 options[24]) {
+    for(u8 i=0;i<24;++i) options[i]=1;
+    options[0]=2; options[1]=4; options[2]=0x05; options[3]=0xB4;
+    options[5]=3; options[6]=3; options[7]=0;
+    options[8]=4; options[9]=2;
+    options[12]=8; options[13]=10;
+    put32(options+14,static_cast<u32>(zenith_interrupt_timer_ticks()));
+    put32(options+18,peer_timestamp);
+}
 Status transmit_tcp_connection(const TcpConnection& connection,u32 sequence,u32 acknowledgement,
                                u8 flags,const void* payload,u16 payload_size) {
+    u8 options[24]{}; u8 option_size=0;
+    if(flags&0x02U) {
+        build_tcp_syn_options(connection.peer_timestamp,options);
+        option_size=24;
+    } else if(connection.timestamps_negotiated) {
+        options[0]=1; options[1]=1; options[2]=8; options[3]=10;
+        put32(options+4,static_cast<u32>(zenith_interrupt_timer_ticks()));
+        put32(options+8,connection.peer_timestamp);
+        option_size=12;
+    }
     if(connection.ipv6)
         return transmit_tcp_ipv6(connection.remote_ipv6,connection.remote_mac,
                                  connection.local_port,connection.remote_port,sequence,
-                                 acknowledgement,flags,payload,payload_size);
+                                 acknowledgement,flags,payload,payload_size,
+                                 option_size?options:nullptr,option_size);
     return transmit_tcp(connection.remote_ipv4,connection.remote_mac,
                         connection.local_port,connection.remote_port,sequence,
-                        acknowledgement,flags,payload,payload_size);
+                        acknowledgement,flags,payload,payload_size,
+                        option_size?options:nullptr,option_size);
+}
+void apply_tcp_sack(TcpConnection& connection,const TcpOptions& options) {
+    if(!connection.sack_negotiated) return;
+    for(auto& flight:connection.flights) {
+        if(!flight.active) continue;
+        const u32 end=flight.sequence+flight.sequence_length;
+        for(u8 block=0;block<options.sack_block_count;++block) {
+            const u32 left=options.sack_left[block],right=options.sack_right[block];
+            if(static_cast<i32>(flight.sequence-left)>=0&&
+               static_cast<i32>(right-end)>=0) {
+                flight.sacked=true;
+                break;
+            }
+        }
+    }
+}
+Status transmit_tcp_connection_ack(TcpConnection& connection) {
+    u8 options[40]{}; u8 option_size=0;
+    if(connection.timestamps_negotiated) {
+        options[0]=1; options[1]=1; options[2]=8; options[3]=10;
+        put32(options+4,static_cast<u32>(zenith_interrupt_timer_ticks()));
+        put32(options+8,connection.peer_timestamp);
+        option_size=12;
+    }
+    if(connection.sack_negotiated) {
+        u8 blocks=0;
+        for(const auto& pending:connection.reordered)
+            if(pending.valid&&blocks<3) ++blocks;
+        if(blocks) {
+            const u8 sack_length=static_cast<u8>(2U+8U*blocks);
+            options[option_size]=5; options[option_size+1]=sack_length;
+            u8 block=0;
+            for(const auto& pending:connection.reordered) {
+                if(!pending.valid||block>=blocks) continue;
+                put32(options+option_size+2U+8U*block,pending.sequence);
+                put32(options+option_size+6U+8U*block,pending.sequence+pending.payload_size);
+                ++block;
+            }
+            option_size=static_cast<u8>(option_size+sack_length);
+            while(option_size%4U) options[option_size++]=1;
+        }
+    }
+    if(connection.ipv6)
+        return transmit_tcp_ipv6(connection.remote_ipv6,connection.remote_mac,
+            connection.local_port,connection.remote_port,connection.local_sequence,
+            connection.remote_sequence,0x10,nullptr,0,option_size?options:nullptr,option_size);
+    return transmit_tcp(connection.remote_ipv4,connection.remote_mac,
+        connection.local_port,connection.remote_port,connection.local_sequence,
+        connection.remote_sequence,0x10,nullptr,0,option_size?options:nullptr,option_size);
 }
 
 bool remember_tcp_transmission(TcpConnection& connection,u32 sequence,u32 length,
