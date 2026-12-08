@@ -31,6 +31,14 @@ bool convert_sample_to_s16(const void* source,SampleEncoding encoding,i16* outpu
     }
     return false;
 }
+i16 mix_s16_saturating(i16 current,i16 incoming,u8 gain_percent) {
+    if(gain_percent>100) return current;
+    const i32 mixed=static_cast<i32>(current)+
+        (static_cast<i32>(incoming)*static_cast<i32>(gain_percent))/100;
+    if(mixed>32767) return 32767;
+    if(mixed< -32768) return -32768;
+    return static_cast<i16>(mixed);
+}
 bool RingBuffer::initialize(void* storage, u64 bytes, PcmFormat format) {
     if (!storage || !bytes || !format.sample_rate ||
         (format.channels != 1 && format.channels != 2) ||
