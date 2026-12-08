@@ -1726,23 +1726,22 @@ Status socket_connect(u64 process_id,u32 handle,const SocketAddress* peer) {
 }
 Status socket_send(u64 process_id,u32 handle,const void* payload,u16 size) {
     if(!payload&&size) return Status::InvalidArgument;
-    SocketRecord copy{};
+    SocketFamily family{};SocketType type{};u16 local_port=0;SocketAddress peer{};
     {
         zenith::kernel::synchronization::LockGuard guard(socket_lock);
         SocketRecord* socket=find_socket_locked(process_id,handle);
         if(!socket||socket->state!=SocketState::Connected||!socket->peer_valid)
             return Status::Unsupported;
-        copy=*socket;
+        family=socket->family;type=socket->type;local_port=socket->local_port;peer=socket->peer;
     }
-    if(copy.type==SocketType::Datagram) {
-        if(copy.family==SocketFamily::IPv4) {
-            if(size>1472) return Status::InvalidArgument;
-            return send_udp_auto(copy.peer.ipv4,copy.local_port,copy.peer.port,payload,size);
-        }
-        return send_udp_ipv6_auto(copy.peer.ipv6,copy.local_port,copy.peer.port,payload,size);
+    if(type==SocketType::Datagram) {
+        if(size>1472) return Status::InvalidArgument;
+        if(family==SocketFamily::IPv4)
+            return send_udp_auto(peer.ipv4,local_port,peer.port,payload,size);
+        return send_udp_ipv6_auto(peer.ipv6,local_port,peer.port,payload,size);
     }
-    if(copy.family==SocketFamily::IPv4) return send_tcp(copy.local_port,copy.peer.ipv4,copy.peer.port,payload,size);
-    return send_tcp_ipv6(copy.local_port,copy.peer.ipv6,copy.peer.port,payload,size);
+    if(family==SocketFamily::IPv4) return send_tcp(local_port,peer.ipv4,peer.port,payload,size);
+    return send_tcp_ipv6(local_port,peer.ipv6,peer.port,payload,size);
 }
 Status socket_receive(u64 process_id,u32 handle,void* output,u16 capacity,u16* received,SocketAddress* peer) {
     if(!received||(!output&&capacity)) return Status::InvalidArgument;
@@ -1780,10 +1779,14 @@ Status socket_close(u64 process_id,u32 handle) {
     zenith::kernel::synchronization::LockGuard guard(socket_lock);
     SocketRecord* socket=find_socket_locked(process_id,handle);
     if(!socket) return Status::Unsupported;
-    const SocketRecord closing=*socket;
-    if(closing.state==SocketState::Listening) {
-        if(closing.family==SocketFamily::IPv4) (void)unlisten_tcp(closing.local_port,socket);
-        else (void)unlisten_tcp_ipv6(closing.local_port,socket);
+    const SocketFamily family=socket->family;
+    const SocketType type=socket->type;
+    const SocketState state=socket->state;
+    const u16 local_port=socket->local_port;
+    const SocketAddress peer=socket->peer;
+    if(state==SocketState::Listening) {
+        if(family==SocketFamily::IPv4) (void)unlisten_tcp(local_port,socket);
+        else (void)unlisten_tcp_ipv6(local_port,socket);
         for(auto& child:sockets) {
             if(child.state!=SocketState::Free&&child.parent_handle==handle) {
                 if(child.family==SocketFamily::IPv4)
@@ -1793,14 +1796,14 @@ Status socket_close(u64 process_id,u32 handle) {
                 child={};
             }
         }
-    } else if(closing.type==SocketType::Datagram&&closing.state!=SocketState::Created) {
-        if(closing.family==SocketFamily::IPv4) (void)unbind_udp(closing.local_port,socket);
-        else (void)unbind_udp_ipv6(closing.local_port,socket);
-    } else if(closing.type==SocketType::Stream&&closing.state==SocketState::Connected) {
-        if(closing.family==SocketFamily::IPv4)
-            (void)close_tcp(closing.local_port,closing.peer.ipv4,closing.peer.port);
+    } else if(type==SocketType::Datagram&&state!=SocketState::Created) {
+        if(family==SocketFamily::IPv4) (void)unbind_udp(local_port,socket);
+        else (void)unbind_udp_ipv6(local_port,socket);
+    } else if(type==SocketType::Stream&&state==SocketState::Connected) {
+        if(family==SocketFamily::IPv4)
+            (void)close_tcp(local_port,peer.ipv4,peer.port);
         else
-            (void)close_tcp_ipv6(closing.local_port,closing.peer.ipv6,closing.peer.port);
+            (void)close_tcp_ipv6(local_port,peer.ipv6,peer.port);
     }
     *socket={};
     return Status::Success;
