@@ -6,7 +6,9 @@ struct Statistics { u64 frames_received; u64 frames_sent; u64 frames_dropped; u6
 enum class DhcpState : u8 { Disabled, DiscoverSent, RequestSent, Bound, Failed };
 using UdpHandler = void (*)(u32 source_ipv4, u16 source_port, const u8* payload, u16 payload_size, void* context);
 using TcpHandler = void (*)(u16 local_port, u32 remote_ipv4, u16 remote_port, const u8* payload, u16 payload_size, void* context);
+using TcpAcceptHandler = void (*)(u16 local_port,u32 remote_ipv4,u16 remote_port,void* context);
 using TcpIpv6Handler = void (*)(u16 local_port, const u8 remote_ipv6[16], u16 remote_port, const u8* payload, u16 payload_size, void* context);
+using TcpAcceptIpv6Handler = void (*)(u16 local_port,const u8 remote_ipv6[16],u16 remote_port,void* context);
 using UdpIpv6Handler = void (*)(const u8 source_ipv6[16], u16 source_port, const u8* payload, u16 payload_size, void* context);
 bool initialize(u32 ipv4_address);
 Status configure_ipv6(const u8 address[16]);
@@ -24,13 +26,33 @@ u32 ipv4_address();
 MacAddress mac_address();
 Statistics statistics();
 Status bind_udp(u16 port, UdpHandler handler, void* context);
+Status resolve_ipv4_neighbor(u32 destination_ipv4,MacAddress* output);
+Status send_udp_auto(u32 destination_ipv4,u16 source_port,u16 destination_port,const void* payload,u16 payload_size);
 Status send_udp(u32 destination_ipv4, const MacAddress& destination_mac,
                 u16 source_port, u16 destination_port, const void* payload, u16 payload_size);
 Status listen_tcp(u16 port, TcpHandler handler, void* context);
+Status listen_tcp_with_accept(u16 port,TcpHandler handler,TcpAcceptHandler accept_handler,void* context);
+Status unlisten_tcp(u16 port,void* context);
 Status listen_tcp_ipv6(u16 port, TcpIpv6Handler handler, void* context);
+Status listen_tcp_ipv6_with_accept(u16 port,TcpIpv6Handler handler,TcpAcceptIpv6Handler accept_handler,void* context);
+Status unlisten_tcp_ipv6(u16 port,void* context);
 Status send_tcp(u16 local_port, u32 remote_ipv4, u16 remote_port, const void* payload, u16 payload_size);
 Status send_tcp_ipv6(u16 local_port, const u8 remote_ipv6[16], u16 remote_port, const void* payload, u16 payload_size);
+Status close_tcp(u16 local_port,u32 remote_ipv4,u16 remote_port);
+Status close_tcp_ipv6(u16 local_port,const u8 remote_ipv6[16],u16 remote_port);
 u32 tcp_connection_count();
+
+enum class SocketFamily:u8 { IPv4=0,IPv6=1 };
+enum class SocketType:u8 { Datagram=0,Stream=1 };
+struct SocketAddress { SocketFamily family;u8 reserved;u16 port;u32 ipv4;u8 ipv6[16]; };
+Status socket_open(u64 process_id,SocketFamily family,SocketType type,u32* handle);
+Status socket_bind(u64 process_id,u32 handle,u16 port);
+Status socket_listen(u64 process_id,u32 handle);
+Status socket_accept(u64 process_id,u32 handle,u32* accepted_handle);
+Status socket_connect(u64 process_id,u32 handle,const SocketAddress* peer);
+Status socket_send(u64 process_id,u32 handle,const void* payload,u16 size);
+Status socket_receive(u64 process_id,u32 handle,void* output,u16 capacity,u16* received,SocketAddress* peer);
+Status socket_close(u64 process_id,u32 handle);
 Status dhcp_start();
 DhcpState dhcp_state();
 }
