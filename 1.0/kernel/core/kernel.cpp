@@ -247,6 +247,8 @@ extern "C" [[noreturn]] void zenith_smp_ap_entry(u32 apic_id) {
     if(!zenith::arch::x86_64::apic::initialize_local_cpu(apic_id))
         zenith::arch::x86_64::halt_forever();
     zenith_interrupts_load_idt();
+    if(!zenith::arch::x86_64::apic::initialize_local_timer())
+        zenith::arch::x86_64::halt_forever();
     for(u32 i=0;i<platform_processor_count;++i) {
         if(platform_processors[i].apic_id==apic_id) {
             (void)zenith::smp::set_state(apic_id,zenith::smp::CpuState::Online);
