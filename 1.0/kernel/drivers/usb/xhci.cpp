@@ -79,6 +79,8 @@ void debug_marker(const char* value) {
         asm volatile("outb %0,%1"::"a"(c),"Nd"(static_cast<u16>(0xE9)));
     }
 }
+u32 read32(u32 offset) { return mmio[offset / 4]; }
+void write32(u32 offset,u32 value) { mmio[offset / 4] = value; (void)mmio[offset / 4]; }
 void xhci_irq_handler(void*) {
     if(!mmio||!xhci_runtime_offset) return;
     const u32 iman=read32(xhci_runtime_offset+0x20);
@@ -86,8 +88,6 @@ void xhci_irq_handler(void*) {
     __atomic_store_n(&interrupt_pending,1U,__ATOMIC_RELEASE);
 }
 
-u32 read32(u32 offset) { return mmio[offset / 4]; }
-void write32(u32 offset,u32 value) { mmio[offset / 4] = value; (void)mmio[offset / 4]; }
 u64 read64(u32 offset) {
     return *reinterpret_cast<volatile u64*>(reinterpret_cast<volatile u8*>(mmio) + offset);
 }
