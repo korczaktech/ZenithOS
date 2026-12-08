@@ -1,8 +1,21 @@
 #include <zenith/syscall/syscall.hpp>
 #include <zenith/kernel/scheduler.hpp>
 #include <zenith/process/process.hpp>
+#include <zenith/network/interface.hpp>
 namespace zenith::syscall {
-namespace {bool ready=false;u64 call_count=0,denied_count=0,invalid_count=0;}
+namespace {bool ready=false;u64 call_count=0,denied_count=0,invalid_count=0;
+i64 socket_error(zenith::network::interface::Status status) {
+ using zenith::network::interface::Status;
+ switch(status) {
+  case Status::Success:return static_cast<i64>(Error::Success);
+  case Status::Pending:return static_cast<i64>(Error::WouldBlock);
+  case Status::InvalidArgument:return static_cast<i64>(Error::InvalidArgument);
+  case Status::Unsupported:return static_cast<i64>(Error::Unsupported);
+  case Status::NotInitialized:return static_cast<i64>(Error::NotInitialized);
+  default:return static_cast<i64>(Error::OutOfResources);
+ }
+}
+}
 extern "C" u64 zenith_interrupt_timer_ticks();
 bool initialize(){if(ready)return false;call_count=denied_count=invalid_count=0;ready=true;return true;}
 bool is_initialized(){return ready;}
@@ -20,6 +33,73 @@ void dispatch(arch::x86_64::InterruptFrame* frame){
  case Number::Yield:if(!kernel::scheduler::is_initialized()){frame->rax=static_cast<u64>(Error::InvalidState);return;}kernel::scheduler::yield();frame->rax=0;return;
  case Number::GetAbiVersion:frame->rax=kAbiVersion;return;
  case Number::GetProcessId:if(!from_user){++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;}frame->rax=process::current_process_id();return;
+ case Number::SocketOpen:{
+  if(!from_user){++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;}
+  u32 handle=0;
+  const auto status=network::interface::socket_open(process::current_process_id(),
+      static_cast<network::interface::SocketFamily>(frame->rdi),
+      static_cast<network::interface::SocketType>(frame->rsi),&handle);
+  frame->rax=status==network::interface::Status::Success?handle:
+      static_cast<u64>(socket_error(status));return;
+ }
+ case Number::SocketBind:{
+  if(!from_user){++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;}
+  frame->rax=static_cast<u64>(socket_error(network::interface::socket_bind(
+      process::current_process_id(),static_cast<u32>(frame->rdi),static_cast<u16>(frame->rsi))));return;
+ }
+ case Number::SocketListen:{
+  if(!from_user){++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;}
+  frame->rax=static_cast<u64>(socket_error(network::interface::socket_listen(
+      process::current_process_id(),static_cast<u32>(frame->rdi))));return;
+ }
+ case Number::SocketAccept:{
+  if(!from_user){++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;}
+  u32 accepted=0;
+  const auto status=network::interface::socket_accept(process::current_process_id(),
+      static_cast<u32>(frame->rdi),&accepted);
+  frame->rax=status==network::interface::Status::Success?accepted:
+      static_cast<u64>(socket_error(status));return;
+ }
+ case Number::SocketConnect:{
+  if(!from_user){++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;}
+  network::interface::SocketAddress peer{};
+  if(!process::copy_from_user(process::current_process_id(),frame->rsi,&peer,sizeof(peer))) {
+   frame->rax=static_cast<u64>(Error::PermissionDenied);return;
+  }
+  frame->rax=static_cast<u64>(socket_error(network::interface::socket_connect(
+      process::current_process_id(),static_cast<u32>(frame->rdi),&peer)));return;
+ }
+ case Number::SocketSend:{
+  if(!from_user){++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;}
+  if(frame->rdx>5840U){frame->rax=static_cast<u64>(Error::InvalidArgument);return;}
+  u8 payload[5840]{};
+  if(!process::copy_from_user(process::current_process_id(),frame->rsi,payload,frame->rdx)) {
+   frame->rax=static_cast<u64>(Error::PermissionDenied);return;
+  }
+  frame->rax=static_cast<u64>(socket_error(network::interface::socket_send(
+      process::current_process_id(),static_cast<u32>(frame->rdi),payload,static_cast<u16>(frame->rdx))));return;
+ }
+ case Number::SocketReceive:{
+  if(!from_user){++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;}
+  if(frame->rdx>5840U){frame->rax=static_cast<u64>(Error::InvalidArgument);return;}
+  u8 output[5840]{};u16 received=0;network::interface::SocketAddress peer{};
+  const auto status=network::interface::socket_receive(process::current_process_id(),
+      static_cast<u32>(frame->rdi),output,static_cast<u16>(frame->rdx),&received,
+      frame->r10?&peer:nullptr);
+  if(status!=network::interface::Status::Success) {
+   frame->rax=static_cast<u64>(socket_error(status));return;
+  }
+  if(!process::copy_to_user(process::current_process_id(),frame->rsi,output,received)||
+     (frame->r10&&!process::copy_to_user(process::current_process_id(),frame->r10,&peer,sizeof(peer)))) {
+   frame->rax=static_cast<u64>(Error::PermissionDenied);return;
+  }
+  frame->rax=received;return;
+ }
+ case Number::SocketClose:{
+  if(!from_user){++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;}
+  frame->rax=static_cast<u64>(socket_error(network::interface::socket_close(
+      process::current_process_id(),static_cast<u32>(frame->rdi))));return;
+ }
  case Number::Exit:if(!from_user){++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;}process::exit_current(static_cast<i64>(frame->rdi));
  default:++invalid_count;frame->rax=static_cast<u64>(Error::InvalidNumber);return;
  }
