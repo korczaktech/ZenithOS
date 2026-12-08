@@ -35,6 +35,7 @@ u64 completed_count=0;
 bool initialized=false;
 bool started=false;
 u64 kernel_root=0;
+u32 bootstrap_cpu_id=0;
 synchronization::Spinlock scheduler_lock;
 u32 current_cpu_id() {
 #if defined(ZENITH_SCHEDULER_HOST_TEST)
@@ -79,6 +80,7 @@ bool initialize() {
         exiting_cpu[cpu]=false;
     }
     const u32 bsp=current_cpu_id();
+    bootstrap_cpu_id=bsp;
     threads[0].id=next_id++;
     threads[0].address_space_root=0;
 #if !defined(ZENITH_SCHEDULER_HOST_TEST)
@@ -206,6 +208,10 @@ arch::x86_64::InterruptFrame* on_interrupt(arch::x86_64::InterruptFrame* frame) 
         current=0;
     } else if(current==0) {
         idle_frames[cpu]=frame;
+        if(cpu==bootstrap_cpu_id&&threads[0].state==ThreadState::Running) {
+            threads[0].frame=frame;
+            threads[0].state=ThreadState::Ready;
+        }
     } else {
         threads[current].frame=frame;
         if(threads[current].state==ThreadState::Running) {
