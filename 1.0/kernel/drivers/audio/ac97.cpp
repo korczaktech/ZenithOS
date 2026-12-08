@@ -1,4 +1,5 @@
 #include <zenith/drivers/audio/ac97.hpp>
+#include <zenith/audio/pcm.hpp>
 #include <zenith/kernel/spinlock.hpp>
 #include <zenith/arch/x86_64/pci.hpp>
 #include <zenith/mm/physical.hpp>
@@ -236,42 +237,16 @@ const Driver kDriver{"intel-ac97",
 const Driver* driver(){return &kDriver;}
 bool ready(){zenith::kernel::synchronization::LockGuard guard(audio_lock);return initialized;}
 Information information(){zenith::kernel::synchronization::LockGuard guard(audio_lock);return info;}
-namespace {
-i16 convert_pcm_sample(const u8* source,SampleFormat format) {
-    switch(format) {
-        case SampleFormat::Unsigned8:
-            return static_cast<i16>((static_cast<i32>(source[0])-128)<<8);
-        case SampleFormat::Signed16:
-            return static_cast<i16>(static_cast<u16>(source[0])|
-                                    (static_cast<u16>(source[1])<<8));
-        case SampleFormat::Signed24: {
-            u32 value=static_cast<u32>(source[0])|
-                      (static_cast<u32>(source[1])<<8)|
-                      (static_cast<u32>(source[2])<<16);
-            const i32 signed_value=(value&0x800000U)?
-                static_cast<i32>(value|0xFF000000U):static_cast<i32>(value);
-            return static_cast<i16>(signed_value>>8);
-        }
-        case SampleFormat::Signed32: {
-            const u32 value=static_cast<u32>(source[0])|
-                            (static_cast<u32>(source[1])<<8)|
-                            (static_cast<u32>(source[2])<<16)|
-                            (static_cast<u32>(source[3])<<24);
-            return static_cast<i16>(static_cast<i32>(value)>>16);
-        }
-    }
-    return 0;
-}
-}
 u32 write_pcm(const void* input,u32 frames,u8 channels,SampleFormat format) {
     zenith::kernel::synchronization::LockGuard guard(audio_lock);
     if(!initialized||!input||!frames||(channels!=1&&channels!=2)) return 0;
     u32 bytes_per_sample=0;
+    audio::SampleEncoding encoding{};
     switch(format) {
-        case SampleFormat::Unsigned8: bytes_per_sample=1;break;
-        case SampleFormat::Signed16: bytes_per_sample=2;break;
-        case SampleFormat::Signed24: bytes_per_sample=3;break;
-        case SampleFormat::Signed32: bytes_per_sample=4;break;
+        case SampleFormat::Unsigned8: bytes_per_sample=1;encoding=audio::SampleEncoding::Unsigned8;break;
+        case SampleFormat::Signed16: bytes_per_sample=2;encoding=audio::SampleEncoding::Signed16;break;
+        case SampleFormat::Signed24: bytes_per_sample=3;encoding=audio::SampleEncoding::Signed24;break;
+        case SampleFormat::Signed32: bytes_per_sample=4;encoding=audio::SampleEncoding::Signed32;break;
         default: return 0;
     }
     const u32 available=kQueueCapacityFrames-queue_count;
@@ -279,8 +254,10 @@ u32 write_pcm(const void* input,u32 frames,u8 channels,SampleFormat format) {
     const auto* bytes=static_cast<const u8*>(input);
     for(u32 frame=0;frame<accepted;++frame) {
         const u8* source=bytes+static_cast<u64>(frame)*channels*bytes_per_sample;
-        const i16 left=convert_pcm_sample(source,format);
-        const i16 right=channels==2?convert_pcm_sample(source+bytes_per_sample,format):left;
+        i16 left=0,right=0;
+        if(!audio::convert_sample_to_s16(source,encoding,&left)) return frame;
+        if(channels==2&&!audio::convert_sample_to_s16(source+bytes_per_sample,encoding,&right)) return frame;
+        if(channels==1) right=left;
         sample_queue[queue_tail*2]=left;
         sample_queue[queue_tail*2+1]=right;
         queue_tail=(queue_tail+1)%kQueueCapacityFrames;
