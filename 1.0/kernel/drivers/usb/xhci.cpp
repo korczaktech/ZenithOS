@@ -64,6 +64,9 @@ struct SlotResources { u64 device_context; u64 input_context; u64 ep0_ring; u64 
 SlotResources slot_resources[256]{};
 Information info{};
 bool controller_ready = false;
+u8 port_slots[256]{};
+bool port_seen[256]{};
+u8 port_limit=0;
 zenith::kernel::synchronization::Spinlock controller_lock;
 void debug_marker(const char* value) {
     while (*value) {
@@ -609,43 +612,54 @@ bool address_device(u8 slot_id, u8 port_id, u8 speed) {
     if (read_device_descriptor(slot_id)) (void)read_configuration_descriptor(slot_id);
     return true;
 }
+bool enumerate_port(u32 port) {
+    if(!port||port>=256||port_slots[port]) return false;
+    const u32 offset=xhci_operational_offset+kPortStatusBase+(port-1)*kPortStride;
+    u32 status=read32(offset);
+    if(!(status&kPortConnected)) return false;
+    const u32 speed=(status>>10)&0xFU;
+    const u32 reset_bit=speed>=4?(1U<<31):kPortReset;
+    write32(offset,kPortPower|reset_bit);
+    bool reset_complete=false;
+    for(u32 attempt=0;attempt<10000000;++attempt) {
+        status=read32(offset);
+        if(!(status&reset_bit)){reset_complete=true;break;}
+        asm volatile("pause");
+    }
+    if(!reset_complete||!(status&kPortEnabled)) return false;
+    u8 slot_id=0;
+    if(!submit_command(9,0,0,0,&slot_id)||!slot_id) return false;
+    ++info.enabled_slots;
+    debug_marker("XHCI_USB_SLOT_ENABLED\\n");
+    if(!address_device(slot_id,static_cast<u8>(port),static_cast<u8>(speed))) {
+        (void)submit_command(10,0,0,slot_id,nullptr);
+        if(info.enabled_slots) --info.enabled_slots;
+        return false;
+    }
+    port_slots[port]=slot_id;
+    return true;
+}
 void enumerate_connected_ports(u8 max_ports) {
-    info.connected_ports = 0;
-    info.enabled_slots = 0;
-    info.addressed_devices = 0;
-    info.device_descriptors_read = 0;
-    info.configuration_descriptors_read = 0;
-    const u32 limit = (kMmioSpan - xhci_operational_offset - kPortStatusBase) / kPortStride;
-    if (max_ports > limit) max_ports = static_cast<u8>(limit);
-    for (u32 port = 1; port <= max_ports; ++port) {
-        const u32 offset = xhci_operational_offset + kPortStatusBase +
-                           (port - 1) * kPortStride;
-        u32 port_status = read32(offset);
-        if (!(port_status & kPortConnected)) continue;
+    info.connected_ports=0;
+    info.enabled_slots=0;
+    info.addressed_devices=0;
+    info.device_descriptors_read=0;
+    info.configuration_descriptors_read=0;
+    for(u32 port=0;port<256;++port){port_slots[port]=0;port_seen[port]=false;}
+    const u32 limit=(kMmioSpan-xhci_operational_offset-kPortStatusBase)/kPortStride;
+    if(max_ports>limit)max_ports=static_cast<u8>(limit);
+    port_limit=max_ports;
+    for(u32 port=1;port<=max_ports;++port) {
+        const u32 offset=xhci_operational_offset+kPortStatusBase+(port-1)*kPortStride;
+        const u32 status=read32(offset);
+        if(!(status&kPortConnected))continue;
+        port_seen[port]=true;
         ++info.connected_ports;
         debug_marker("XHCI_USB_PORT_CONNECTED\\n");
-        // Power the port and issue a USB2-compatible reset; USB3 ports use WPR.
-        const u32 speed = (port_status >> 10) & 0xFU;
-        const u32 reset_bit = speed >= 4 ? (1U << 31) : kPortReset;
-        write32(offset, kPortPower | reset_bit);
-        bool reset_complete = false;
-        for (u32 attempt = 0; attempt < 10000000; ++attempt) {
-            port_status = read32(offset);
-            if (!(port_status & reset_bit)) {
-                reset_complete = true;
-                break;
-            }
-            asm volatile("pause");
-        }
-        if (!reset_complete || !(port_status & kPortEnabled)) continue;
-        u8 slot_id = 0;
-        if (submit_command(9, 0, 0, 0, &slot_id) && slot_id != 0) {
-            ++info.enabled_slots;
-            debug_marker("XHCI_USB_SLOT_ENABLED\\n");
-            (void)address_device(slot_id, static_cast<u8>(port), static_cast<u8>(speed));
-        }
+        (void)enumerate_port(port);
     }
 }
+
 void* dma_ptr(u64 physical) {
     if(!physical || physical>=0x100000000ULL) return nullptr;
     return reinterpret_cast<void*>(physical);
@@ -661,25 +675,25 @@ bool allocate_page(u64* physical) {
     for(u32 i=0;i<kPageBytes;++i) bytes[i]=0;
     return true;
 }
+void release_slot_resources(u8 slot) {
+    if(!slot) return;
+    auto* dcbaa=static_cast<volatile u64*>(dma_ptr(dcbaa_physical));
+    if(dcbaa) dcbaa[slot]=0;
+    SlotResources& resources=slot_resources[slot];
+    if(resources.device_context)mm::physical::free_frame(resources.device_context);
+    if(resources.input_context)mm::physical::free_frame(resources.input_context);
+    if(resources.ep0_ring)mm::physical::free_frame(resources.ep0_ring);
+    if(resources.descriptor_buffer)mm::physical::free_frame(resources.descriptor_buffer);
+    if(resources.configuration_buffer)mm::physical::free_frame(resources.configuration_buffer);
+    if(resources.bulk_in_ring)mm::physical::free_frame(resources.bulk_in_ring);
+    if(resources.bulk_out_ring)mm::physical::free_frame(resources.bulk_out_ring);
+    resources={};
+}
 void release_dma() {
-    auto* dcbaa = static_cast<volatile u64*>(dma_ptr(dcbaa_physical));
-    for (u32 slot = 1; slot < 256; ++slot) {
-        if (slot_resources[slot].device_context) {
-            if (dcbaa) dcbaa[slot] = 0;
-            mm::physical::free_frame(slot_resources[slot].device_context);
-            mm::physical::free_frame(slot_resources[slot].input_context);
-            mm::physical::free_frame(slot_resources[slot].ep0_ring);
-            if (slot_resources[slot].descriptor_buffer)
-                mm::physical::free_frame(slot_resources[slot].descriptor_buffer);
-            if (slot_resources[slot].configuration_buffer)
-                mm::physical::free_frame(slot_resources[slot].configuration_buffer);
-            if (slot_resources[slot].bulk_in_ring)
-                mm::physical::free_frame(slot_resources[slot].bulk_in_ring);
-            if (slot_resources[slot].bulk_out_ring)
-                mm::physical::free_frame(slot_resources[slot].bulk_out_ring);
-            slot_resources[slot] = {};
-        }
-    }
+    for(u32 slot=1;slot<256;++slot)
+        if(slot_resources[slot].device_context)release_slot_resources(static_cast<u8>(slot));
+    for(u32 port=0;port<256;++port){port_slots[port]=0;port_seen[port]=false;}
+    port_limit=0;
     if(dcbaa_physical) mm::physical::free_frame(dcbaa_physical);
     if(command_ring_physical) mm::physical::free_frame(command_ring_physical);
     if(event_ring_physical) mm::physical::free_frame(event_ring_physical);
