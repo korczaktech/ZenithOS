@@ -16,8 +16,10 @@ int main() {
     ok &= expect(!initialize(), "scheduler rejects duplicate initialization");
     const auto first_id = create_thread(empty_thread);
     const auto second_id = create_thread(empty_thread);
+    set_test_cpu_id(1);
     const auto third_id = create_thread(empty_thread);
     const auto fourth_id = create_thread(empty_thread);
+    set_test_cpu_id(0);
     ok &= expect(first_id != 0 && second_id != 0 && third_id != 0 && fourth_id != 0 &&
                  first_id != second_id && second_id != third_id && third_id != fourth_id,
                  "thread IDs are unique");
