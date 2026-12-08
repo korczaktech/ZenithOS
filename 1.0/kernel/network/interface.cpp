@@ -25,6 +25,25 @@ UdpBinding udp_bindings[8]{};
 DhcpState dhcp_status = DhcpState::Disabled;
 struct TcpListener { u16 port; TcpHandler handler; void* context; };
 enum class TcpConnectionState : u8 { Closed, SynReceived, Established };
+constexpr u32 kTcpMaximumOutstanding=4;
+constexpr u32 kTcpMaximumReordered=4;
+constexpr u32 kTcpReceiveWindow=4096;
+struct TcpFlight {
+    bool active;
+    u32 sequence;
+    u32 sequence_length;
+    u8 flags;
+    u16 payload_size;
+    u8 retries;
+    u64 last_tick;
+    u8 payload[1460];
+};
+struct TcpReorderedSegment {
+    bool valid;
+    u32 sequence;
+    u16 payload_size;
+    u8 payload[1460];
+};
 struct TcpConnection {
     TcpConnectionState state;
     u32 remote_ipv4;
@@ -43,6 +62,9 @@ struct TcpConnection {
     u64 last_transmit_tick;
     bool transmit_pending;
     u8 unacked_payload[1460];
+    u16 peer_window;
+    TcpFlight flights[kTcpMaximumOutstanding];
+    TcpReorderedSegment reordered[kTcpMaximumReordered];
 };
 TcpListener tcp_listeners[4]{};
 TcpConnection tcp_connections[8]{};
@@ -297,7 +319,7 @@ Status transmit_tcp(u32 destination_ip,const MacAddress& destination_mac,
     u8* tcp=ip+20;
     put16(tcp,source_port); put16(tcp+2,destination_port);
     put32(tcp+4,sequence); put32(tcp+8,acknowledgement);
-    tcp[12]=0x50; tcp[13]=flags; put16(tcp+14,65535); put16(tcp+16,0); put16(tcp+18,0);
+    tcp[12]=0x50; tcp[13]=flags; put16(tcp+14,kTcpReceiveWindow); put16(tcp+16,0); put16(tcp+18,0);
     const auto* input=static_cast<const u8*>(payload);
     for(u16 i=0;i<payload_size;++i) tcp[20+i]=input[i];
     const u16 tcp_size=static_cast<u16>(20+payload_size);
@@ -317,42 +339,62 @@ Status transmit_tcp(u32 destination_ip,const MacAddress& destination_mac,
     return Status::Success;
 }
 
-void remember_tcp_transmission(TcpConnection& connection,u32 sequence,u32 length,
-                               u8 flags,const void* payload,u16 payload_size) {
-    connection.unacked_sequence=sequence;
-    connection.unacked_length=length;
-    connection.unacked_flags=flags;
-    connection.unacked_payload_size=payload_size;
-    const auto* source=static_cast<const u8*>(payload);
-    for(u16 i=0;i<payload_size;++i) connection.unacked_payload[i]=source[i];
-    connection.retransmission_count=0;
-    connection.last_transmit_tick=zenith_interrupt_timer_ticks();
-    connection.transmit_pending=length!=0;
+bool remember_tcp_transmission(TcpConnection& connection,u32 sequence,u32 length,
+                                u8 flags,const void* payload,u16 payload_size) {
+    if(payload_size>1460||(!payload&&payload_size)) return false;
+    for(auto& flight:connection.flights) {
+        if(flight.active) continue;
+        flight={};
+        flight.active=true;
+        flight.sequence=sequence;
+        flight.sequence_length=length;
+        flight.flags=flags;
+        flight.payload_size=payload_size;
+        flight.last_tick=zenith_interrupt_timer_ticks();
+        const auto* source=static_cast<const u8*>(payload);
+        for(u16 i=0;i<payload_size;++i) flight.payload[i]=source[i];
+        return true;
+    }
+    return false;
+}
+void acknowledge_tcp_transmissions(TcpConnection& connection,u32 acknowledgement) {
+    for(auto& flight:connection.flights) {
+        if(!flight.active) continue;
+        const u32 end=flight.sequence+flight.sequence_length;
+        if(static_cast<i32>(acknowledgement-end)>=0&&
+           static_cast<i32>(connection.local_sequence-acknowledgement)>=0)
+            flight.active=false;
+    }
 }
 void poll_tcp_retransmissions() {
     const u64 now=zenith_interrupt_timer_ticks();
     for(auto& connection:tcp_connections) {
-        if(connection.state==TcpConnectionState::Closed||!connection.transmit_pending||
-           now-connection.last_transmit_tick<50) continue;
-        if(connection.retransmission_count>=5) {
-            connection={};
-            ++counters.tcp_timeouts;
-            debug_marker("ZENITH_TCP_RETRANSMIT_TIMEOUT\\n");
-            continue;
+        if(connection.state==TcpConnectionState::Closed) continue;
+        bool expired=false;
+        for(auto& flight:connection.flights) {
+            if(!flight.active||now-flight.last_tick<50) continue;
+            if(flight.retries>=5) {
+                connection={};
+                ++counters.tcp_timeouts;
+                debug_marker("ZENITH_TCP_RETRANSMIT_TIMEOUT\\n");
+                expired=true;
+                break;
+            }
+            const Status result=transmit_tcp(connection.remote_ipv4,connection.remote_mac,
+                connection.local_port,connection.remote_port,flight.sequence,
+                connection.remote_sequence,flight.flags,
+                flight.payload_size?flight.payload:nullptr,flight.payload_size);
+            if(result==Status::Success) {
+                ++flight.retries;
+                flight.last_tick=now;
+                ++counters.tcp_retransmissions;
+                debug_marker("ZENITH_TCP_RETRANSMIT\\n");
+            }
         }
-        const Status result=transmit_tcp(connection.remote_ipv4,connection.remote_mac,
-            connection.local_port,connection.remote_port,connection.unacked_sequence,
-            connection.remote_sequence,connection.unacked_flags,
-            connection.unacked_payload_size?connection.unacked_payload:nullptr,
-            connection.unacked_payload_size);
-        if(result==Status::Success) {
-            ++connection.retransmission_count;
-            connection.last_transmit_tick=now;
-            ++counters.tcp_retransmissions;
-            debug_marker("ZENITH_TCP_RETRANSMIT\\n");
-        }
+        if(expired) continue;
     }
 }
+
 TcpConnection* find_tcp_connection(u32 remote_ip,u16 local_port,u16 remote_port) {
     for(auto& connection:tcp_connections)
         if(connection.state!=TcpConnectionState::Closed&&connection.remote_ipv4==remote_ip&&
