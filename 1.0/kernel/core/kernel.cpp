@@ -241,10 +241,19 @@ extern "C" u8 ap_trampoline_stack[];
 extern "C" u8 ap_trampoline_entry[];
 extern "C" u8 ap_trampoline_apic_id[];
 extern "C" void zenith_interrupts_load_idt();
+extern "C" bool zenith_arch_initialize_cpu_tss(u64 stack_top);
 alignas(16) u8 ap_kernel_stacks[zenith::smp::kMaximumCpus][16*1024]{};
 volatile u32 ap_online_flags[zenith::smp::kMaximumCpus]{};
 extern "C" [[noreturn]] void zenith_smp_ap_entry(u32 apic_id) {
     if(!zenith::arch::x86_64::apic::initialize_local_cpu(apic_id))
+        zenith::arch::x86_64::halt_forever();
+    u64 bootstrap_stack_top=0;
+    for(u32 i=0;i<platform_processor_count;++i)
+        if(platform_processors[i].apic_id==apic_id) {
+            bootstrap_stack_top=reinterpret_cast<u64>(&ap_kernel_stacks[i][sizeof(ap_kernel_stacks[i])]);
+            break;
+        }
+    if(!bootstrap_stack_top||!zenith_arch_initialize_cpu_tss(bootstrap_stack_top))
         zenith::arch::x86_64::halt_forever();
     zenith_interrupts_load_idt();
     if(!zenith::arch::x86_64::apic::initialize_local_timer())
@@ -645,6 +654,7 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     if (zenith::arch::x86_64::zenith_interrupt_self_test() != 0) panic("INTERRUPT_SELF_TEST_FAILED");
     debugcon_write("ZENITH_INTERRUPT_TEST_PASS\n");
     if (!zenith::arch::x86_64::apic::initialize()) panic("LOCAL_APIC_INITIALIZATION_FAILED");
+    if (!zenith_arch_initialize_cpu_tss(0)) panic("BSP_TSS_INITIALIZATION_FAILED");
     if (!zenith::arch::x86_64::apic::self_test()) panic("LOCAL_APIC_SELF_TEST_FAILED");
     debugcon_write("ZENITH_LOCAL_APIC_READY\\n");
     debugcon_write("ZENITH_LOCAL_APIC_IPI_TEST_PASS\\n");
