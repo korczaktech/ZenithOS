@@ -173,7 +173,7 @@ int main(){
  queue_frame(syn,sizeof(syn));processed=0;
  ok&=expect(network::interface::poll(4,&processed)==network::interface::Status::Success&&processed==1,
             "process TCP SYN");
- ok&=expect(transmitted_length==54&&transmitted_frame[47]==0x12,"transmit TCP SYN ACK");
+ ok&=expect(transmitted_length==66&&transmitted_frame[47]==0x12,"transmit TCP SYN ACK");
  std::fprintf(stderr,"TCP_STAGE_SYNACK\\n");
  const u32 first_synack_sequence=read_be32(transmitted_frame+38);
  test_ticks=50;processed=0;(void)network::interface::poll(4,&processed);
