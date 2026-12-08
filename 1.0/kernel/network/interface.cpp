@@ -631,6 +631,149 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
     return Status::Success;
 }
 
+Status handle_tcp_ipv6(const EthernetFrame& ethernet,const Ipv6Packet& ip) {
+    if(!verify_tcp_ipv6_checksum(ip.source,ip.destination,ip.payload,ip.payload_size)) {
+        ++counters.tcp_checksum_errors;++counters.frames_dropped;
+        return Status::Unsupported;
+    }
+    TcpSegment segment{};
+    if(parse_tcp(ip.payload,ip.payload_size,&segment)!=StackStatus::Success||segment.payload_size>1460) {
+        ++counters.frames_dropped;return Status::Unsupported;
+    }
+    ++counters.tcp_segments_received;
+    MacAddress peer{};for(u32 i=0;i<6;++i)peer.bytes[i]=ethernet.source[i];
+    TcpConnection* connection=find_tcp_connection_ipv6(ip.source,segment.destination_port,segment.source_port);
+    const bool syn=(segment.flags&0x02U)!=0;
+    const bool ack=(segment.flags&0x10U)!=0;
+    const bool fin=(segment.flags&0x01U)!=0;
+    const bool rst=(segment.flags&0x04U)!=0;
+    if(rst) { if(connection)*connection={}; return Status::Success; }
+    if(!connection) {
+        if(!syn||ack) return Status::Unsupported;
+        TcpListener6* listener=nullptr;
+        for(auto& item:tcp6_listeners)
+            if(item.handler&&item.port==segment.destination_port) { listener=&item;break; }
+        if(!listener) {
+            (void)transmit_tcp_ipv6(ip.source,peer,segment.destination_port,segment.source_port,
+                                    0,segment.sequence+1,0x14,nullptr,0);
+            return Status::Unsupported;
+        }
+        for(auto& item:tcp_connections)
+            if(item.state==TcpConnectionState::Closed) { connection=&item;break; }
+        if(!connection) return Status::DeviceError;
+        *connection={};
+        connection->state=TcpConnectionState::SynReceived;
+        connection->ipv6=true;
+        for(u32 i=0;i<16;++i)connection->remote_ipv6[i]=ip.source[i];
+        connection->remote_mac=peer;
+        connection->local_port=segment.destination_port;
+        connection->remote_port=segment.source_port;
+        connection->local_sequence=read_timestamp();
+        connection->remote_sequence=segment.sequence+1;
+        connection->peer_window=segment.window;
+        connection->congestion_window=5840U;
+        connection->slow_start_threshold=65535U;
+        connection->last_acknowledgement=connection->local_sequence;
+        connection->retransmission_timeout=50U;
+        connection->handler6=listener->handler;
+        connection->context=listener->context;
+        if(transmit_tcp_ipv6(ip.source,peer,segment.destination_port,segment.source_port,
+                             connection->local_sequence,connection->remote_sequence,0x12,nullptr,0)!=Status::Success||
+           !remember_tcp_transmission(*connection,connection->local_sequence,1,0x12,nullptr,0)) {
+            *connection={};return Status::DeviceError;
+        }
+        ++connection->local_sequence;
+        return Status::Success;
+    }
+    connection->remote_mac=peer;
+    if(connection->state==TcpConnectionState::SynReceived) {
+        if(syn) {
+            (void)transmit_tcp_ipv6(ip.source,peer,connection->local_port,connection->remote_port,
+                                    connection->local_sequence-1,connection->remote_sequence,0x12,nullptr,0);
+            return Status::Success;
+        }
+        if(!ack||segment.acknowledgement!=connection->local_sequence||
+           segment.sequence!=connection->remote_sequence) return Status::Unsupported;
+        connection->peer_window=segment.window;
+        (void)acknowledge_tcp_transmissions(*connection,segment.acknowledgement);
+        connection->last_acknowledgement=segment.acknowledgement;
+        connection->state=TcpConnectionState::Established;
+        ++counters.tcp_connections_accepted;
+        return Status::Success;
+    }
+    if(connection->state!=TcpConnectionState::Established) return Status::Unsupported;
+    if(ack) {
+        if(static_cast<i32>(segment.acknowledgement-connection->local_sequence)>0)
+            return Status::Unsupported;
+        connection->peer_window=segment.window;
+        if(segment.acknowledgement==connection->last_acknowledgement) {
+            ++connection->duplicate_ack_count;
+            if(connection->duplicate_ack_count==3) {
+                connection->slow_start_threshold=connection->congestion_window/2U;
+                if(connection->slow_start_threshold<2920U)connection->slow_start_threshold=2920U;
+                connection->congestion_window=connection->slow_start_threshold+4380U;
+                fast_retransmit(*connection);
+            }
+        } else if(static_cast<i32>(segment.acknowledgement-connection->last_acknowledgement)>0) {
+            const u32 newly_acked=acknowledge_tcp_transmissions(*connection,segment.acknowledgement);
+            connection->last_acknowledgement=segment.acknowledgement;
+            connection->duplicate_ack_count=0;
+            connection->retransmission_timeout=50U;
+            if(newly_acked) {
+                if(connection->congestion_window<connection->slow_start_threshold)
+                    connection->congestion_window+=newly_acked;
+                else {
+                    const u32 increase=(1460U*newly_acked)/connection->congestion_window;
+                    connection->congestion_window+=increase?increase:1U;
+                }
+            }
+        }
+    }
+    if(segment.payload_size||fin) {
+        const u32 expected=connection->remote_sequence;
+        if(segment.sequence==expected) {
+            if(segment.payload_size) {
+                connection->remote_sequence+=static_cast<u32>(segment.payload_size);
+                if(connection->handler6)
+                    connection->handler6(connection->local_port,ip.source,segment.source_port,
+                                          segment.payload,static_cast<u16>(segment.payload_size),connection->context);
+            }
+            for(u32 drained=0;drained<kTcpMaximumReordered;++drained) {
+                TcpReorderedSegment* ready=nullptr;
+                for(auto& pending:connection->reordered)
+                    if(pending.valid&&pending.sequence==connection->remote_sequence) { ready=&pending;break; }
+                if(!ready)break;
+                connection->remote_sequence+=ready->payload_size;
+                if(connection->handler6)
+                    connection->handler6(connection->local_port,ip.source,segment.source_port,
+                                          ready->payload,ready->payload_size,connection->context);
+                ready->valid=false;
+            }
+            if(fin) {
+                ++connection->remote_sequence;
+                (void)transmit_tcp_ipv6(ip.source,peer,connection->local_port,connection->remote_port,
+                                        connection->local_sequence,connection->remote_sequence,0x10,nullptr,0);
+                *connection={};
+                return Status::Success;
+            }
+        } else if(static_cast<i32>(segment.sequence-expected)>0&&
+                  static_cast<u32>(segment.sequence-expected)<=kTcpReceiveWindow&&segment.payload_size) {
+            for(auto& pending:connection->reordered) {
+                if(pending.valid&&pending.sequence==segment.sequence) break;
+                if(!pending.valid) {
+                    pending.valid=true;pending.sequence=segment.sequence;
+                    pending.payload_size=static_cast<u16>(segment.payload_size);
+                    for(u16 i=0;i<pending.payload_size;++i)pending.payload[i]=segment.payload[i];
+                    break;
+                }
+            }
+        }
+        (void)transmit_tcp_ipv6(ip.source,peer,connection->local_port,connection->remote_port,
+                                connection->local_sequence,connection->remote_sequence,0x10,nullptr,0);
+    }
+    return Status::Success;
+}
+
 Status transmit_udp(u32 source_ip, u32 destination_ip, const MacAddress& destination_mac,
                     u16 source_port, u16 destination_port, const void* payload, u16 payload_size) {
     if ((!payload && payload_size) || payload_size > 1472) return Status::InvalidArgument;
