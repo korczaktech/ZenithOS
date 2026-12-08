@@ -105,10 +105,8 @@ bool prepare_tone() {
         auto* samples = static_cast<i16*>(dma_pointer(pcm_physical[descriptor]));
         if (!samples) { release_dma(); return false; }
         for (u32 frame=0; frame<1024; ++frame) {
-            const u32 phase = ((descriptor*1024U+frame)*kSampleRate/109U)%kSampleRate;
-            const i16 sample = phase < (kSampleRate/2U) ? 12000 : -12000;
-            samples[frame*2U] = sample;
-            samples[frame*2U+1U] = sample;
+            samples[frame*2U] = 0;
+            samples[frame*2U+1U] = 0;
         }
         bdl[descriptor] = {static_cast<u32>(pcm_physical[descriptor]),2048U,static_cast<u16>(1U<<15)};
     }
@@ -144,6 +142,32 @@ bool start_playback() {
         release_dma();
         return false;
     }
+    return true;
+}
+bool refill_descriptor(u32 descriptor) {
+    if(descriptor>=kDescriptors||!bdl_physical||!pcm_physical[descriptor]) return false;
+    auto* bdl=static_cast<BufferDescriptor*>(dma_pointer(bdl_physical));
+    auto* samples=static_cast<i16*>(dma_pointer(pcm_physical[descriptor]));
+    if(!bdl||!samples) return false;
+    bool supplied_audio=false;
+    for(u32 frame=0;frame<kFramesPerDescriptor;++frame) {
+        if(queue_count) {
+            samples[frame*2]=sample_queue[queue_head*2];
+            samples[frame*2+1]=sample_queue[queue_head*2+1];
+            queue_head=(queue_head+1)%kQueueCapacityFrames;
+            --queue_count;
+            supplied_audio=true;
+        } else {
+            samples[frame*2]=0;
+            samples[frame*2+1]=0;
+        }
+    }
+    bdl[descriptor]={static_cast<u32>(pcm_physical[descriptor]),2048U,static_cast<u16>(1U<<15)};
+    info.queued_frames=queue_count;
+    if(supplied_audio) ++info.queued_batches_started;
+    else ++info.underruns;
+    asm volatile("" ::: "memory");
+    out8(static_cast<u16>(busmaster_base+kBmPoLvi),static_cast<u8>(descriptor));
     return true;
 }
 bool start_queued_playback() {
@@ -227,8 +251,12 @@ void poll() {
     const u8 current=in8(static_cast<u16>(busmaster_base+kBmPoCiv));
     const u16 status=in16(static_cast<u16>(busmaster_base+kBmPoSr));
     if(current!=last_descriptor) {
-        const u8 delta=static_cast<u8>((current+ kDescriptors-last_descriptor)%kDescriptors);
+        const u8 delta=static_cast<u8>((current+kDescriptors-last_descriptor)%kDescriptors);
         info.descriptors_completed+=delta;
+        for(u32 completed=0;completed<delta;++completed) {
+            const u32 descriptor=(last_descriptor+completed)%kDescriptors;
+            (void)refill_descriptor(descriptor);
+        }
         last_descriptor=current;
         info.current_descriptor=current;
     }
