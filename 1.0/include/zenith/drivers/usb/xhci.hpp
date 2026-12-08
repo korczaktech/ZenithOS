@@ -8,4 +8,6 @@ const Driver* driver();
 bool ready();
 Information information();
 bool block_device(storage::BlockDevice* output);
+u32 block_device_count();
+bool block_device_at(u32 index, storage::BlockDevice* output);
 }
