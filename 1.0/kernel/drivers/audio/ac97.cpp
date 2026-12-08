@@ -241,7 +241,7 @@ u32 write_pcm(const void* input,u32 frames,u8 channels,SampleFormat format) {
     zenith::kernel::synchronization::LockGuard guard(audio_lock);
     if(!initialized||!input||!frames||(channels!=1&&channels!=2)) return 0;
     u32 bytes_per_sample=0;
-    audio::SampleEncoding encoding{};
+    zenith::audio::SampleEncoding encoding{};
     switch(format) {
         case SampleFormat::Unsigned8: bytes_per_sample=1;encoding=audio::SampleEncoding::Unsigned8;break;
         case SampleFormat::Signed16: bytes_per_sample=2;encoding=audio::SampleEncoding::Signed16;break;
@@ -255,7 +255,7 @@ u32 write_pcm(const void* input,u32 frames,u8 channels,SampleFormat format) {
     for(u32 frame=0;frame<accepted;++frame) {
         const u8* source=bytes+static_cast<u64>(frame)*channels*bytes_per_sample;
         i16 left=0,right=0;
-        if(!audio::convert_sample_to_s16(source,encoding,&left)) return frame;
+        if(!zenith::audio::convert_sample_to_s16(source,encoding,&left)) return 0;
         if(channels==2&&!audio::convert_sample_to_s16(source+bytes_per_sample,encoding,&right)) return frame;
         if(channels==1) right=left;
         sample_queue[queue_tail*2]=left;
