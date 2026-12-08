@@ -59,7 +59,8 @@ u32 xhci_doorbell_offset = 0;
 u32 xhci_runtime_offset = 0;
 u32 xhci_operational_offset = 0;
 u32 xhci_context_size = 32;
-struct SlotResources { u64 device_context; u64 input_context; u64 ep0_ring; u64 descriptor_buffer; u64 configuration_buffer; u32 ep0_enqueue_index; u8 configuration_value; u8 mass_storage_interface; u8 bulk_in_endpoint; u8 bulk_out_endpoint; u16 bulk_in_packet; u16 bulk_out_packet; u64 bulk_in_ring; u64 bulk_out_ring; u32 bulk_in_enqueue_index; u32 bulk_out_enqueue_index; u8 bulk_in_cycle; u8 bulk_out_cycle; u32 block_size; u64 block_count; bool media_ready; };
+struct LunResources { u32 block_size; u64 block_count; bool media_ready; };
+struct SlotResources { u64 device_context; u64 input_context; u64 ep0_ring; u64 descriptor_buffer; u64 configuration_buffer; u32 ep0_enqueue_index; u8 configuration_value; u8 mass_storage_interface; u8 bulk_in_endpoint; u8 bulk_out_endpoint; u16 bulk_in_packet; u16 bulk_out_packet; u64 bulk_in_ring; u64 bulk_out_ring; u32 bulk_in_enqueue_index; u32 bulk_out_enqueue_index; u8 bulk_in_cycle; u8 bulk_out_cycle; u8 max_lun; LunResources luns[8]; u32 block_size; u64 block_count; bool media_ready; };
 SlotResources slot_resources[256]{};
 Information info{};
 bool controller_ready = false;
@@ -322,13 +323,13 @@ struct __attribute__((packed)) CommandStatusWrapper {
 };
 static_assert(sizeof(CommandBlockWrapper)==31);
 static_assert(sizeof(CommandStatusWrapper)==13);
-bool execute_scsi_command(u8 slot_id,u32 tag,const u8* command,u8 command_length,
+bool execute_scsi_command(u8 slot_id,u8 lun,u32 tag,const u8* command,u8 command_length,
                           u32 transfer_length,bool data_in,u64 cbw_physical,
                           u64 data_physical,u64 csw_physical) {
     auto* cbw=static_cast<CommandBlockWrapper*>(dma_ptr(cbw_physical));
     auto* csw=static_cast<CommandStatusWrapper*>(dma_ptr(csw_physical));
     if(!cbw||!csw||!command||!command_length||command_length>16) return false;
-    *cbw={0x43425355U,tag,transfer_length,static_cast<u8>(transfer_length&&data_in?0x80U:0),0,command_length,{}};
+    *cbw={0x43425355U,tag,transfer_length,static_cast<u8>(transfer_length&&data_in?0x80U:0),lun,command_length,{}};
     for(u8 i=0;i<command_length;++i) cbw->command[i]=command[i];
     asm volatile("" ::: "memory");
     if(!bulk_transfer(slot_id,false,cbw_physical,sizeof(CommandBlockWrapper))) {
@@ -362,42 +363,57 @@ bool probe_mass_storage(u8 slot_id) {
         if(csw)mm::physical::free_frame(csw);
         return false;
     }
-    const u8 inquiry[6]={0x12,0,0,0,36,0};
-    const bool inquiry_ok=execute_scsi_command(slot_id,1,inquiry,6,36,true,cbw,data,csw);
-    if(inquiry_ok) debug_marker("XHCI_SCSI_INQUIRY_OK\\n"); else debug_marker("XHCI_SCSI_INQUIRY_FAILED\\n");
-    const u8 capacity[10]={0x25,0,0,0,0,0,0,0,0,0};
-    const bool capacity_ok=inquiry_ok&&execute_scsi_command(slot_id,2,capacity,10,8,true,cbw,data,csw);
-    if(inquiry_ok) { if(capacity_ok) debug_marker("XHCI_SCSI_CAPACITY_OK\\n"); else debug_marker("XHCI_SCSI_CAPACITY_FAILED\\n"); }
-    bool sector_read_ok=false;
-    if(capacity_ok) {
+    SlotResources& resources=slot_resources[slot_id];
+    u8 max_lun=0;
+    const u64 get_max_lun=0xA1ULL|(0xFEULL<<8)|
+        (static_cast<u64>(resources.mass_storage_interface)<<32)|(1ULL<<48);
+    if(control_in(slot_id,get_max_lun,1,data)) {
         const auto* response=static_cast<const u8*>(dma_ptr(data));
-        if(response) {
-            const u32 last_lba=(static_cast<u32>(response[0])<<24)|(static_cast<u32>(response[1])<<16)|
-                               (static_cast<u32>(response[2])<<8)|response[3];
-            const u32 block_size=(static_cast<u32>(response[4])<<24)|(static_cast<u32>(response[5])<<16)|
-                                 (static_cast<u32>(response[6])<<8)|response[7];
-            if(block_size==512U&&last_lba!=0xFFFFFFFFU) {
-                slot_resources[slot_id].block_size=block_size;
-                slot_resources[slot_id].block_count=static_cast<u64>(last_lba)+1;
-                info.mass_storage_capacity_blocks=slot_resources[slot_id].block_count;
-                info.mass_storage_block_size=block_size;
-                const u8 read10[10]={0x28,0,0,0,0,0,0,0,1,0};
-                const bool read_ok=execute_scsi_command(slot_id,3,read10,10,512,true,cbw,data,csw);
-                if(read_ok) {
-                    sector_read_ok=true;
-                    slot_resources[slot_id].media_ready=true;
-                    ++info.mass_storage_ready_devices;
-                    ++info.mass_storage_media_ready;
-                    ++info.mass_storage_sectors_read;
-                    debug_marker("XHCI_USB_MASS_STORAGE_READ10_OK\\n");
-                    debug_marker("XHCI_USB_MASS_STORAGE_READY\\n");
-                }
-            }
+        if(response&&response[0]<8) max_lun=response[0];
+        else if(response) max_lun=7;
+    }
+    resources.max_lun=max_lun;
+    bool any_ready=false;
+    const u8 inquiry[6]={0x12,0,0,36,0,0};
+    const u8 capacity[10]={0x25,0,0,0,0,0,0,0,0,0};
+    const u8 read10[10]={0x28,0,0,0,0,0,0,0,1,0};
+    for(u8 lun=0;lun<=max_lun;++lun) {
+        if(!execute_scsi_command(slot_id,lun,static_cast<u32>(1+lun*3),inquiry,6,36,true,cbw,data,csw))
+            continue;
+        if(!execute_scsi_command(slot_id,lun,static_cast<u32>(2+lun*3),capacity,10,8,true,cbw,data,csw))
+            continue;
+        const auto* response=static_cast<const u8*>(dma_ptr(data));
+        if(!response) continue;
+        const u32 last_lba=(static_cast<u32>(response[0])<<24)|(static_cast<u32>(response[1])<<16)|
+                           (static_cast<u32>(response[2])<<8)|response[3];
+        const u32 block_size=(static_cast<u32>(response[4])<<24)|(static_cast<u32>(response[5])<<16)|
+                             (static_cast<u32>(response[6])<<8)|response[7];
+        if(block_size!=512U||last_lba==0xFFFFFFFFU) continue;
+        LunResources& media=resources.luns[lun];
+        media.block_size=block_size;
+        media.block_count=static_cast<u64>(last_lba)+1;
+        if(!execute_scsi_command(slot_id,lun,static_cast<u32>(3+lun*3),read10,10,512,true,cbw,data,csw))
+            continue;
+        media.media_ready=true;
+        any_ready=true;
+        ++info.mass_storage_ready_devices;
+        ++info.mass_storage_media_ready;
+        ++info.mass_storage_sectors_read;
+        if(lun==0) {
+            resources.block_size=media.block_size;
+            resources.block_count=media.block_count;
+            resources.media_ready=true;
         }
+        if(!info.mass_storage_capacity_blocks) {
+            info.mass_storage_capacity_blocks=media.block_count;
+            info.mass_storage_block_size=media.block_size;
+        }
+        debug_marker("XHCI_USB_MASS_STORAGE_LUN_READY\\n");
     }
     mm::physical::free_frame(cbw);mm::physical::free_frame(data);mm::physical::free_frame(csw);
-    return capacity_ok&&sector_read_ok&&slot_resources[slot_id].block_size==512U&&slot_resources[slot_id].block_count>0;
+    return any_ready;
 }
+
 bool configure_mass_storage(u8 slot_id) {
     SlotResources& resources=slot_resources[slot_id];
     if(!slot_id||!resources.bulk_in_endpoint||!resources.bulk_out_endpoint||
