@@ -374,7 +374,7 @@ bool probe_mass_storage(u8 slot_id) {
     }
     resources.max_lun=max_lun;
     bool any_ready=false;
-    const u8 inquiry[6]={0x12,0,0,36,0,0};
+    const u8 inquiry[6]={0x12,0,0,0,36,0};
     const u8 capacity[10]={0x25,0,0,0,0,0,0,0,0,0};
     const u8 read10[10]={0x28,0,0,0,0,0,0,0,1,0};
     for(u8 lun=0;lun<=max_lun;++lun) {
@@ -807,11 +807,14 @@ const Driver* driver(){return &kDriver;}
 namespace {
 storage::BlockStatus usb_mass_storage_read(void* context,u64 lba,u32 count,void* output) {
     zenith::kernel::synchronization::LockGuard guard(controller_lock);
-    const u8 slot=static_cast<u8>(reinterpret_cast<u64>(context));
-    if(!slot||!output||!count||count>32) return storage::BlockStatus::InvalidArgument;
+    const u64 encoded=reinterpret_cast<u64>(context);
+    const u8 slot=static_cast<u8>((encoded>>8)&0xFFU);
+    const u8 lun=static_cast<u8>(encoded&0xFFU);
+    if(!slot||lun>=8||!output||!count||count>32) return storage::BlockStatus::InvalidArgument;
     SlotResources& resources=slot_resources[slot];
-    if(!resources.media_ready||!resources.block_size||resources.block_size!=512U||lba>=resources.block_count||
-       static_cast<u64>(count)>resources.block_count-lba||lba>0xFFFFFFFFULL||
+    LunResources& media=resources.luns[lun];
+    if(!media.media_ready||media.block_size!=512U||lba>=media.block_count||
+       static_cast<u64>(count)>media.block_count-lba||lba>0xFFFFFFFFULL||
        static_cast<u64>(count)>0x100000000ULL-lba) return storage::BlockStatus::OutOfRange;
     u64 cbw=0,data=0,csw=0;
     if(!allocate_page(&cbw)||!allocate_page(&data)||!allocate_page(&csw)) {
@@ -827,7 +830,7 @@ storage::BlockStatus usb_mass_storage_read(void* context,u64 lba,u32 count,void*
         const u32 sector=static_cast<u32>(lba+i);
         const u8 cdb[10]={0x28,0,static_cast<u8>(sector>>24),static_cast<u8>(sector>>16),
                           static_cast<u8>(sector>>8),static_cast<u8>(sector),0,0,1,0};
-        ok=execute_scsi_command(slot,tag++,cdb,10,512,true,cbw,data,csw);
+        ok=execute_scsi_command(slot,lun,tag++,cdb,10,512,true,cbw,data,csw);
         if(ok) {
             const auto* source=static_cast<const u8*>(dma_ptr(data));
             if(!source) ok=false;
@@ -840,16 +843,20 @@ storage::BlockStatus usb_mass_storage_read(void* context,u64 lba,u32 count,void*
 }
 storage::BlockStatus usb_mass_storage_write(void* context,u64 lba,u32 count,const void* input) {
     zenith::kernel::synchronization::LockGuard guard(controller_lock);
-    const u8 slot=static_cast<u8>(reinterpret_cast<u64>(context));
-    if(!slot||!input||!count||count>32) return storage::BlockStatus::InvalidArgument;
-    SlotResources& resources=slot_resources[slot];
-    if(!resources.media_ready||resources.block_size!=512U||lba>=resources.block_count||
-       static_cast<u64>(count)>resources.block_count-lba||lba>0xFFFFFFFFULL||
+    const u64 encoded=reinterpret_cast<u64>(context);
+    const u8 slot=static_cast<u8>((encoded>>8)&0xFFU);
+    const u8 lun=static_cast<u8>(encoded&0xFFU);
+    if(!slot||lun>=8||!input||!count||count>32) return storage::BlockStatus::InvalidArgument;
+    LunResources& media=slot_resources[slot].luns[lun];
+    if(!media.media_ready||media.block_size!=512U||lba>=media.block_count||
+       static_cast<u64>(count)>media.block_count-lba||lba>0xFFFFFFFFULL||
        static_cast<u64>(count)>0x100000000ULL-lba) return storage::BlockStatus::OutOfRange;
     u64 cbw=0,data=0,csw=0;
     if(!allocate_page(&cbw)||!allocate_page(&data)||!allocate_page(&csw)) {
-        if(cbw)mm::physical::free_frame(cbw); if(data)mm::physical::free_frame(data);
-        if(csw)mm::physical::free_frame(csw); return storage::BlockStatus::IoError;
+        if(cbw)mm::physical::free_frame(cbw);
+        if(data)mm::physical::free_frame(data);
+        if(csw)mm::physical::free_frame(csw);
+        return storage::BlockStatus::IoError;
     }
     const auto* source=static_cast<const u8*>(input);
     auto* dma=static_cast<u8*>(dma_ptr(data));
@@ -860,15 +867,18 @@ storage::BlockStatus usb_mass_storage_write(void* context,u64 lba,u32 count,cons
         const u32 sector=static_cast<u32>(lba+i);
         const u8 cdb[10]={0x2A,0,static_cast<u8>(sector>>24),static_cast<u8>(sector>>16),
                           static_cast<u8>(sector>>8),static_cast<u8>(sector),0,0,1,0};
-        ok=execute_scsi_command(slot,tag++,cdb,10,512,false,cbw,data,csw);
+        ok=execute_scsi_command(slot,lun,tag++,cdb,10,512,false,cbw,data,csw);
     }
     mm::physical::free_frame(cbw);mm::physical::free_frame(data);mm::physical::free_frame(csw);
     return ok?storage::BlockStatus::Success:storage::BlockStatus::IoError;
 }
 storage::BlockStatus usb_mass_storage_flush(void* context) {
     zenith::kernel::synchronization::LockGuard guard(controller_lock);
-    const u8 slot=static_cast<u8>(reinterpret_cast<u64>(context));
-    if(!slot||!slot_resources[slot].media_ready||!slot_resources[slot].block_size) return storage::BlockStatus::InvalidArgument;
+    const u64 encoded=reinterpret_cast<u64>(context);
+    const u8 slot=static_cast<u8>((encoded>>8)&0xFFU);
+    const u8 lun=static_cast<u8>(encoded&0xFFU);
+    if(!slot||lun>=8||!slot_resources[slot].luns[lun].media_ready)
+        return storage::BlockStatus::InvalidArgument;
     u64 cbw=0,csw=0;
     if(!allocate_page(&cbw)||!allocate_page(&csw)) {
         if(cbw) mm::physical::free_frame(cbw);
@@ -877,10 +887,11 @@ storage::BlockStatus usb_mass_storage_flush(void* context) {
     }
     const u8 cdb[10]={0x35,0,0,0,0,0,0,0,0,0};
     static u32 tag=2000;
-    const bool ok=execute_scsi_command(slot,tag++,cdb,10,0,false,cbw,0,csw);
+    const bool ok=execute_scsi_command(slot,lun,tag++,cdb,10,0,false,cbw,0,csw);
     mm::physical::free_frame(cbw);mm::physical::free_frame(csw);
     return ok?storage::BlockStatus::Success:storage::BlockStatus::IoError;
 }
+
 }
 bool block_device(storage::BlockDevice* output) {
     zenith::kernel::synchronization::LockGuard guard(controller_lock);
