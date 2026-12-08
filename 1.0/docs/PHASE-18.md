@@ -28,6 +28,8 @@ Foi adicionado um driver inicial para Intel 82540EM (PCI `8086:100E`), usado pel
 
 ## Testes
 
+O teste `scheduler-and-spinlock-test` simula dois APIC IDs e verifica contextos correntes independentes, atribuição de threads e round-robin por CPU.
+
 O teste `phase18-advanced-resource-foundations` verifica:
 - parsing Ethernet/IPv4/IPv6/UDP, limites e checksum IPv4;
 - parsing IPv6 com cabeçalho Hop-by-Hop, limite de cabeçalhos de extensão e rejeição de fragmentos que exigem reassembly; checksums UDPv6/TCPv6 com pseudo-cabeçalho;
