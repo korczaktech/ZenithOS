@@ -243,7 +243,7 @@ u32 write_pcm(const void* input,u32 frames,u8 channels,SampleFormat format) {
     u32 bytes_per_sample=0;
     zenith::audio::SampleEncoding encoding{};
     switch(format) {
-        case SampleFormat::Unsigned8: bytes_per_sample=1;encoding=audio::SampleEncoding::Unsigned8;break;
+        case SampleFormat::Unsigned8: bytes_per_sample=1;encoding=zenith::audio::SampleEncoding::Unsigned8;break;
         case SampleFormat::Signed16: bytes_per_sample=2;encoding=audio::SampleEncoding::Signed16;break;
         case SampleFormat::Signed24: bytes_per_sample=3;encoding=audio::SampleEncoding::Signed24;break;
         case SampleFormat::Signed32: bytes_per_sample=4;encoding=audio::SampleEncoding::Signed32;break;
@@ -256,7 +256,7 @@ u32 write_pcm(const void* input,u32 frames,u8 channels,SampleFormat format) {
         const u8* source=bytes+static_cast<u64>(frame)*channels*bytes_per_sample;
         i16 left=0,right=0;
         if(!zenith::audio::convert_sample_to_s16(source,encoding,&left)) return 0;
-        if(channels==2&&!audio::convert_sample_to_s16(source+bytes_per_sample,encoding,&right)) return frame;
+        if(channels==2&&!zenith::audio::convert_sample_to_s16(source+bytes_per_sample,encoding,&right)) return 0;
         if(channels==1) right=left;
         sample_queue[queue_tail*2]=left;
         sample_queue[queue_tail*2+1]=right;
