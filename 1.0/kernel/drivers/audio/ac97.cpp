@@ -236,20 +236,63 @@ const Driver kDriver{"intel-ac97",
 const Driver* driver(){return &kDriver;}
 bool ready(){zenith::kernel::synchronization::LockGuard guard(audio_lock);return initialized;}
 Information information(){zenith::kernel::synchronization::LockGuard guard(audio_lock);return info;}
-u32 write_samples(const i16* input,u32 frames) {
+namespace {
+i16 convert_pcm_sample(const u8* source,SampleFormat format) {
+    switch(format) {
+        case SampleFormat::Unsigned8:
+            return static_cast<i16>((static_cast<i32>(source[0])-128)<<8);
+        case SampleFormat::Signed16:
+            return static_cast<i16>(static_cast<u16>(source[0])|
+                                    (static_cast<u16>(source[1])<<8));
+        case SampleFormat::Signed24: {
+            u32 value=static_cast<u32>(source[0])|
+                      (static_cast<u32>(source[1])<<8)|
+                      (static_cast<u32>(source[2])<<16);
+            const i32 signed_value=(value&0x800000U)?
+                static_cast<i32>(value|0xFF000000U):static_cast<i32>(value);
+            return static_cast<i16>(signed_value>>8);
+        }
+        case SampleFormat::Signed32: {
+            const u32 value=static_cast<u32>(source[0])|
+                            (static_cast<u32>(source[1])<<8)|
+                            (static_cast<u32>(source[2])<<16)|
+                            (static_cast<u32>(source[3])<<24);
+            return static_cast<i16>(static_cast<i32>(value)>>16);
+        }
+    }
+    return 0;
+}
+}
+u32 write_pcm(const void* input,u32 frames,u8 channels,SampleFormat format) {
     zenith::kernel::synchronization::LockGuard guard(audio_lock);
-    if(!initialized||!input||!frames) return 0;
+    if(!initialized||!input||!frames||(channels!=1&&channels!=2)) return 0;
+    u32 bytes_per_sample=0;
+    switch(format) {
+        case SampleFormat::Unsigned8: bytes_per_sample=1;break;
+        case SampleFormat::Signed16: bytes_per_sample=2;break;
+        case SampleFormat::Signed24: bytes_per_sample=3;break;
+        case SampleFormat::Signed32: bytes_per_sample=4;break;
+        default: return 0;
+    }
     const u32 available=kQueueCapacityFrames-queue_count;
     const u32 accepted=frames<available?frames:available;
-    for(u32 i=0;i<accepted;++i) {
-        sample_queue[queue_tail*2]=input[i*2];
-        sample_queue[queue_tail*2+1]=input[i*2+1];
+    const auto* bytes=static_cast<const u8*>(input);
+    for(u32 frame=0;frame<accepted;++frame) {
+        const u8* source=bytes+static_cast<u64>(frame)*channels*bytes_per_sample;
+        const i16 left=convert_pcm_sample(source,format);
+        const i16 right=channels==2?convert_pcm_sample(source+bytes_per_sample,format):left;
+        sample_queue[queue_tail*2]=left;
+        sample_queue[queue_tail*2+1]=right;
         queue_tail=(queue_tail+1)%kQueueCapacityFrames;
     }
     queue_count+=accepted;
     info.queued_frames=queue_count;
     return accepted;
 }
+u32 write_samples(const i16* input,u32 frames) {
+    return write_pcm(input,frames,2,SampleFormat::Signed16);
+}
+
 u32 queued_frames() { zenith::kernel::synchronization::LockGuard guard(audio_lock); return queue_count; }
 bool set_volume(u8 percent) {
     zenith::kernel::synchronization::LockGuard guard(audio_lock);
