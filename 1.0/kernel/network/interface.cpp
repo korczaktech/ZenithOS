@@ -228,7 +228,8 @@ Status handle_ipv6(const EthernetFrame& ethernet) {
         return transmit_neighbor_advertisement(ethernet,ip,icmp);
     }
     if(icmp[0]==136) {
-        if(ip.hop_limit!=255||ip.payload_size<24||multicast_ipv6(icmp+8)) return Status::Unsupported;
+        if(ip.hop_limit!=255||ip.payload_size<24||zero_ipv6(ip.source)||
+           multicast_ipv6(ip.source)||multicast_ipv6(icmp+8)) return Status::Unsupported;
         u64 option=24;
         bool target_option=false;
         u8 target_mac[6]{};
@@ -238,7 +239,10 @@ Status handle_ipv6(const EthernetFrame& ethernet) {
             if(option_size>ip.payload_size-option) return Status::Unsupported;
             if(icmp[option]==2) {
                 if(option_size!=8) return Status::Unsupported;
-                for(u32 i=0;i<6;++i) target_mac[i]=icmp[option+2+i];
+                for(u32 i=0;i<6;++i) {
+                    target_mac[i]=icmp[option+2+i];
+                    if(target_mac[i]!=ethernet.source[i]) return Status::Unsupported;
+                }
                 target_option=true;
             }
             option+=option_size;
