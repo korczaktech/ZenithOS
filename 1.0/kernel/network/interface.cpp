@@ -671,7 +671,8 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
         }
         if(!ack||segment.acknowledgement!=connection->local_sequence||
            segment.sequence!=connection->remote_sequence) return Status::Unsupported;
-        connection->peer_window=segment.window;
+        connection->peer_window=static_cast<u32>(segment.window) <<
+            (connection->window_scaling_negotiated?connection->peer_window_scale:0);
         (void)acknowledge_tcp_transmissions(*connection,segment.acknowledgement);
         connection->last_acknowledgement=segment.acknowledgement;
         connection->state=TcpConnectionState::Established;
@@ -1286,10 +1287,9 @@ Status send_tcp(u16 local_port,u32 remote_ip,u16 remote_port,const void* payload
         debug_marker("ZENITH_TCP_SEND_NO_CONNECTION\\n");
         return Status::Unsupported;
     }
-    if(!size) return transmit_tcp(remote_ip,connection->remote_mac,local_port,remote_port,
-                                  connection->local_sequence,connection->remote_sequence,
-                                  0x10,nullptr,0);
-    const u32 segments=(static_cast<u32>(size)+1459U)/1460U;
+    if(!size) return transmit_tcp_connection_ack(*connection);
+    const u32 mss=connection->peer_mss?connection->peer_mss:1460U;
+    const u32 segments=(static_cast<u32>(size)+mss-1U)/mss;
     u32 free_flights=0,outstanding_bytes=0;
     for(const auto& flight:connection->flights) {
         if(!flight.active) ++free_flights;
