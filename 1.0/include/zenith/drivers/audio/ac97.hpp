@@ -1,6 +1,7 @@
 #pragma once
 #include <zenith/drivers/device.hpp>
 namespace zenith::drivers::audio::ac97 {
+enum class SampleFormat : u8 { Unsigned8, Signed16, Signed24, Signed32 };
 struct Information {
     u16 codec_vendor;
     u16 codec_device;
@@ -19,6 +20,7 @@ const Driver* driver();
 bool ready();
 Information information();
 u32 write_samples(const i16* interleaved_stereo, u32 frames);
+u32 write_pcm(const void* samples, u32 frames, u8 channels, SampleFormat format);
 u32 queued_frames();
 bool set_volume(u8 percent);
 void poll();
