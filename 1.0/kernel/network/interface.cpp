@@ -1336,6 +1336,18 @@ Status bind_udp(u16 port,UdpHandler handler,void* context) {
     for(u32 i=0;i<8;++i) if(!udp_bindings[i].handler) { udp_bindings[i]={port,handler,context}; return Status::Success; }
     return Status::DeviceError;
 }
+Status unbind_udp(u16 port,void* context) {
+    if(!active||!port) return Status::InvalidArgument;
+    for(auto& binding:udp_bindings)
+        if(binding.handler&&binding.port==port&&binding.context==context) { binding={};return Status::Success; }
+    return Status::Unsupported;
+}
+Status unbind_udp_ipv6(u16 port,void* context) {
+    if(!active||!port) return Status::InvalidArgument;
+    for(auto& binding:udp6_bindings)
+        if(binding.handler&&binding.port==port&&binding.context==context) { binding={};return Status::Success; }
+    return Status::Unsupported;
+}
 Status send_udp(u32 destination,const MacAddress& mac,u16 source_port,u16 destination_port,
                 const void* payload,u16 size) {
     if(!active) return Status::NotInitialized;
@@ -1489,6 +1501,23 @@ Status send_tcp(u16 local_port,u32 remote_ip,u16 remote_port,const void* payload
     return Status::Success;
 }
 
+Status close_tcp(u16 local_port,u32 remote_ipv4,u16 remote_port) {
+    TcpConnection* connection=find_tcp_connection(remote_ipv4,local_port,remote_port);
+    if(!connection) return Status::Unsupported;
+    (void)transmit_tcp_connection(*connection,connection->local_sequence,
+                                  connection->remote_sequence,0x11,nullptr,0);
+    *connection={};
+    return Status::Success;
+}
+Status close_tcp_ipv6(u16 local_port,const u8 remote_ipv6[16],u16 remote_port) {
+    if(!remote_ipv6) return Status::InvalidArgument;
+    TcpConnection* connection=find_tcp_connection_ipv6(remote_ipv6,local_port,remote_port);
+    if(!connection) return Status::Unsupported;
+    (void)transmit_tcp_connection(*connection,connection->local_sequence,
+                                  connection->remote_sequence,0x11,nullptr,0);
+    *connection={};
+    return Status::Success;
+}
 u32 tcp_connection_count() {
     u32 count=0;
     for(const auto& item:tcp_connections) if(item.state==TcpConnectionState::Established) ++count;
