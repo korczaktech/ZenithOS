@@ -282,7 +282,8 @@ bool probe(Device& device) {
             device.bus_number,device.slot,device.function,4,
             (command&0xFFFFU)|0x0005U)) return false;
     if (!initialize_codec()) return false;
-    irq_fifo_errors=irq_status_events=0;
+    __atomic_store_n(&irq_fifo_errors,0U,__ATOMIC_RELEASE);
+    __atomic_store_n(&irq_status_events,0U,__ATOMIC_RELEASE);
     irq_registered=interrupt_line<16&&
         arch::x86_64::register_irq_handler(interrupt_line,ac97_irq_handler,nullptr);
     if (!start_playback()) {
