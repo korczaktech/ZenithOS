@@ -451,6 +451,13 @@ bool register_pci_device(void*, const zenith::arch::x86_64::pci::DeviceInfo& inf
         resource.length = 0;
         resource.prefetchable = bar.prefetchable;
     }
+    if(info.interrupt_pin&&info.interrupt_line<16&&device.resource_count<kMaximumResources) {
+        auto& interrupt=device.resources[device.resource_count++];
+        interrupt.type=ResourceType::Interrupt;
+        interrupt.base=info.interrupt_line;
+        interrupt.length=1;
+        interrupt.prefetchable=false;
+    }
     return zenith::abi::succeeded(register_device(device));
 }
 
