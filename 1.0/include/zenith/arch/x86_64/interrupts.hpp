@@ -15,4 +15,5 @@ using IrqHandler = void (*)(void* context);
 bool register_irq_handler(u8 irq, IrqHandler handler, void* context);
 
 bool unregister_irq_handler(u8 irq);
+bool unregister_irq_handler(u8 irq, IrqHandler handler, void* context);
 }
