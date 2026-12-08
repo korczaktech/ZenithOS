@@ -1,5 +1,36 @@
 #include <zenith/audio/pcm.hpp>
 namespace zenith::audio {
+bool convert_sample_to_s16(const void* source,SampleEncoding encoding,i16* output) {
+    if(!source||!output) return false;
+    const auto* bytes=static_cast<const u8*>(source);
+    switch(encoding) {
+        case SampleEncoding::Unsigned8:
+            *output=static_cast<i16>((static_cast<i32>(bytes[0])-128)<<8);
+            return true;
+        case SampleEncoding::Signed16:
+            *output=static_cast<i16>(static_cast<u16>(bytes[0])|
+                                     (static_cast<u16>(bytes[1])<<8));
+            return true;
+        case SampleEncoding::Signed24: {
+            const u32 value=static_cast<u32>(bytes[0])|
+                            (static_cast<u32>(bytes[1])<<8)|
+                            (static_cast<u32>(bytes[2])<<16);
+            const i32 signed_value=(value&0x800000U)?
+                static_cast<i32>(value|0xFF000000U):static_cast<i32>(value);
+            *output=static_cast<i16>(signed_value>>8);
+            return true;
+        }
+        case SampleEncoding::Signed32: {
+            const u32 value=static_cast<u32>(bytes[0])|
+                            (static_cast<u32>(bytes[1])<<8)|
+                            (static_cast<u32>(bytes[2])<<16)|
+                            (static_cast<u32>(bytes[3])<<24);
+            *output=static_cast<i16>(static_cast<i32>(value)>>16);
+            return true;
+        }
+    }
+    return false;
+}
 bool RingBuffer::initialize(void* storage, u64 bytes, PcmFormat format) {
     if (!storage || !bytes || !format.sample_rate ||
         (format.channels != 1 && format.channels != 2) ||
