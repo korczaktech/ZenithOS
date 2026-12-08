@@ -18,6 +18,28 @@ void put16(u8* p,u16 v){p[0]=static_cast<u8>(v>>8);p[1]=static_cast<u8>(v);}
 void put32(u8* p,u32 v){p[0]=static_cast<u8>(v>>24);p[1]=static_cast<u8>(v>>16);p[2]=static_cast<u8>(v>>8);p[3]=static_cast<u8>(v);}
 bool expect(bool value,const char* message){if(!value)std::fprintf(stderr,"FAIL: %s\n",message);return value;}
 void tcp_handler(u16,u32,u16,const u8*,u16,void*) {}
+u32 udp6_received=0;
+void udp6_handler(const u8 source[16],u16 port,const u8* payload,u16 size,void*) {
+    if(source&&port==5353&&payload&&size==3&&payload[0]=='v'&&payload[1]=='6'&&payload[2]=='!') ++udp6_received;
+}
+u16 ipv6_checksum(const u8 source[16],const u8 destination[16],const u8* payload,u32 size,u8 protocol) {
+    u8 pseudo[40+1500]{};
+    for(u32 i=0;i<16;++i){pseudo[i]=source[i];pseudo[16+i]=destination[i];}
+    pseudo[32]=static_cast<u8>(size>>24);pseudo[33]=static_cast<u8>(size>>16);
+    pseudo[34]=static_cast<u8>(size>>8);pseudo[35]=static_cast<u8>(size);pseudo[39]=protocol;
+    for(u32 i=0;i<size;++i)pseudo[40+i]=payload[i];
+    return network::checksum(pseudo,40+size);
+}
+u16 build_ipv6_frame(u8* frame,const network::MacAddress& destination_mac,
+                     const network::MacAddress& source_mac,const u8 source_ip[16],
+                     const u8 destination_ip[16],u8 next_header,const u8* payload,u16 size) {
+    for(u32 i=0;i<6;++i){frame[i]=destination_mac.bytes[i];frame[6+i]=source_mac.bytes[i];}
+    put16(frame+12,0x86DD);
+    u8* ip=frame+14;ip[0]=0x60;put16(ip+4,size);ip[6]=next_header;ip[7]=255;
+    for(u32 i=0;i<16;++i){ip[8+i]=source_ip[i];ip[24+i]=destination_ip[i];}
+    for(u32 i=0;i<size;++i)ip[40+i]=payload[i];
+    return static_cast<u16>(14+40+size);
+}
 u32 read_be32(const u8* p){return (static_cast<u32>(p[0])<<24)|(static_cast<u32>(p[1])<<16)|(static_cast<u32>(p[2])<<8)|p[3];}
 void build_tcp_frame(u8* frame,u32 source_ip,u32 destination_ip,u16 source_port,
                      u16 destination_port,u32 sequence,u32 acknowledgement,u8 flags) {
@@ -49,6 +71,31 @@ int main(){
  constexpr u32 local_ip=0x0A00020F,peer_ip=0x0A000202;
  bool ok=true;
  ok&=expect(network::interface::initialize(local_ip),"network interface initialization");
+ u8 local6[16]={0xFD,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1};
+ u8 peer6[16]={0xFD,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2};
+ ok&=expect(network::interface::configure_ipv6(local6)==network::interface::Status::Success&&network::interface::ipv6_ready(),"configure IPv6 address");
+ ok&=expect(network::interface::bind_udp_ipv6(5353,udp6_handler,nullptr)==network::interface::Status::Success,"bind UDP IPv6 port");
+ const u8 udp6_payload[3]={'v','6','!'};
+ ok&=expect(network::interface::send_udp_ipv6(peer6,peer_mac,5353,5353,udp6_payload,3)==network::interface::Status::Success,"send UDP IPv6 datagram");
+ network::Ipv6Packet out6{};network::UdpDatagram out_udp6{};
+ ok&=expect(network::parse_ethernet(transmitted_frame,transmitted_length,&ethernet)==network::Status::Success&&ethernet.ether_type==0x86DD&&network::parse_ipv6(ethernet.payload,ethernet.payload_size,&out6)==network::Status::Success&&network::parse_udp(out6.payload,out6.payload_size,&out_udp6)==network::Status::Success&&network::verify_udp_ipv6_checksum(out6.source,out6.destination,out6.payload,out6.payload_size),"outgoing UDP IPv6 frame and checksum");
+ u8 udp_frame[14+40+11]{};u8 udp6_packet[11]={0x14,0xE9,0x14,0xE9,0,11,0,0,'v','6','!'};
+ put16(udp6_packet+6,ipv6_checksum(peer6,local6,udp6_packet,sizeof(udp6_packet),17));
+ const u16 udp_frame_size=build_ipv6_frame(udp_frame,device_mac,peer_mac,peer6,local6,17,udp6_packet,sizeof(udp6_packet));
+ queue_frame(udp_frame,udp_frame_size);processed=0;
+ ok&=expect(network::interface::poll(4,&processed)==network::interface::Status::Success&&udp6_received==1,"receive UDP IPv6 datagram");
+ u8 echo6[11]={128,0,0,0,0x12,0x34,0,1,'p','i','6'};
+ put16(echo6+2,ipv6_checksum(peer6,local6,echo6,sizeof(echo6),58));
+ u8 echo_frame[14+40+11]{};const u16 echo_size=build_ipv6_frame(echo_frame,device_mac,peer_mac,peer6,local6,58,echo6,sizeof(echo6));
+ queue_frame(echo_frame,echo_size);processed=0;(void)network::interface::poll(4,&processed);
+ ok&=expect(network::parse_ethernet(transmitted_frame,transmitted_length,&ethernet)==network::Status::Success&&network::parse_ipv6(ethernet.payload,ethernet.payload_size,&out6)==network::Status::Success&&out6.next_header==58&&out6.payload[0]==129&&network::verify_icmpv6_checksum(out6.source,out6.destination,out6.payload,out6.payload_size),"ICMPv6 echo reply");
+ u8 ns[24]{};ns[0]=135;for(u32 i=0;i<16;++i)ns[8+i]=local6[i];
+ u8 solicited[16]={0xFF,0x02,0,0,0,0,0,0,0,0,0,1,0xFF,local6[13],local6[14],local6[15]};
+ put16(ns+2,ipv6_checksum(peer6,solicited,ns,sizeof(ns),58));
+ network::MacAddress solicited_mac{{0x33,0x33,0xFF,local6[13],local6[14],local6[15]}};
+ u8 ns_frame[14+40+24]{};const u16 ns_size=build_ipv6_frame(ns_frame,solicited_mac,peer_mac,peer6,solicited,58,ns,sizeof(ns));
+ queue_frame(ns_frame,ns_size);processed=0;(void)network::interface::poll(4,&processed);
+ ok&=expect(network::parse_ethernet(transmitted_frame,transmitted_length,&ethernet)==network::Status::Success&&network::parse_ipv6(ethernet.payload,ethernet.payload_size,&out6)==network::Status::Success&&out6.payload[0]==136&&network::verify_icmpv6_checksum(out6.source,out6.destination,out6.payload,out6.payload_size),"Neighbor Solicitation receives valid Neighbor Advertisement");
  u8 arp[42]{};for(u32 i=0;i<6;++i){arp[i]=0xFF;arp[6+i]=peer_mac.bytes[i];}put16(arp+12,0x0806);
  network::MacAddress zero{};
  ok&=expect(network::build_arp_ipv4(arp+14,28,1,peer_mac,peer_ip,zero,local_ip)==network::StackStatus::Success,"build ARP request");
