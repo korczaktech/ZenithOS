@@ -503,7 +503,9 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
         debug_marker("ZENITH_TCP_BAD_CHECKSUM\\n"); return Status::Unsupported;
     }
     TcpSegment segment{};
-    if(parse_tcp(ip.payload,ip.payload_size,&segment)!=StackStatus::Success||segment.payload_size>1460) {
+    TcpOptions tcp_options{};
+    if(parse_tcp(ip.payload,ip.payload_size,&segment)!=StackStatus::Success||segment.payload_size>1460||
+       parse_tcp_options(segment.options,segment.options_size,&tcp_options)!=StackStatus::Success) {
         ++counters.frames_dropped; return Status::Unsupported;
     }
     ++counters.tcp_segments_received;
@@ -659,7 +661,9 @@ Status handle_tcp_ipv6(const EthernetFrame& ethernet,const Ipv6Packet& ip) {
         return Status::Unsupported;
     }
     TcpSegment segment{};
-    if(parse_tcp(ip.payload,ip.payload_size,&segment)!=StackStatus::Success||segment.payload_size>1460) {
+    TcpOptions tcp_options{};
+    if(parse_tcp(ip.payload,ip.payload_size,&segment)!=StackStatus::Success||segment.payload_size>1460||
+       parse_tcp_options(segment.options,segment.options_size,&tcp_options)!=StackStatus::Success) {
         ++counters.frames_dropped;return Status::Unsupported;
     }
     ++counters.tcp_segments_received;
