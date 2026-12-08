@@ -37,6 +37,10 @@ static bool sleep_writer(void* context,const power::acpi::GenericAddress& reg,u6
 }
 int main(){
  bool ok=true;
+ ok&=expect(audio::mix_s16_saturating(30000,10000,100)==32767,"PCM mixer positive saturation");
+ ok&=expect(audio::mix_s16_saturating(-30000,-10000,100)==-32768,"PCM mixer negative saturation");
+ ok&=expect(audio::mix_s16_saturating(1000,1000,50)==1500,"PCM mixer gain scaling");
+ ok&=expect(audio::mix_s16_saturating(-1234,30000,0)==-1234,"PCM mixer muted input");
  u8 eth[14+20+8+3]{}; eth[12]=0x08;eth[13]=0x00;u8* ip=eth+14;ip[0]=0x45;ip[2]=0;ip[3]=31;ip[8]=64;ip[9]=17;ip[12]=10;ip[15]=1;ip[16]=10;ip[19]=2;
  u8* udp=ip+20;udp[0]=0x04;udp[1]=0xD2;udp[2]=0x00;udp[3]=0x35;udp[4]=0;udp[5]=11;udp[8]='a';udp[9]='b';udp[10]='c';
  const u16 sum=network::checksum(ip,20);ip[10]=static_cast<u8>(sum>>8);ip[11]=static_cast<u8>(sum);
