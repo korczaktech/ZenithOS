@@ -32,4 +32,5 @@ bool verify_udp_ipv4_checksum(u32 source_ipv4, u32 destination_ipv4, const void*
 bool verify_tcp_ipv4_checksum(u32 source_ipv4, u32 destination_ipv4, const void* segment, u64 size);
 bool verify_udp_ipv6_checksum(const u8 source_ipv6[16], const u8 destination_ipv6[16], const void* datagram, u64 size);
 bool verify_tcp_ipv6_checksum(const u8 source_ipv6[16], const u8 destination_ipv6[16], const void* segment, u64 size);
+bool verify_icmpv6_checksum(const u8 source_ipv6[16], const u8 destination_ipv6[16], const void* message, u64 size);
 }
