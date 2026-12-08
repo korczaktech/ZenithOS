@@ -548,8 +548,14 @@ bool initialize(u32 ipv4) {
     counters = {};
     for(u32 i=0;i<8;++i) udp_bindings[i]={};
     for(u32 i=0;i<8;++i) udp6_bindings[i]={};
-    ipv6_configured=false;
     for(u32 i=0;i<16;++i) local_ipv6[i]=0;
+    local_ipv6[0]=0xFE; local_ipv6[1]=0x80;
+    local_ipv6[8]=static_cast<u8>(local_mac.bytes[0]^0x02U);
+    local_ipv6[9]=local_mac.bytes[1]; local_ipv6[10]=local_mac.bytes[2];
+    local_ipv6[11]=0xFF; local_ipv6[12]=0xFE;
+    local_ipv6[13]=local_mac.bytes[3]; local_ipv6[14]=local_mac.bytes[4];
+    local_ipv6[15]=local_mac.bytes[5];
+    ipv6_configured=true;
     for(auto& item:tcp_listeners) item={};
     for(auto& item:tcp_connections) item={};
     dhcp_status=DhcpState::Disabled;
