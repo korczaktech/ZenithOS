@@ -11,6 +11,8 @@ Status create(const void* elf_image, u64 image_size, u64* process_id);
 bool get_info(u64 process_id, Info* output);
 u64 current_process_id();
 u64 current_principal_id();
+bool copy_from_user(u64 process_id,u64 source,void* destination,u64 size);
+bool copy_to_user(u64 process_id,u64 destination,const void* source,u64 size);
 bool validate();
 bool reap_terminated();
 [[noreturn]] void exit_current(i64 status);
