@@ -78,6 +78,11 @@ struct TcpConnection {
     bool sack_negotiated;
     bool timestamps_negotiated;
     u32 peer_timestamp;
+    u8 pending_payload[5840];
+    u16 pending_size;
+    u16 pending_offset;
+    u64 persist_last_probe;
+    bool persist_probe_active;
     u32 congestion_window;
     u32 slow_start_threshold;
     u32 duplicate_ack_count;
@@ -533,6 +538,60 @@ u32 acknowledge_tcp_transmissions(TcpConnection& connection,u32 acknowledgement)
     }
     return acknowledged_bytes;
 }
+bool queue_tcp_pending(TcpConnection& connection,const void* payload,u16 size) {
+    if(!payload||!size||size>sizeof(connection.pending_payload)||connection.pending_size)
+        return false;
+    const auto* bytes=static_cast<const u8*>(payload);
+    for(u16 i=0;i<size;++i) connection.pending_payload[i]=bytes[i];
+    connection.pending_size=size;
+    connection.pending_offset=0;
+    connection.persist_last_probe=0;
+    connection.persist_probe_active=false;
+    return true;
+}
+void flush_tcp_pending(TcpConnection& connection) {
+    if(!connection.pending_size||connection.peer_window==0) return;
+    u32 free_flights=0,outstanding_bytes=0;
+    for(const auto& flight:connection.flights) {
+        if(!flight.active) ++free_flights;
+        else outstanding_bytes+=flight.sequence_length;
+    }
+    const u32 send_window=connection.peer_window<connection.congestion_window?
+        connection.peer_window:connection.congestion_window;
+    if(outstanding_bytes>=send_window) return;
+    u32 available=send_window-outstanding_bytes;
+    const u32 mss=connection.peer_mss?connection.peer_mss:1460U;
+    while(connection.pending_offset<connection.pending_size&&free_flights&&available) {
+        const u32 remaining=connection.pending_size-connection.pending_offset;
+        u16 chunk=static_cast<u16>(remaining>mss?mss:remaining);
+        if(chunk>available) chunk=static_cast<u16>(available);
+        const u32 sequence=connection.local_sequence;
+        const u8* bytes=connection.pending_payload+connection.pending_offset;
+        if(transmit_tcp_connection(connection,sequence,connection.remote_sequence,
+                                   0x18,bytes,chunk)!=Status::Success) break;
+        if(!remember_tcp_transmission(connection,sequence,chunk,0x18,bytes,chunk)) break;
+        connection.local_sequence+=chunk;
+        connection.pending_offset=static_cast<u16>(connection.pending_offset+chunk);
+        available-=chunk;
+        --free_flights;
+    }
+    if(connection.pending_offset==connection.pending_size) {
+        connection.pending_size=0;
+        connection.pending_offset=0;
+        connection.persist_probe_active=false;
+    }
+}
+void poll_tcp_persist(TcpConnection& connection,u64 now) {
+    if(!connection.pending_size||connection.peer_window||connection.persist_probe_active&&
+       now-connection.persist_last_probe<100U) return;
+    for(const auto& flight:connection.flights) if(flight.active) return;
+    const u8 byte=connection.pending_payload[connection.pending_offset];
+    if(transmit_tcp_connection(connection,connection.local_sequence,connection.remote_sequence,
+                               0x18,&byte,1)==Status::Success) {
+        connection.persist_probe_active=true;
+        connection.persist_last_probe=now;
+    }
+}
 void fast_retransmit(TcpConnection& connection) {
     for(auto& flight:connection.flights) {
         if(!flight.active||flight.sacked) continue;
@@ -576,6 +635,8 @@ void poll_tcp_retransmissions() {
             }
         }
         if(expired) continue;
+        if(connection.peer_window) flush_tcp_pending(connection);
+        else poll_tcp_persist(connection,now);
     }
 }
 
