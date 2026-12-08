@@ -274,6 +274,26 @@ int main(){
  test_ticks=1601;processed=0;(void)network::interface::poll(4,&processed);
  ok&=expect(network::interface::statistics().tcp_retransmissions==6,
             "cumulative ACK retires every outstanding TCP segment");
+ const u32 persist_sequence=large_sequence+3000;
+ u8 zero_window_ack[54]{};
+ const u16 zero_ack_size=build_tcp_frame(zero_window_ack,peer_ip,local_ip,50001,4242,
+                                         0x2001,persist_sequence,0x10,0);
+ queue_frame(zero_window_ack,zero_ack_size);processed=0;(void)network::interface::poll(4,&processed);
+ const u8 queued_payload[5]={'p','e','r','s','t'};
+ ok&=expect(network::interface::send_tcp(4242,peer_ip,50001,queued_payload,sizeof(queued_payload))==
+            network::interface::Status::Pending,"TCP queues payload while peer advertises zero window");
+ test_ticks+=100;processed=0;(void)network::interface::poll(4,&processed);
+ network::Ipv4Packet probe_ip{};network::TcpSegment probe_segment{};
+ ok&=expect(network::parse_ipv4(transmitted_frame+14,transmitted_length-14,true,&probe_ip)==network::Status::Success&&
+            network::parse_tcp(probe_ip.payload,probe_ip.payload_size,&probe_segment)==network::StackStatus::Success&&
+            probe_segment.sequence==persist_sequence&&probe_segment.payload_size==1&&probe_segment.payload[0]=='p',
+            "TCP persist timer probes a zero-window peer with queued data");
+ u8 probe_ack[54]{};
+ const u16 probe_ack_size=build_tcp_frame(probe_ack,peer_ip,local_ip,50001,4242,
+     0x2001,persist_sequence+1,0x10,4096);
+ queue_frame(probe_ack,probe_ack_size);processed=0;(void)network::interface::poll(4,&processed);
+ ok&=expect(read_be32(transmitted_frame+38)==persist_sequence+1,
+            "TCP resumes queued data after peer window reopens");
  ok&=expect(network::interface::listen_tcp_ipv6(4243,tcp6_handler,nullptr)==network::interface::Status::Success,
             "register TCPv6 listener");
  u8 syn6[74]{};u16 syn6_size=build_tcp6_frame(syn6,device_mac,peer_mac,peer6,local6,50002,4243,
