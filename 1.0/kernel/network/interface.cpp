@@ -42,7 +42,7 @@ struct UdpBinding { u16 port; UdpHandler handler; void* context; };
 UdpBinding udp_bindings[8]{};
 DhcpState dhcp_status = DhcpState::Disabled;
 struct TcpListener { u16 port; TcpHandler handler; void* context; TcpAcceptHandler accept_handler; };
-enum class TcpConnectionState : u8 { Closed, SynReceived, Established };
+enum class TcpConnectionState : u8 { Closed, SynSent, SynReceived, Established };
 constexpr u32 kTcpMaximumOutstanding=4;
 constexpr u32 kTcpMaximumReordered=4;
 constexpr u32 kTcpReceiveWindow=4096;
@@ -77,6 +77,8 @@ struct TcpConnection {
     TcpIpv6Handler handler6;
     TcpAcceptHandler accept_handler;
     TcpAcceptIpv6Handler accept_handler6;
+    TcpConnectHandler connect_handler;
+    TcpConnectIpv6Handler connect_handler6;
     void* context;
     u32 peer_window;
     u16 peer_mss;
@@ -787,6 +789,27 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
         return Status::Success;
     }
     connection->remote_mac=peer;
+    if(connection->state==TcpConnectionState::SynSent) {
+        if(!syn||!ack||segment.acknowledgement!=connection->local_sequence)
+            return Status::Unsupported;
+        connection->remote_sequence=segment.sequence+1U;
+        connection->peer_window=segment.window;
+        connection->peer_mss=tcp_options.has_mss?
+            (tcp_options.maximum_segment_size<1460U?tcp_options.maximum_segment_size:1460U):536U;
+        connection->window_scaling_negotiated=tcp_options.has_window_scale;
+        connection->peer_window_scale=connection->window_scaling_negotiated?tcp_options.window_scale:0;
+        connection->sack_negotiated=tcp_options.sack_permitted;
+        connection->timestamps_negotiated=tcp_options.has_timestamps;
+        connection->peer_timestamp=tcp_options.has_timestamps?tcp_options.timestamp_value:0;
+        (void)acknowledge_tcp_transmissions(*connection,segment.acknowledgement);
+        connection->last_acknowledgement=segment.acknowledgement;
+        connection->state=TcpConnectionState::Established;
+        if(connection->connect_handler)
+            connection->connect_handler(connection->local_port,connection->remote_ipv4,
+                                        connection->remote_port,connection->context);
+        (void)transmit_tcp_connection_ack(*connection);
+        return Status::Success;
+    }
     if(connection->state==TcpConnectionState::SynReceived) {
         if(syn) {
             (void)transmit_tcp_connection(*connection,connection->local_sequence-1,
@@ -963,6 +986,27 @@ Status handle_tcp_ipv6(const EthernetFrame& ethernet,const Ipv6Packet& ip) {
         return Status::Success;
     }
     connection->remote_mac=peer;
+    if(connection->state==TcpConnectionState::SynSent) {
+        if(!syn||!ack||segment.acknowledgement!=connection->local_sequence)
+            return Status::Unsupported;
+        connection->remote_sequence=segment.sequence+1U;
+        connection->peer_window=segment.window;
+        connection->peer_mss=tcp_options.has_mss?
+            (tcp_options.maximum_segment_size<1460U?tcp_options.maximum_segment_size:1460U):1220U;
+        connection->window_scaling_negotiated=tcp_options.has_window_scale;
+        connection->peer_window_scale=connection->window_scaling_negotiated?tcp_options.window_scale:0;
+        connection->sack_negotiated=tcp_options.sack_permitted;
+        connection->timestamps_negotiated=tcp_options.has_timestamps;
+        connection->peer_timestamp=tcp_options.has_timestamps?tcp_options.timestamp_value:0;
+        (void)acknowledge_tcp_transmissions(*connection,segment.acknowledgement);
+        connection->last_acknowledgement=segment.acknowledgement;
+        connection->state=TcpConnectionState::Established;
+        if(connection->connect_handler6)
+            connection->connect_handler6(connection->local_port,connection->remote_ipv6,
+                                         connection->remote_port,connection->context);
+        (void)transmit_tcp_connection_ack(*connection);
+        return Status::Success;
+    }
     if(connection->state==TcpConnectionState::SynReceived) {
         if(syn) {
             (void)transmit_tcp_connection(*connection,connection->local_sequence-1,
