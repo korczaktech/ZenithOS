@@ -3,6 +3,7 @@
 #include <zenith/network/stack.hpp>
 #include <zenith/drivers/network/e1000.hpp>
 #include <zenith/kernel/spinlock.hpp>
+#include <zenith/process/process.hpp>
 extern "C" zenith::u64 zenith_interrupt_timer_ticks();
 
 namespace zenith::network::interface {
@@ -10,6 +11,10 @@ namespace {
 bool active = false;
 u32 local_ipv4 = 0;
 MacAddress local_mac{};
+struct ArpEntry { u32 ipv4; MacAddress mac; bool valid; u64 updated_at; };
+ArpEntry arp_cache[16]{};
+u32 arp_cursor=0;
+zenith::kernel::synchronization::Spinlock arp_lock;
 u16 ip_identification = 1;
 u8 local_ipv6[16]{};
 bool ipv6_configured=false;
@@ -306,6 +311,42 @@ Status handle_ipv6(const EthernetFrame& ethernet) {
         return transmit_ipv6(ip.source,peer,58,reply,static_cast<u16>(ip.payload_size));
     }
     return Status::Unsupported;
+}
+void remember_arp(u32 address,const MacAddress& mac) {
+    if(!address) return;
+    zenith::kernel::synchronization::LockGuard guard(arp_lock);
+    u32 selected=16;
+    for(u32 i=0;i<16;++i) {
+        if(arp_cache[i].valid&&arp_cache[i].ipv4==address) { selected=i;break; }
+        if(!arp_cache[i].valid&&selected==16) selected=i;
+    }
+    if(selected==16) selected=arp_cursor++%16;
+    arp_cache[selected]={address,mac,true,zenith_interrupt_timer_ticks()};
+}
+bool arp_lookup(u32 address,MacAddress* output) {
+    if(!address||!output) return false;
+    zenith::kernel::synchronization::LockGuard guard(arp_lock);
+    const u64 now=zenith_interrupt_timer_ticks();
+    for(auto& entry:arp_cache) {
+        if(!entry.valid||entry.ipv4!=address) continue;
+        if(now-entry.updated_at>3000U) { entry.valid=false;continue; }
+        *output=entry.mac;return true;
+    }
+    return false;
+}
+Status transmit_arp_request(u32 target) {
+    if(!target) return Status::InvalidArgument;
+    u8 output[14+28]{};
+    for(u32 i=0;i<6;++i) output[i]=0xFF;
+    for(u32 i=0;i<6;++i) output[6+i]=local_mac.bytes[i];
+    put16(output+12,0x0806);
+    MacAddress zero{};
+    if(build_arp_ipv4(output+14,28,1,local_mac,local_ipv4,zero,target)!=StackStatus::Success)
+        return Status::DeviceError;
+    if(drivers::network::e1000::send(output,sizeof(output))!=drivers::network::e1000::Status::Success)
+        return Status::DeviceError;
+    ++counters.frames_sent;
+    return Status::Success;
 }
 Status transmit_arp_reply(const EthernetFrame& ethernet, const ArpIpv4Packet& request) {
     u8 output[14 + 28]{};
@@ -1088,12 +1129,17 @@ Status handle_frame(const u8* bytes, u16 length) {
     }
     if (ethernet.ether_type == 0x0806) {
         ArpIpv4Packet arp{};
-        if (parse_arp_ipv4(ethernet.payload, ethernet.payload_size, &arp) != StackStatus::Success ||
-            arp.operation != 1 || arp.target_ipv4 != local_ipv4 ||
-            (!same_mac(ethernet.destination, local_mac) && !broadcast_mac(ethernet.destination))) {
-            ++counters.frames_dropped; return Status::Unsupported;
+        if(parse_arp_ipv4(ethernet.payload,ethernet.payload_size,&arp)!=StackStatus::Success||
+           (arp.operation!=1&&arp.operation!=2)) {
+            ++counters.frames_dropped;return Status::Unsupported;
         }
-        return transmit_arp_reply(ethernet, arp);
+        remember_arp(arp.sender_ipv4,arp.sender_mac);
+        if(arp.operation==2) return Status::Success;
+        if(arp.target_ipv4!=local_ipv4||
+           (!same_mac(ethernet.destination,local_mac)&&!broadcast_mac(ethernet.destination))) {
+            ++counters.frames_dropped;return Status::Unsupported;
+        }
+        return transmit_arp_reply(ethernet,arp);
     }
     if (ethernet.ether_type == 0x86DD) return handle_ipv6(ethernet);
     if (ethernet.ether_type == 0x0800) {
@@ -1125,6 +1171,10 @@ bool initialize(u32 ipv4) {
     for (u32 i = 0; i < 6; ++i) local_mac.bytes[i] = address[i];
     local_ipv4 = ipv4;
     counters = {};
+    { zenith::kernel::synchronization::LockGuard guard(arp_lock);
+      for(auto& entry:arp_cache) entry={};
+      arp_cursor=0;
+    }
     for(u32 i=0;i<8;++i) udp_bindings[i]={};
     for(u32 i=0;i<8;++i) udp6_bindings[i]={};
     for(u32 i=0;i<16;++i) local_ipv6[i]=0;
@@ -1282,6 +1332,27 @@ Status send_udp(u32 destination,const MacAddress& mac,u16 source_port,u16 destin
     if(!active) return Status::NotInitialized;
     if(!destination||!source_port||!destination_port||(!payload&&size)) return Status::InvalidArgument;
     return transmit_udp(local_ipv4,destination,mac,source_port,destination_port,payload,size);
+}
+
+Status resolve_ipv4_neighbor(u32 destination,MacAddress* output) {
+    if(!active) return Status::NotInitialized;
+    if(!destination||!output) return Status::InvalidArgument;
+    if(arp_lookup(destination,output)) return Status::Success;
+    const Status sent=transmit_arp_request(destination);
+    return sent==Status::Success?Status::Pending:sent;
+}
+Status send_udp_auto(u32 destination,u16 source_port,u16 destination_port,
+                     const void* payload,u16 size) {
+    if(!active) return Status::NotInitialized;
+    if(!destination||!source_port||!destination_port||(!payload&&size)) return Status::InvalidArgument;
+    MacAddress mac{};
+    if(destination==0xFFFFFFFFU) {
+        for(u32 i=0;i<6;++i) mac.bytes[i]=0xFF;
+    } else {
+        const Status resolved=resolve_ipv4_neighbor(destination,&mac);
+        if(resolved!=Status::Success) return resolved;
+    }
+    return send_udp(destination,mac,source_port,destination_port,payload,size);
 }
 
 Status listen_tcp(u16 port,TcpHandler handler,void* context) {
