@@ -266,6 +266,42 @@ u32 write_pcm(const void* input,u32 frames,u8 channels,SampleFormat format) {
     info.queued_frames=queue_count;
     return accepted;
 }
+u32 mix_pcm(const void* input,u32 frames,u8 channels,SampleFormat format,u8 gain_percent) {
+    zenith::kernel::synchronization::LockGuard guard(audio_lock);
+    if(!initialized||!input||!frames||(channels!=1&&channels!=2)||gain_percent>100) return 0;
+    u32 bytes_per_sample=0;
+    zenith::audio::SampleEncoding encoding{};
+    switch(format) {
+        case SampleFormat::Unsigned8: bytes_per_sample=1;encoding=zenith::audio::SampleEncoding::Unsigned8;break;
+        case SampleFormat::Signed16: bytes_per_sample=2;encoding=zenith::audio::SampleEncoding::Signed16;break;
+        case SampleFormat::Signed24: bytes_per_sample=3;encoding=zenith::audio::SampleEncoding::Signed24;break;
+        case SampleFormat::Signed32: bytes_per_sample=4;encoding=zenith::audio::SampleEncoding::Signed32;break;
+        default: return 0;
+    }
+    const auto* bytes=static_cast<const u8*>(input);
+    u32 accepted=0;
+    for(u32 frame=0;frame<frames;++frame) {
+        if(frame>=queue_count&&queue_count>=kQueueCapacityFrames) break;
+        const u8* source=bytes+static_cast<u64>(frame)*channels*bytes_per_sample;
+        i16 left=0,right=0;
+        if(!zenith::audio::convert_sample_to_s16(source,encoding,&left)) break;
+        if(channels==2&&!zenith::audio::convert_sample_to_s16(source+bytes_per_sample,encoding,&right)) break;
+        if(channels==1) right=left;
+        u32 slot=0;
+        if(frame<queue_count) {
+            slot=(queue_head+frame)%kQueueCapacityFrames;
+        } else {
+            slot=queue_tail;
+            queue_tail=(queue_tail+1)%kQueueCapacityFrames;
+            ++queue_count;
+        }
+        sample_queue[slot*2]=zenith::audio::mix_s16_saturating(sample_queue[slot*2],left,gain_percent);
+        sample_queue[slot*2+1]=zenith::audio::mix_s16_saturating(sample_queue[slot*2+1],right,gain_percent);
+        ++accepted;
+    }
+    info.queued_frames=queue_count;
+    return accepted;
+}
 u32 write_samples(const i16* input,u32 frames) {
     return write_pcm(input,frames,2,SampleFormat::Signed16);
 }
