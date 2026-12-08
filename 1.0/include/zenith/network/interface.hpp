@@ -7,8 +7,10 @@ enum class DhcpState : u8 { Disabled, DiscoverSent, RequestSent, Bound, Failed }
 using UdpHandler = void (*)(u32 source_ipv4, u16 source_port, const u8* payload, u16 payload_size, void* context);
 using TcpHandler = void (*)(u16 local_port, u32 remote_ipv4, u16 remote_port, const u8* payload, u16 payload_size, void* context);
 using TcpAcceptHandler = void (*)(u16 local_port,u32 remote_ipv4,u16 remote_port,void* context);
+using TcpConnectHandler = void (*)(u16 local_port,u32 remote_ipv4,u16 remote_port,void* context);
 using TcpIpv6Handler = void (*)(u16 local_port, const u8 remote_ipv6[16], u16 remote_port, const u8* payload, u16 payload_size, void* context);
 using TcpAcceptIpv6Handler = void (*)(u16 local_port,const u8 remote_ipv6[16],u16 remote_port,void* context);
+using TcpConnectIpv6Handler = void (*)(u16 local_port,const u8 remote_ipv6[16],u16 remote_port,void* context);
 using UdpIpv6Handler = void (*)(const u8 source_ipv6[16], u16 source_port, const u8* payload, u16 payload_size, void* context);
 bool initialize(u32 ipv4_address);
 Status configure_ipv6(const u8 address[16]);
@@ -36,6 +38,10 @@ Status unlisten_tcp(u16 port,void* context);
 Status listen_tcp_ipv6(u16 port, TcpIpv6Handler handler, void* context);
 Status listen_tcp_ipv6_with_accept(u16 port,TcpIpv6Handler handler,TcpAcceptIpv6Handler accept_handler,void* context);
 Status unlisten_tcp_ipv6(u16 port,void* context);
+Status connect_tcp(u16 local_port,u32 remote_ipv4,u16 remote_port,TcpHandler handler,
+                   TcpConnectHandler connected,void* context);
+Status connect_tcp_ipv6(u16 local_port,const u8 remote_ipv6[16],u16 remote_port,
+                        TcpIpv6Handler handler,TcpConnectIpv6Handler connected,void* context);
 Status send_tcp(u16 local_port, u32 remote_ipv4, u16 remote_port, const void* payload, u16 payload_size);
 Status send_tcp_ipv6(u16 local_port, const u8 remote_ipv6[16], u16 remote_port, const void* payload, u16 payload_size);
 Status close_tcp(u16 local_port,u32 remote_ipv4,u16 remote_port);
