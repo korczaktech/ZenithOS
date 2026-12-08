@@ -45,6 +45,12 @@ int main() {
     auto* resumed_first = on_interrupt(resumed_boot);
     ok &= expect(resumed_first == first_frame, "round robin can resume a saved context");
     ok &= expect(current_thread().context_switches > 0, "context switch counter increments");
+    ok &= expect(set_thread_affinity(second_id,1),
+                 "ready kernel thread can migrate to an explicitly selected CPU");
+    ok &= expect(!set_thread_affinity(first_id,1),
+                 "running thread cannot be migrated underneath its active context");
+    ok &= expect(!set_thread_affinity(second_id,256),
+                 "invalid APIC affinity is rejected");
     set_test_cpu_id(1);
     InterruptFrame ap_idle_frame{};
     auto* third_frame = on_interrupt(&ap_idle_frame);
@@ -56,6 +62,12 @@ int main() {
     ok &= expect(fourth_frame && fourth_frame != third_frame &&
                  current_thread().id == fourth_id,
                  "secondary CPU round robin uses its own current index");
+    auto* resumed_third = on_interrupt(fourth_frame);
+    ok &= expect(resumed_third && current_thread().id == third_id,
+                 "secondary CPU preserves its existing queue after migration");
+    auto* migrated_second = on_interrupt(resumed_third);
+    ok &= expect(migrated_second && current_thread().id == second_id,
+                 "migrated ready thread is dispatched on its target CPU");
     set_test_cpu_id(0);
     ok &= expect(current_thread().id == first_id,
                  "bootstrap CPU context remains independent from secondary CPU");
