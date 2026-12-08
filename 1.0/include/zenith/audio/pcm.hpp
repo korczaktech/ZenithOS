@@ -5,6 +5,7 @@ enum class Status : u8 { Success, InvalidArgument, Full, Empty, InvalidFormat };
 struct PcmFormat { u32 sample_rate; u8 channels; u8 bits_per_sample; };
 enum class SampleEncoding : u8 { Unsigned8, Signed16, Signed24, Signed32 };
 bool convert_sample_to_s16(const void* source, SampleEncoding encoding, i16* output);
+i16 mix_s16_saturating(i16 current, i16 incoming, u8 gain_percent);
 struct Statistics { u64 frames_written; u64 frames_read; u64 overruns; u64 underruns; u64 queued_frames; };
 class RingBuffer {
 public:
