@@ -74,7 +74,7 @@ volatile u64 breakpoint_count = 0;
 volatile u64 irq_self_test_ticks = 0;
 void irq_self_test_handler(void*) { irq_self_test_ticks = irq_self_test_ticks + 1; }
 struct IrqRegistration { zenith::arch::x86_64::IrqHandler handler; void* context; };
-IrqRegistration irq_handlers[16]{};
+IrqRegistration irq_handlers[16][8]{};
 bool irq_controller_initialized = false;
 
 constexpr u16 kPicMasterCommand = 0x20;
@@ -170,8 +170,11 @@ void set_irq_mask(u8 irq, bool masked) {
     }
 }
 void dispatch_irq(u8 irq) {
-    if (irq < 16 && irq_handlers[irq].handler)
-        irq_handlers[irq].handler(irq_handlers[irq].context);
+    if(irq>=16) return;
+    for(u32 slot=0;slot<8;++slot) {
+        const auto registration=irq_handlers[irq][slot];
+        if(registration.handler) registration.handler(registration.context);
+    }
 }
 void send_pic_eoi(u8 irq) {
     if (irq >= 8) out8(kPicSlaveCommand, 0x20);
@@ -311,29 +314,57 @@ extern "C" bool zenith_arch_user_mode_ready() { return user_mode_initialized; }
 
 namespace zenith::arch::x86_64 {
 bool register_irq_handler(u8 irq, IrqHandler handler, void* context) {
-    if (irq >= 16 || irq == 2 || !handler || !irq_controller_initialized) return false;
-    const u64 flags = read_rflags();
+    if(irq>=16||irq==2||!handler||!irq_controller_initialized) return false;
+    const u64 flags=read_rflags();
     disable_interrupts();
-    if (irq_handlers[irq].handler) {
-        if (flags & (1ULL << 9)) enable_interrupts();
+    u32 free_slot=8;
+    for(u32 slot=0;slot<8;++slot) {
+        if(irq_handlers[irq][slot].handler==handler&&
+           irq_handlers[irq][slot].context==context) {
+            if(flags&(1ULL<<9)) enable_interrupts();
+            return false;
+        }
+        if(!irq_handlers[irq][slot].handler&&free_slot==8) free_slot=slot;
+    }
+    if(free_slot==8) {
+        if(flags&(1ULL<<9)) enable_interrupts();
         return false;
     }
-    irq_handlers[irq] = {handler, context};
-    set_irq_mask(irq, false);
-    if (flags & (1ULL << 9)) enable_interrupts();
+    irq_handlers[irq][free_slot]={handler,context};
+    set_irq_mask(irq,false);
+    if(flags&(1ULL<<9)) enable_interrupts();
     return true;
 }
 bool unregister_irq_handler(u8 irq) {
-    if (irq >= 16 || irq == 2 || !irq_controller_initialized) return false;
-    const u64 flags = read_rflags();
+    if(irq>=16||irq==2||!irq_controller_initialized) return false;
+    const u64 flags=read_rflags();
     disable_interrupts();
-    if (!irq_handlers[irq].handler) {
-        if (flags & (1ULL << 9)) enable_interrupts();
-        return false;
+    bool found=false;
+    for(u32 slot=0;slot<8;++slot) {
+        if(irq_handlers[irq][slot].handler) {
+            irq_handlers[irq][slot]={};
+            found=true;
+        }
     }
-    if (irq != 0) set_irq_mask(irq, true); // PIT IRQ0 remains enabled for the scheduler.
-    irq_handlers[irq] = {};
-    if (flags & (1ULL << 9)) enable_interrupts();
-    return true;
+    if(found&&irq!=0) set_irq_mask(irq,true);
+    if(flags&(1ULL<<9)) enable_interrupts();
+    return found;
+}
+bool unregister_irq_handler(u8 irq,IrqHandler handler,void* context) {
+    if(irq>=16||irq==2||!handler||!irq_controller_initialized) return false;
+    const u64 flags=read_rflags();
+    disable_interrupts();
+    bool found=false,any=false;
+    for(u32 slot=0;slot<8;++slot) {
+        auto& registration=irq_handlers[irq][slot];
+        if(registration.handler==handler&&registration.context==context) {
+            registration={};
+            found=true;
+        }
+        if(registration.handler) any=true;
+    }
+    if(found&&!any&&irq!=0) set_irq_mask(irq,true);
+    if(flags&(1ULL<<9)) enable_interrupts();
+    return found;
 }
 }
