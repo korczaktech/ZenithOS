@@ -14,6 +14,9 @@ bool ipv6_neighbor_mac(const u8 address[16], MacAddress* output);
 Status bind_udp_ipv6(u16 port, UdpIpv6Handler handler, void* context);
 Status send_udp_ipv6(const u8 destination_ipv6[16], const MacAddress& destination_mac,
                      u16 source_port, u16 destination_port, const void* payload, u16 payload_size);
+Status resolve_ipv6_neighbor(const u8 destination_ipv6[16]);
+Status send_udp_ipv6_auto(const u8 destination_ipv6[16], u16 source_port, u16 destination_port,
+                          const void* payload, u16 payload_size);
 bool ready();
 Status poll(u32 budget, u32* processed);
 u32 ipv4_address();
