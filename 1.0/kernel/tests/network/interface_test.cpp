@@ -85,6 +85,11 @@ int main(){
  const u16 udp_frame_size=build_ipv6_frame(udp_frame,device_mac,peer_mac,peer6,local6,17,udp6_packet,sizeof(udp6_packet));
  queue_frame(udp_frame,udp_frame_size);processed=0;
  ok&=expect(network::interface::poll(4,&processed)==network::interface::Status::Success&&udp6_received==1,"receive UDP IPv6 datagram");
+ u8 na[32]{};na[0]=136;na[4]=0x20;for(u32 i=0;i<16;++i)na[8+i]=peer6[i];na[24]=2;na[25]=1;for(u32 i=0;i<6;++i)na[26+i]=peer_mac.bytes[i];
+ put16(na+2,ipv6_checksum(peer6,local6,na,sizeof(na),58));
+ u8 na_frame[14+40+32]{};const u16 na_size=build_ipv6_frame(na_frame,device_mac,peer_mac,peer6,local6,58,na,sizeof(na));
+ queue_frame(na_frame,na_size);processed=0;(void)network::interface::poll(4,&processed);
+ network::MacAddress resolved{};ok&=expect(network::interface::ipv6_neighbor_mac(peer6,&resolved)&&resolved.bytes[5]==peer_mac.bytes[5],"Neighbor Advertisement populates IPv6 neighbor cache");
  u8 echo6[11]={128,0,0,0,0x12,0x34,0,1,'p','i','6'};
  put16(echo6+2,ipv6_checksum(peer6,local6,echo6,sizeof(echo6),58));
  u8 echo_frame[14+40+11]{};const u16 echo_size=build_ipv6_frame(echo_frame,device_mac,peer_mac,peer6,local6,58,echo6,sizeof(echo6));
