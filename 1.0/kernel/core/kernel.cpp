@@ -333,7 +333,17 @@ bool start_application_processors() {
             asm volatile("pause");
         }
         if(!ipi_received) return false;
+        bool local_timer_received=false;
+        for(u32 attempt=0;attempt<1000000;++attempt) {
+            if(zenith::arch::x86_64::apic::local_timer_ticks(cpu.apic_id)>0) {
+                local_timer_received=true;
+                break;
+            }
+            asm volatile("pause");
+        }
+        if(!local_timer_received) return false;
         debugcon_write("ZENITH_SMP_AP_REMOTE_IPI_PASS\\n");
+        debugcon_write("ZENITH_SMP_AP_TIMER_PASS\\n");
         debugcon_write("ZENITH_SMP_AP_ONLINE\\n");
     }
     return zenith::smp::validate();
