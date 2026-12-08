@@ -1,6 +1,7 @@
 #include <zenith/drivers/usb/xhci.hpp>
 #include <zenith/kernel/spinlock.hpp>
 #include <zenith/arch/x86_64/pci.hpp>
+#include <zenith/arch/x86_64/interrupts.hpp>
 #include <zenith/mm/physical.hpp>
 #include <zenith/mm/virtual.hpp>
 #include <zenith/usb/descriptors.hpp>
@@ -65,6 +66,9 @@ struct SlotResources { u64 device_context; u64 input_context; u64 ep0_ring; u64 
 SlotResources slot_resources[256]{};
 Information info{};
 bool controller_ready = false;
+u8 interrupt_line=0xFF;
+bool irq_registered=false;
+volatile u32 interrupt_pending=0;
 u8 port_slots[256]{};
 bool port_seen[256]{};
 u8 port_limit=0;
@@ -74,6 +78,12 @@ void debug_marker(const char* value) {
         const char c=*value++;
         asm volatile("outb %0,%1"::"a"(c),"Nd"(static_cast<u16>(0xE9)));
     }
+}
+void xhci_irq_handler(void*) {
+    if(!mmio||!xhci_runtime_offset) return;
+    const u32 iman=read32(xhci_runtime_offset+0x20);
+    if(iman&1U) write32(xhci_runtime_offset+0x20,(iman&2U)|1U);
+    __atomic_store_n(&interrupt_pending,1U,__ATOMIC_RELEASE);
 }
 
 u32 read32(u32 offset) { return mmio[offset / 4]; }
@@ -723,10 +733,14 @@ bool initialize_controller(Device& device) {
     debug_marker("XHCI_PROBE_BEGIN\n");
     if(controller_ready) return false;
     u64 base=0;
+    interrupt_line=0xFF;
+    irq_registered=false;
     for(u8 i=0;i<device.resource_count;++i) {
         const Resource& r=device.resources[i];
         if(r.type==ResourceType::Mmio && r.base &&
-           r.base <= 0x000FFFFFFFFFF000ULL && r.base + kMmioSpan > r.base) { base=r.base; break; }
+           r.base <= 0x000FFFFFFFFFF000ULL && r.base + kMmioSpan > r.base) base=r.base;
+        else if(r.type==ResourceType::Interrupt&&r.base<16)
+            interrupt_line=static_cast<u8>(r.base);
     }
     if(!base) { debug_marker("XHCI_NO_MMIO_BAR\n"); return false; }
     debug_marker("XHCI_BAR_FOUND\n");
@@ -800,13 +814,21 @@ bool initialize_controller(Device& device) {
     write64(op+kCrcr,command_ring_physical|1ULL);
     write32(op+kConfig,(max_slots<8?max_slots:8));
     write32(runtime_offset+0x20,0);
+    write32(runtime_offset+0x24,0);
     write32(runtime_offset+0x28,1);
     write64(runtime_offset+0x30,erst_physical);
     write64(runtime_offset+0x38,event_ring_physical);
+    irq_registered=interrupt_line<16&&
+        zenith::arch::x86_64::register_irq_handler(interrupt_line,xhci_irq_handler,nullptr);
+    if(irq_registered) write32(runtime_offset+0x20,3U);
+    debug_marker(irq_registered?"XHCI_IRQ_ENABLED\\n":"XHCI_IRQ_POLL_FALLBACK\\n");
     debug_marker("XHCI_RINGS_CONFIGURED\n");
-    write32(op+kUsbCmd,read32(op+kUsbCmd)|kCmdRun);
+    write32(op+kUsbCmd,read32(op+kUsbCmd)|kCmdRun|(irq_registered?(1U<<2):0));
     if(!wait_mask(op+kUsbSts,kStsHalted,0)) {
-        write32(op+kUsbCmd,read32(op+kUsbCmd)&~kCmdRun);
+        write32(op+kUsbCmd,read32(op+kUsbCmd)&~(kCmdRun|(1U<<2)));
+        if(irq_registered) (void)zenith::arch::x86_64::unregister_irq_handler(
+            interrupt_line,xhci_irq_handler,nullptr);
+        irq_registered=false;
         release_dma(); unmap_mmio(); return false;
     }
     debug_marker("XHCI_RUN_OK\n");
@@ -823,6 +845,14 @@ bool initialize_controller(Device& device) {
 }
 bool probe(Device& device) { return initialize_controller(device); }
 void remove(Device&) {
+    if(irq_registered) {
+        if(mmio&&xhci_runtime_offset) write32(xhci_runtime_offset+0x20,0);
+        if(operational) write32(xhci_operational_offset+kUsbCmd,
+                                read32(xhci_operational_offset+kUsbCmd)&~(kCmdRun|(1U<<2)));
+        (void)zenith::arch::x86_64::unregister_irq_handler(
+            interrupt_line,xhci_irq_handler,nullptr);
+        irq_registered=false;
+    }
     zenith::kernel::synchronization::LockGuard guard(controller_lock);
     if(controller_ready && operational) {
         const u32 offset=static_cast<u32>(reinterpret_cast<volatile u8*>(operational)-reinterpret_cast<volatile u8*>(mmio));
@@ -959,6 +989,9 @@ bool block_device(storage::BlockDevice* output) { return block_device_at(0,outpu
 void poll() {
     if(!controller_ready||!mmio||!port_limit) return;
     zenith::kernel::synchronization::LockGuard guard(controller_lock);
+    Trb event{}; u32 drained=0;
+    while(drained<kEventRingEntries&&consume_event(&event)) ++drained;
+    __atomic_store_n(&interrupt_pending,0U,__ATOMIC_RELEASE);
     for(u32 port=1;port<=port_limit;++port) {
         const u32 offset=xhci_operational_offset+kPortStatusBase+(port-1)*kPortStride;
         const u32 status=read32(offset);
