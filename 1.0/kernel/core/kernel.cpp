@@ -955,6 +955,7 @@ bool audio_queue_logged = false;
             u32 network_processed = 0;
             (void)zenith::network::interface::poll(8, &network_processed);
             zenith::drivers::audio::ac97::poll();
+            zenith::drivers::usb::xhci::poll();
             const auto audio_status = zenith::drivers::audio::ac97::information();
             if (!audio_progress_logged && audio_status.descriptors_completed > 0) {
                 debugcon_write("ZENITH_AC97_DMA_PROGRESS\\n");
