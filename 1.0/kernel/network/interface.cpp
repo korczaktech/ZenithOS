@@ -1447,6 +1447,78 @@ Status send_udp_auto(u32 destination,u16 source_port,u16 destination_port,
     return send_udp(destination,mac,source_port,destination_port,payload,size);
 }
 
+
+Status connect_tcp(u16 local_port,u32 remote_ipv4,u16 remote_port,TcpHandler handler,
+                   TcpConnectHandler connected,void* context) {
+    if(!active) return Status::NotInitialized;
+    if(!local_port||!remote_ipv4||!remote_port||!handler) return Status::InvalidArgument;
+    if(TcpConnection* existing=find_tcp_connection(remote_ipv4,local_port,remote_port)) {
+        if(existing->state==TcpConnectionState::Established) return Status::Success;
+        return existing->state==TcpConnectionState::SynSent?Status::Pending:Status::Unsupported;
+    }
+    MacAddress mac{};
+    const Status resolved=resolve_ipv4_neighbor(remote_ipv4,&mac);
+    if(resolved!=Status::Success) return resolved;
+    TcpConnection* connection=nullptr;
+    for(auto& item:tcp_connections) if(item.state==TcpConnectionState::Closed) { connection=&item;break; }
+    if(!connection) return Status::DeviceError;
+    *connection={};
+    connection->state=TcpConnectionState::SynSent;
+    connection->remote_ipv4=remote_ipv4;connection->remote_mac=mac;
+    connection->local_port=local_port;connection->remote_port=remote_port;
+    connection->local_sequence=static_cast<u32>(zenith_interrupt_timer_ticks()*1103515245ULL+
+                                                  (static_cast<u64>(local_port)<<16)+remote_port);
+    connection->last_acknowledgement=connection->local_sequence;
+    connection->peer_mss=536;connection->peer_window=0;
+    connection->timestamps_negotiated=true;
+    connection->congestion_window=5840;connection->slow_start_threshold=65535;
+    connection->retransmission_timeout=50;
+    connection->handler=handler;connection->connect_handler=connected;connection->context=context;
+    const u32 sequence=connection->local_sequence;
+    if(transmit_tcp_connection(*connection,sequence,0,0x02,nullptr,0)!=Status::Success||
+       !remember_tcp_transmission(*connection,sequence,1,0x02,nullptr,0)) {
+        *connection={};return Status::DeviceError;
+    }
+    ++connection->local_sequence;
+    return Status::Pending;
+}
+Status connect_tcp_ipv6(u16 local_port,const u8 remote_ipv6[16],u16 remote_port,
+                        TcpIpv6Handler handler,TcpConnectIpv6Handler connected,void* context) {
+    if(!active) return Status::NotInitialized;
+    if(!ipv6_configured) return Status::Unsupported;
+    if(!local_port||!remote_ipv6||zero_ipv6(remote_ipv6)||!remote_port||!handler)
+        return Status::InvalidArgument;
+    if(TcpConnection* existing=find_tcp_connection_ipv6(remote_ipv6,local_port,remote_port)) {
+        if(existing->state==TcpConnectionState::Established) return Status::Success;
+        return existing->state==TcpConnectionState::SynSent?Status::Pending:Status::Unsupported;
+    }
+    const Status resolved=resolve_ipv6_neighbor(remote_ipv6);
+    if(resolved!=Status::Success) return resolved;
+    MacAddress mac{};
+    if(!ipv6_neighbor_mac(remote_ipv6,&mac)) return Status::Pending;
+    TcpConnection* connection=nullptr;
+    for(auto& item:tcp_connections) if(item.state==TcpConnectionState::Closed) { connection=&item;break; }
+    if(!connection) return Status::DeviceError;
+    *connection={};
+    connection->state=TcpConnectionState::SynSent;connection->ipv6=true;
+    for(u32 i=0;i<16;++i) connection->remote_ipv6[i]=remote_ipv6[i];
+    connection->remote_mac=mac;connection->local_port=local_port;connection->remote_port=remote_port;
+    connection->local_sequence=static_cast<u32>(zenith_interrupt_timer_ticks()*1103515245ULL+
+                                                  (static_cast<u64>(local_port)<<16)+remote_port);
+    connection->last_acknowledgement=connection->local_sequence;
+    connection->peer_mss=1220;connection->timestamps_negotiated=true;
+    connection->congestion_window=5840;connection->slow_start_threshold=65535;
+    connection->retransmission_timeout=50;
+    connection->handler6=handler;connection->connect_handler6=connected;connection->context=context;
+    const u32 sequence=connection->local_sequence;
+    if(transmit_tcp_connection(*connection,sequence,0,0x02,nullptr,0)!=Status::Success||
+       !remember_tcp_transmission(*connection,sequence,1,0x02,nullptr,0)) {
+        *connection={};return Status::DeviceError;
+    }
+    ++connection->local_sequence;
+    return Status::Pending;
+}
+
 Status listen_tcp(u16 port,TcpHandler handler,void* context) {
     return listen_tcp_with_accept(port,handler,nullptr,context);
 }
