@@ -222,7 +222,7 @@ u64 create_user_thread(u64 entry_point,u64 user_stack,u64 address_space_root) {
     frame->rflags=0x202;
     frame->rsp=user_stack;
     frame->ss=0x23;
-    const u32 assigned_cpu=current_cpu_id();
+    const u32 assigned_cpu=bootstrap_cpu_id;
     threads[index]={next_id++,ThreadState::Ready,nullptr,nullptr,frame,0,
                     address_space_root,reinterpret_cast<u64>(stack_end),assigned_cpu,bootstrap_cpu_id,true,false};
     enqueue_thread(assigned_cpu,index);
