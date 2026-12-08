@@ -153,14 +153,15 @@ Status handle_ipv6(const EthernetFrame& ethernet) {
         }
         return Status::Unsupported;
     }
-    if(ip.next_header!=58||ip.hop_limit!=255||ip.payload_size<8||
+    if(ip.next_header!=58||ip.payload_size<8||
        !verify_icmpv6_checksum(ip.source,ip.destination,ip.payload,ip.payload_size)) {
         ++counters.frames_dropped; return Status::Unsupported;
     }
     const auto* icmp=ip.payload;
     if(icmp[1]!=0) return Status::Unsupported;
     if(icmp[0]==135) {
-        if(ip.payload_size<24||!equal_ipv6(icmp+8,local_ipv6)) return Status::Unsupported;
+        if(ip.hop_limit!=255||ip.payload_size<24||!equal_ipv6(icmp+8,local_ipv6)||
+           multicast_ipv6(ip.source)) return Status::Unsupported;
         return transmit_neighbor_advertisement(ethernet,ip,icmp);
     }
     if(icmp[0]==128) {
