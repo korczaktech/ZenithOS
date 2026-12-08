@@ -22,6 +22,7 @@ struct Thread {
     u64 address_space_root;
     u64 kernel_stack_top;
     u32 assigned_cpu;
+    u32 affinity_cpu;
     bool user_mode;
     bool queued;
 };
@@ -51,6 +52,22 @@ u32 current_cpu_id() {
     return id<kMaximumApicIds?id:0;
 #endif
 }
+void remove_queued_thread(u32 cpu,u64 index) {
+    if(cpu>=kMaximumApicIds||index>=kMaximumThreads||!threads[index].queued) return;
+    CpuRunQueue& queue=run_queues[cpu];
+    u8 kept[kMaximumThreads]{};
+    u8 count=0;
+    for(u8 offset=0;offset<queue.count;++offset) {
+        const u8 candidate=queue.entries[(queue.head+offset)%kMaximumThreads];
+        if(candidate==index) continue;
+        kept[count++]=candidate;
+    }
+    queue.head=0;
+    queue.tail=static_cast<u8>(count%kMaximumThreads);
+    queue.count=count;
+    for(u8 i=0;i<count;++i) queue.entries[i]=kept[i];
+    threads[index].queued=false;
+}
 void enqueue_thread(u32 cpu,u64 index) {
     if(cpu>=kMaximumApicIds||index>=kMaximumThreads||threads[index].queued||
        threads[index].state!=ThreadState::Ready) return;
@@ -61,11 +78,41 @@ void enqueue_thread(u32 cpu,u64 index) {
     ++queue.count;
     threads[index].queued=true;
 }
+u64 steal_ready_thread(u32 cpu) {
+    for(u32 source=0;source<kMaximumApicIds;++source) {
+        if(source==cpu) continue;
+        CpuRunQueue& queue=run_queues[source];
+        if(!queue.count) continue;
+        u8 kept[kMaximumThreads]{};
+        u8 count=0;
+        u64 stolen=kMaximumThreads;
+        for(u8 offset=0;offset<queue.count;++offset) {
+            const u8 candidate=queue.entries[(queue.head+offset)%kMaximumThreads];
+            if(stolen==kMaximumThreads&&candidate<kMaximumThreads&&
+               threads[candidate].state==ThreadState::Ready&&
+               !threads[candidate].user_mode&&threads[candidate].affinity_cpu==kAnyCpu) {
+                stolen=candidate;
+                continue;
+            }
+            kept[count++]=candidate;
+        }
+        if(stolen==kMaximumThreads) continue;
+        queue.head=0;
+        queue.tail=static_cast<u8>(count%kMaximumThreads);
+        queue.count=count;
+        for(u8 i=0;i<count;++i) queue.entries[i]=kept[i];
+        threads[stolen].queued=false;
+        threads[stolen].assigned_cpu=cpu;
+        return stolen;
+    }
+    return kMaximumThreads;
+}
 u64 next_ready_thread(u32 cpu) {
     // Unassigned kernel threads are claimed by the first CPU that becomes available.
     for(u64 index=1;index<kMaximumThreads;++index) {
         if(threads[index].state==ThreadState::Ready&&
-           threads[index].assigned_cpu==kUnassignedCpu) {
+           threads[index].assigned_cpu==kUnassignedCpu&&
+           (threads[index].affinity_cpu==kAnyCpu||threads[index].affinity_cpu==cpu)) {
             threads[index].assigned_cpu=cpu;
             return index;
         }
@@ -80,7 +127,7 @@ u64 next_ready_thread(u32 cpu) {
         if(threads[index].state==ThreadState::Ready&&threads[index].assigned_cpu==cpu)
             return index;
     }
-    return kMaximumThreads;
+    return steal_ready_thread(cpu);
 }
 
 [[noreturn]] void thread_bootstrap() {
@@ -121,6 +168,7 @@ bool initialize() {
     threads[0].address_space_root=kernel_root;
     threads[0].kernel_stack_top=reinterpret_cast<u64>(&kernel_stacks[0][kKernelStackSize]);
     threads[0].assigned_cpu=bsp;
+    threads[0].affinity_cpu=bsp;
     threads[0].state=ThreadState::Running;
     threads[0].queued=false;
     created_count=0;
@@ -151,7 +199,7 @@ u64 create_thread(ThreadEntry entry,void* argument) {
     assigned_cpu=current_cpu_id();
 #endif
     threads[index]={next_id++,ThreadState::Ready,entry,argument,frame,0,
-                    kernel_root,reinterpret_cast<u64>(stack_end),assigned_cpu,false,false};
+                    kernel_root,reinterpret_cast<u64>(stack_end),assigned_cpu,kAnyCpu,false,false};
     if(assigned_cpu!=kUnassignedCpu) enqueue_thread(assigned_cpu,index);
     ++created_count;
     return threads[index].id;
@@ -176,10 +224,28 @@ u64 create_user_thread(u64 entry_point,u64 user_stack,u64 address_space_root) {
     frame->ss=0x23;
     const u32 assigned_cpu=current_cpu_id();
     threads[index]={next_id++,ThreadState::Ready,nullptr,nullptr,frame,0,
-                    address_space_root,reinterpret_cast<u64>(stack_end),assigned_cpu,true,false};
+                    address_space_root,reinterpret_cast<u64>(stack_end),assigned_cpu,bootstrap_cpu_id,true,false};
     enqueue_thread(assigned_cpu,index);
     ++created_count;
     return threads[index].id;
+}
+bool set_thread_affinity(u64 thread_id,u32 apic_id) {
+    synchronization::LockGuard guard(scheduler_lock);
+    if(!initialized||!thread_id||
+       (apic_id!=kAnyCpu&&apic_id>=kMaximumApicIds)) return false;
+    for(u64 index=0;index<kMaximumThreads;++index) {
+        Thread& thread=threads[index];
+        if(thread.state==ThreadState::Unused||thread.state==ThreadState::Terminated||
+           thread.id!=thread_id) continue;
+        if(thread.state!=ThreadState::Ready) return false;
+        if(thread.user_mode&&apic_id!=bootstrap_cpu_id) return false;
+        if(thread.queued) remove_queued_thread(thread.assigned_cpu,index);
+        thread.affinity_cpu=apic_id;
+        thread.assigned_cpu=apic_id;
+        if(apic_id!=kAnyCpu) enqueue_thread(apic_id,index);
+        return true;
+    }
+    return false;
 }
 bool start() {
     {
