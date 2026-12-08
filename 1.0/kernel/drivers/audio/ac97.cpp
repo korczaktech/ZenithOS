@@ -81,10 +81,16 @@ void release_dma() {
         pcm_physical[i] = 0;
     }
 }
+void write_volume(u8 percent) {
+    const u16 value=percent==0?0x8000U:
+        static_cast<u16>((((100U-percent)*31U/100U)<<8)|((100U-percent)*31U/100U));
+    out16(static_cast<u16>(mixer_base+0x02),value);
+    out16(static_cast<u16>(mixer_base+0x18),value);
+    info.volume_percent=percent;
+}
 bool initialize_codec() {
     out16(static_cast<u16>(mixer_base + 0x00),0);
-    out16(static_cast<u16>(mixer_base + 0x02),0);
-    out16(static_cast<u16>(mixer_base + 0x18),0);
+    write_volume(75);
     out16(static_cast<u16>(mixer_base + 0x2C),static_cast<u16>(kSampleRate));
     for (u32 i=0;i<100000;++i) asm volatile("pause");
     const u16 vendor = in16(static_cast<u16>(mixer_base + 0x7C));
@@ -245,6 +251,12 @@ u32 write_samples(const i16* input,u32 frames) {
     return accepted;
 }
 u32 queued_frames() { zenith::kernel::synchronization::LockGuard guard(audio_lock); return queue_count; }
+bool set_volume(u8 percent) {
+    zenith::kernel::synchronization::LockGuard guard(audio_lock);
+    if(!initialized||percent>100) return false;
+    write_volume(percent);
+    return true;
+}
 void poll() {
     zenith::kernel::synchronization::LockGuard guard(audio_lock);
     if(!initialized||!busmaster_base) return;
