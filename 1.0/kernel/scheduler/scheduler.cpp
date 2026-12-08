@@ -36,10 +36,13 @@ bool initialized=false;
 bool started=false;
 u64 kernel_root=0;
 u32 bootstrap_cpu_id=0;
+#if defined(ZENITH_SCHEDULER_HOST_TEST)
+u32 host_cpu_id=0;
+#endif
 synchronization::Spinlock scheduler_lock;
 u32 current_cpu_id() {
 #if defined(ZENITH_SCHEDULER_HOST_TEST)
-    return 0;
+    return host_cpu_id;
 #else
     const u32 id=arch::x86_64::apic::current_apic_id();
     return id<kMaximumApicIds?id:0;
@@ -256,4 +259,7 @@ ThreadInfo current_thread() {
 u64 created_threads() { synchronization::LockGuard guard(scheduler_lock); return created_count; }
 u64 completed_threads() { synchronization::LockGuard guard(scheduler_lock); return completed_count; }
 bool is_initialized() { synchronization::LockGuard guard(scheduler_lock); return initialized; }
+#if defined(ZENITH_SCHEDULER_HOST_TEST)
+void set_test_cpu_id(u32 apic_id) { if(apic_id<kMaximumApicIds) host_cpu_id=apic_id; }
+#endif
 }
