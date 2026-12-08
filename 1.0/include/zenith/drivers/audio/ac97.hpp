@@ -21,6 +21,7 @@ bool ready();
 Information information();
 u32 write_samples(const i16* interleaved_stereo, u32 frames);
 u32 write_pcm(const void* samples, u32 frames, u8 channels, SampleFormat format);
+u32 mix_pcm(const void* samples, u32 frames, u8 channels, SampleFormat format, u8 gain_percent);
 u32 queued_frames();
 bool set_volume(u8 percent);
 void poll();
