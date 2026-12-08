@@ -25,6 +25,7 @@ constexpr u32 kPortConnected = 1U;
 constexpr u32 kPortEnabled = 1U << 1;
 constexpr u32 kPortReset = 1U << 4;
 constexpr u32 kPortPower = 1U << 9;
+constexpr u32 kPortChangeMask=(1U<<17)|(1U<<18)|(1U<<19)|(1U<<20)|(1U<<21)|(1U<<22)|(1U<<23);
 constexpr u32 kCmdRun = 1U;
 constexpr u32 kCmdReset = 1U << 1;
 constexpr u32 kStsHalted = 1U;
@@ -937,6 +938,55 @@ bool block_device_at(u32 index,storage::BlockDevice* output) {
     return false;
 }
 bool block_device(storage::BlockDevice* output) { return block_device_at(0,output); }
+void poll() {
+    if(!controller_ready||!mmio||!port_limit) return;
+    zenith::kernel::synchronization::LockGuard guard(controller_lock);
+    for(u32 port=1;port<=port_limit;++port) {
+        const u32 offset=xhci_operational_offset+kPortStatusBase+(port-1)*kPortStride;
+        const u32 status=read32(offset);
+        const u32 changes=status&kPortChangeMask;
+        if(changes)write32(offset,changes);
+        if(!(status&kPortConnected)) {
+            if(port_seen[port]) {
+                port_seen[port]=false;
+                if(info.connected_ports)--info.connected_ports;
+            }
+            const u8 slot=port_slots[port];
+            if(!slot)continue;
+            if(!submit_command(10,0,0,slot,nullptr))continue;
+            const SlotResources& resources=slot_resources[slot];
+            u32 media_count=0;
+            for(const auto& lun:resources.luns)if(lun.media_ready)++media_count;
+            info.mass_storage_ready_devices=info.mass_storage_ready_devices>media_count?
+                info.mass_storage_ready_devices-media_count:0;
+            info.mass_storage_media_ready=info.mass_storage_media_ready>media_count?
+                info.mass_storage_media_ready-media_count:0;
+            if(info.addressed_devices)--info.addressed_devices;
+            if(info.enabled_slots)--info.enabled_slots;
+            release_slot_resources(slot);
+            port_slots[port]=0;
+            info.mass_storage_capacity_blocks=0;
+            info.mass_storage_block_size=0;
+            for(u32 candidate=1;candidate<256&&!info.mass_storage_capacity_blocks;++candidate)
+                for(const auto& lun:slot_resources[candidate].luns)
+                    if(lun.media_ready) {
+                        info.mass_storage_capacity_blocks=lun.block_count;
+                        info.mass_storage_block_size=lun.block_size;
+                        break;
+                    }
+            debug_marker("XHCI_USB_HOTPLUG_REMOVE\\n");
+            continue;
+        }
+        if(!port_seen[port]) {
+            port_seen[port]=true;
+            ++info.connected_ports;
+            debug_marker("XHCI_USB_HOTPLUG_CONNECT\\n");
+            (void)enumerate_port(port);
+        } else if(!port_slots[port]&&changes) {
+            (void)enumerate_port(port);
+        }
+    }
+}
 
 bool ready(){zenith::kernel::synchronization::LockGuard guard(controller_lock);return controller_ready;}
 Information information(){zenith::kernel::synchronization::LockGuard guard(controller_lock);return info;}
