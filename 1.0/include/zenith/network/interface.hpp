@@ -10,6 +10,7 @@ using UdpIpv6Handler = void (*)(const u8 source_ipv6[16], u16 source_port, const
 bool initialize(u32 ipv4_address);
 Status configure_ipv6(const u8 address[16]);
 bool ipv6_ready();
+bool ipv6_neighbor_mac(const u8 address[16], MacAddress* output);
 Status bind_udp_ipv6(u16 port, UdpIpv6Handler handler, void* context);
 Status send_udp_ipv6(const u8 destination_ipv6[16], const MacAddress& destination_mac,
                      u16 source_port, u16 destination_port, const void* payload, u16 payload_size);
