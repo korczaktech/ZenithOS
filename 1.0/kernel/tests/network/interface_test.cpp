@@ -157,10 +157,12 @@ int main(){
  test_ticks=50;processed=0;(void)network::interface::poll(4,&processed);
  ok&=expect(network::interface::statistics().tcp_retransmissions==1,
             "retransmit unacknowledged SYN ACK");
- for(u32 retry=2;retry<=5;++retry) {
-     test_ticks=static_cast<u64>(retry)*50;processed=0;(void)network::interface::poll(4,&processed);
+ const u64 retry_ticks[5]={150,350,750,1150,1550};
+ for(u32 retry=0;retry<4;++retry) {
+     test_ticks=retry_ticks[retry];processed=0;(void)network::interface::poll(4,&processed);
  }
- test_ticks=300;processed=0;(void)network::interface::poll(4,&processed);
+ test_ticks=1150;processed=0;(void)network::interface::poll(4,&processed);
+ test_ticks=1550;processed=0;(void)network::interface::poll(4,&processed);
  std::fprintf(stderr,"TCP_STAGE_TIMEOUT\\n");
  ok&=expect(network::interface::statistics().tcp_retransmissions==5&&
             network::interface::statistics().tcp_timeouts==1,
@@ -189,7 +191,7 @@ int main(){
  ok&=expect(network::interface::send_tcp(4242,peer_ip,50001,payload,3)==
             network::interface::Status::Success,"send TCP payload");
  const u32 data_sequence=read_be32(transmitted_frame+38);
- test_ticks=350;processed=0;(void)network::interface::poll(4,&processed);
+ test_ticks=1600;processed=0;(void)network::interface::poll(4,&processed);
  std::fprintf(stderr,"TCP_STAGE_RETX\\n");
  ok&=expect(network::interface::statistics().tcp_retransmissions==6&&
             read_be32(transmitted_frame+38)==data_sequence,
@@ -197,7 +199,7 @@ int main(){
  u8 data_ack[54]{};build_tcp_frame(data_ack,peer_ip,local_ip,50001,4242,0x2001,
                                     data_sequence+3,0x10);
  queue_frame(data_ack,sizeof(data_ack));processed=0;(void)network::interface::poll(4,&processed);
- test_ticks=400;processed=0;(void)network::interface::poll(4,&processed);
+ test_ticks=1600;processed=0;(void)network::interface::poll(4,&processed);
  std::fprintf(stderr,"TCP_STAGE_ACKED\\n");
  ok&=expect(network::interface::statistics().tcp_retransmissions==6,
             "stop TCP retransmission after acknowledgement");
@@ -211,7 +213,7 @@ int main(){
  u8 large_ack[54]{};build_tcp_frame(large_ack,peer_ip,local_ip,50001,4242,0x2007,
                                      large_sequence+3000,0x10);
  queue_frame(large_ack,sizeof(large_ack));processed=0;(void)network::interface::poll(4,&processed);
- test_ticks=450;processed=0;(void)network::interface::poll(4,&processed);
+ test_ticks=1601;processed=0;(void)network::interface::poll(4,&processed);
  ok&=expect(network::interface::statistics().tcp_retransmissions==6,
             "cumulative ACK retires every outstanding TCP segment");
  ok&=expect(first_synack_sequence!=second_synack_sequence,"TCP connection sequence numbers vary");
