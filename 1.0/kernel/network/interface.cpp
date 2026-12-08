@@ -345,6 +345,39 @@ Status transmit_tcp(u32 destination_ip,const MacAddress& destination_mac,
     return Status::Success;
 }
 
+Status transmit_tcp_ipv6(const u8 destination_ip[16],const MacAddress& destination_mac,
+                         u16 source_port,u16 destination_port,u32 sequence,u32 acknowledgement,
+                         u8 flags,const void* payload,u16 payload_size) {
+    if(!destination_ip||(!payload&&payload_size)||payload_size>1460) return Status::InvalidArgument;
+    u8 output[14+40+20+1460]{};
+    for(u32 i=0;i<6;++i){output[i]=destination_mac.bytes[i];output[6+i]=local_mac.bytes[i];}
+    put16(output+12,0x86DD);
+    u8* ip=output+14;u8* tcp=ip+40;
+    ip[0]=0x60;put16(ip+4,static_cast<u16>(20+payload_size));ip[6]=6;ip[7]=64;
+    for(u32 i=0;i<16;++i){ip[8+i]=local_ipv6[i];ip[24+i]=destination_ip[i];}
+    put16(tcp,source_port);put16(tcp+2,destination_port);
+    put32(tcp+4,sequence);put32(tcp+8,acknowledgement);
+    tcp[12]=0x50;tcp[13]=flags;put16(tcp+14,kTcpReceiveWindow);
+    const auto* input=static_cast<const u8*>(payload);
+    for(u16 i=0;i<payload_size;++i)tcp[20+i]=input[i];
+    put16(tcp+16,checksum_ipv6_transport(local_ipv6,destination_ip,tcp,20U+payload_size,6));
+    const u16 frame_size=static_cast<u16>(14+40+20+payload_size);
+    if(drivers::network::e1000::send(output,frame_size)!=drivers::network::e1000::Status::Success)
+        return Status::DeviceError;
+    ++counters.frames_sent;++counters.tcp_segments_sent;
+    return Status::Success;
+}
+Status transmit_tcp_connection(const TcpConnection& connection,u32 sequence,u32 acknowledgement,
+                               u8 flags,const void* payload,u16 payload_size) {
+    if(connection.ipv6)
+        return transmit_tcp_ipv6(connection.remote_ipv6,connection.remote_mac,
+                                 connection.local_port,connection.remote_port,sequence,
+                                 acknowledgement,flags,payload,payload_size);
+    return transmit_tcp(connection.remote_ipv4,connection.remote_mac,
+                        connection.local_port,connection.remote_port,sequence,
+                        acknowledgement,flags,payload,payload_size);
+}
+
 bool remember_tcp_transmission(TcpConnection& connection,u32 sequence,u32 length,
                                 u8 flags,const void* payload,u16 payload_size) {
     if(payload_size>1460||(!payload&&payload_size)) return false;
@@ -379,8 +412,7 @@ u32 acknowledge_tcp_transmissions(TcpConnection& connection,u32 acknowledgement)
 void fast_retransmit(TcpConnection& connection) {
     for(auto& flight:connection.flights) {
         if(!flight.active) continue;
-        if(transmit_tcp(connection.remote_ipv4,connection.remote_mac,connection.local_port,
-                        connection.remote_port,flight.sequence,connection.remote_sequence,
+        if(transmit_tcp_connection(connection,flight.sequence,connection.remote_sequence,
                         flight.flags,flight.payload_size?flight.payload:nullptr,
                         flight.payload_size)==Status::Success) {
             flight.last_tick=zenith_interrupt_timer_ticks();
@@ -409,8 +441,7 @@ void poll_tcp_retransmissions() {
             connection.congestion_window=1460U;
             connection.retransmission_timeout=connection.retransmission_timeout<200U?
                 connection.retransmission_timeout*2U:400U;
-            const Status result=transmit_tcp(connection.remote_ipv4,connection.remote_mac,
-                connection.local_port,connection.remote_port,flight.sequence,
+            const Status result=transmit_tcp_connection(connection,flight.sequence,
                 connection.remote_sequence,flight.flags,
                 flight.payload_size?flight.payload:nullptr,flight.payload_size);
             if(result==Status::Success) {
