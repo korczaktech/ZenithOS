@@ -574,8 +574,8 @@ void flush_tcp_pending(TcpConnection& connection) {
     }
 }
 void poll_tcp_persist(TcpConnection& connection,u64 now) {
-    if(!connection.pending_size||connection.peer_window||connection.persist_probe_active&&
-       now-connection.persist_last_probe<100U) return;
+    if(!connection.pending_size||connection.peer_window||
+       (connection.persist_probe_active&&now-connection.persist_last_probe<100U)) return;
     for(const auto& flight:connection.flights) if(flight.active) return;
     const u8 byte=connection.pending_payload[connection.pending_offset];
     if(transmit_tcp_connection(connection,connection.local_sequence,connection.remote_sequence,
