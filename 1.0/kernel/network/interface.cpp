@@ -2,6 +2,7 @@
 #include <zenith/network/packet.hpp>
 #include <zenith/network/stack.hpp>
 #include <zenith/drivers/network/e1000.hpp>
+#include <zenith/kernel/spinlock.hpp>
 extern "C" zenith::u64 zenith_interrupt_timer_ticks();
 
 namespace zenith::network::interface {
@@ -14,6 +15,10 @@ u8 local_ipv6[16]{};
 bool ipv6_configured=false;
 struct UdpIpv6Binding { u16 port; UdpIpv6Handler handler; void* context; };
 UdpIpv6Binding udp6_bindings[8]{};
+struct NeighborEntry { u8 address[16]; MacAddress mac; bool valid; };
+NeighborEntry neighbor_cache[16]{};
+u32 neighbor_cursor=0;
+zenith::kernel::synchronization::Spinlock neighbor_lock;
 Statistics counters{};
 struct UdpBinding { u16 port; UdpHandler handler; void* context; };
 UdpBinding udp_bindings[8]{};
@@ -75,6 +80,28 @@ bool zero_ipv6(const u8* address) {
     return true;
 }
 bool multicast_ipv6(const u8* address) { return address && address[0]==0xFF; }
+
+bool solicited_node_multicast(const u8* address,const u8* target) {
+    if(!address||!target||address[0]!=0xFF||address[1]!=0x02) return false;
+    for(u32 i=2;i<11;++i) if(address[i]) return false;
+    if(address[11]!=1||address[12]!=0xFF) return false;
+    return address[13]==target[13]&&address[14]==target[14]&&address[15]==target[15];
+}
+void remember_neighbor(const u8 address[16],const u8 mac[6]) {
+    if(!address||!mac||zero_ipv6(address)||multicast_ipv6(address)) return;
+    zenith::kernel::synchronization::LockGuard guard(neighbor_lock);
+    u32 selected=16;
+    for(u32 i=0;i<16;++i) {
+        if(neighbor_cache[i].valid&&equal_ipv6(neighbor_cache[i].address,address)) {
+            selected=i; break;
+        }
+        if(!neighbor_cache[i].valid&&selected==16) selected=i;
+    }
+    if(selected==16) { selected=neighbor_cursor++%16; }
+    for(u32 i=0;i<16;++i) neighbor_cache[selected].address[i]=address[i];
+    for(u32 i=0;i<6;++i) neighbor_cache[selected].mac.bytes[i]=mac[i];
+    neighbor_cache[selected].valid=true;
+}
 u16 checksum_ipv6_transport(const u8 source[16],const u8 destination[16],
                             const u8* payload,u32 length,u8 protocol) {
     u8 pseudo[40+1500]{};
@@ -161,8 +188,44 @@ Status handle_ipv6(const EthernetFrame& ethernet) {
     if(icmp[1]!=0) return Status::Unsupported;
     if(icmp[0]==135) {
         if(ip.hop_limit!=255||ip.payload_size<24||!equal_ipv6(icmp+8,local_ipv6)||
-           multicast_ipv6(ip.source)) return Status::Unsupported;
+           multicast_ipv6(ip.source)||
+           (!equal_ipv6(ip.destination,local_ipv6)&&
+            !solicited_node_multicast(ip.destination,local_ipv6))) return Status::Unsupported;
+        u64 option=24;
+        bool source_option=false;
+        while(option<ip.payload_size) {
+            if(ip.payload_size-option<2||icmp[option+1]==0) return Status::Unsupported;
+            const u64 option_size=static_cast<u64>(icmp[option+1])*8;
+            if(option_size>ip.payload_size-option) return Status::Unsupported;
+            if(icmp[option]==1) {
+                if(option_size!=8||zero_ipv6(ip.source)) return Status::Unsupported;
+                for(u32 i=0;i<6;++i) if(icmp[option+2+i]!=ethernet.source[i]) return Status::Unsupported;
+                source_option=true;
+            }
+            option+=option_size;
+        }
+        if(!zero_ipv6(ip.source)) remember_neighbor(ip.source,ethernet.source);
+        (void)source_option;
         return transmit_neighbor_advertisement(ethernet,ip,icmp);
+    }
+    if(icmp[0]==136) {
+        if(ip.hop_limit!=255||ip.payload_size<24||multicast_ipv6(icmp+8)) return Status::Unsupported;
+        u64 option=24;
+        bool target_option=false;
+        u8 target_mac[6]{};
+        while(option<ip.payload_size) {
+            if(ip.payload_size-option<2||icmp[option+1]==0) return Status::Unsupported;
+            const u64 option_size=static_cast<u64>(icmp[option+1])*8;
+            if(option_size>ip.payload_size-option) return Status::Unsupported;
+            if(icmp[option]==2) {
+                if(option_size!=8) return Status::Unsupported;
+                for(u32 i=0;i<6;++i) target_mac[i]=icmp[option+2+i];
+                target_option=true;
+            }
+            option+=option_size;
+        }
+        if(target_option) remember_neighbor(icmp+8,target_mac);
+        return target_option?Status::Success:Status::Unsupported;
     }
     if(icmp[0]==128) {
         u8 reply[1452]{};
@@ -550,6 +613,7 @@ bool initialize(u32 ipv4) {
     for(u32 i=0;i<8;++i) udp_bindings[i]={};
     for(u32 i=0;i<8;++i) udp6_bindings[i]={};
     for(u32 i=0;i<16;++i) local_ipv6[i]=0;
+    { zenith::kernel::synchronization::LockGuard guard(neighbor_lock); for(auto& entry:neighbor_cache) entry={}; neighbor_cursor=0; }
     local_ipv6[0]=0xFE; local_ipv6[1]=0x80;
     local_ipv6[8]=static_cast<u8>(local_mac.bytes[0]^0x02U);
     local_ipv6[9]=local_mac.bytes[1]; local_ipv6[10]=local_mac.bytes[2];
@@ -573,6 +637,14 @@ Status configure_ipv6(const u8 address[16]) {
     return Status::Success;
 }
 bool ipv6_ready() { return active&&ipv6_configured; }
+bool ipv6_neighbor_mac(const u8 address[16],MacAddress* output) {
+    if(!address||!output) return false;
+    zenith::kernel::synchronization::LockGuard guard(neighbor_lock);
+    for(const auto& entry:neighbor_cache) if(entry.valid&&equal_ipv6(entry.address,address)) {
+        *output=entry.mac; return true;
+    }
+    return false;
+}
 Status bind_udp_ipv6(u16 port,UdpIpv6Handler handler,void* context) {
     if(!active) return Status::NotInitialized;
     if(!ipv6_configured) return Status::Unsupported;
