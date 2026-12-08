@@ -15,6 +15,7 @@ struct Information {
     u32 queued_frames;
     u32 queued_batches_started;
     u8 volume_percent;
+    bool interrupt_enabled;
 };
 const Driver* driver();
 bool ready();
