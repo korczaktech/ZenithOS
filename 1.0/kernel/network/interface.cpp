@@ -1015,6 +1015,7 @@ Status resolve_ipv6_neighbor(const u8 destination[16]) {
     if(!destination||zero_ipv6(destination)||multicast_ipv6(destination)) return Status::InvalidArgument;
     const u64 now=zenith_interrupt_timer_ticks();
     bool send_probe=false;
+    bool probe_exhausted=false;
     {
         zenith::kernel::synchronization::LockGuard guard(neighbor_lock);
         for(auto& entry:neighbor_cache) {
@@ -1033,6 +1034,7 @@ Status resolve_ipv6_neighbor(const u8 destination[16]) {
             if(entry.probes>=kNeighborMaximumProbes) {
                 entry.valid=false;
                 entry.state=NeighborState::Invalid;
+                probe_exhausted=true;
                 break;
             }
             entry.state=NeighborState::Probe;
@@ -1042,6 +1044,7 @@ Status resolve_ipv6_neighbor(const u8 destination[16]) {
             break;
         }
     }
+    if(probe_exhausted) return Status::DeviceError;
     u8 solicited[16]={0xFF,0x02,0,0,0,0,0,0,0,0,0,1,0xFF,
                       destination[13],destination[14],destination[15]};
     MacAddress multicast_mac{{0x33,0x33,0xFF,destination[13],destination[14],destination[15]}};
