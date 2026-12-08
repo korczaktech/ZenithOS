@@ -1042,6 +1042,56 @@ Status listen_tcp(u16 port,TcpHandler handler,void* context) {
     for(auto& item:tcp_listeners) if(!item.handler) { item={port,handler,context}; debug_marker("ZENITH_TCP_LISTENING\\n"); return Status::Success; }
     return Status::DeviceError;
 }
+Status listen_tcp_ipv6(u16 port,TcpIpv6Handler handler,void* context) {
+    if(!active) return Status::NotInitialized;
+    if(!ipv6_configured) return Status::Unsupported;
+    if(!port||!handler) return Status::InvalidArgument;
+    for(const auto& item:tcp6_listeners)
+        if(item.handler&&item.port==port) return Status::InvalidArgument;
+    for(auto& item:tcp6_listeners) if(!item.handler) {
+        item={port,handler,context};return Status::Success;
+    }
+    return Status::DeviceError;
+}
+Status send_tcp_ipv6(u16 local_port,const u8 remote_ip[16],u16 remote_port,
+                      const void* payload,u16 size) {
+    if(!active) return Status::NotInitialized;
+    if(!ipv6_configured) return Status::Unsupported;
+    if(!local_port||!remote_ip||zero_ipv6(remote_ip)||!remote_port||
+       (!payload&&size)||size>5840) return Status::InvalidArgument;
+    TcpConnection* connection=find_tcp_connection_ipv6(remote_ip,local_port,remote_port);
+    if(!connection||connection->state!=TcpConnectionState::Established)
+        return Status::Unsupported;
+    if(!size) return transmit_tcp_ipv6(remote_ip,connection->remote_mac,local_port,remote_port,
+                                       connection->local_sequence,connection->remote_sequence,
+                                       0x10,nullptr,0);
+    const u32 segments=(static_cast<u32>(size)+1459U)/1460U;
+    u32 free_flights=0,outstanding_bytes=0;
+    for(const auto& flight:connection->flights) {
+        if(!flight.active) ++free_flights;
+        else outstanding_bytes+=flight.sequence_length;
+    }
+    const u32 send_window=connection->peer_window<connection->congestion_window?
+        connection->peer_window:connection->congestion_window;
+    if(segments>free_flights||outstanding_bytes>=send_window||
+       static_cast<u32>(size)>send_window-outstanding_bytes) return Status::Unsupported;
+    const auto* bytes=static_cast<const u8*>(payload);
+    u32 offset=0;
+    while(offset<size) {
+        const u16 chunk=static_cast<u16>((static_cast<u32>(size)-offset)>1460U?
+                                         1460U:(static_cast<u32>(size)-offset));
+        const u32 sequence=connection->local_sequence;
+        const Status result=transmit_tcp_ipv6(remote_ip,connection->remote_mac,local_port,remote_port,
+                                              sequence,connection->remote_sequence,0x18,
+                                              bytes+offset,chunk);
+        if(result!=Status::Success) return result;
+        if(!remember_tcp_transmission(*connection,sequence,chunk,0x18,bytes+offset,chunk))
+            return Status::DeviceError;
+        connection->local_sequence+=chunk;
+        offset+=chunk;
+    }
+    return Status::Success;
+}
 Status send_tcp(u16 local_port,u32 remote_ip,u16 remote_port,const void* payload,u16 size) {
     if(!active) return Status::NotInitialized;
     if(!local_port||!remote_ip||!remote_port||(!payload&&size)||size>5840)
