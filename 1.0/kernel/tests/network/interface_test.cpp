@@ -466,9 +466,9 @@ int main(){
  put16(router_advertisement+12,0x86DD);
  u8* ra_ip=router_advertisement+14;ra_ip[0]=0x60;put16(ra_ip+4,56);ra_ip[6]=58;ra_ip[7]=255;
  for(u32 i=0;i<16;++i){ra_ip[8+i]=router6[i];ra_ip[24+i]=all_nodes6[i];}
- u8* ra=ra_ip+40;ra[0]=134;ra[1]=0;ra[4]=64;put16(ra+6,1800);
+ u8* ra=ra_ip+40;ra[0]=134;ra[1]=0;ra[4]=64;put16(ra+6,1);
  ra[16]=1;ra[17]=1;for(u32 i=0;i<6;++i)ra[18+i]=peer_mac.bytes[i];
- ra[24]=3;ra[25]=4;ra[26]=64;ra[27]=0x80;put32(ra+28,3600);put32(ra+32,1800);
+ ra[24]=3;ra[25]=4;ra[26]=64;ra[27]=0x80;put32(ra+28,1);put32(ra+32,1);
  for(u32 i=0;i<16;++i)ra[40+i]=advertised_prefix6[i];
  put16(ra+2,ipv6_checksum(router6,all_nodes6,ra,56,58));
  queue_frame(router_advertisement,sizeof(router_advertisement));processed=0;
@@ -486,6 +486,10 @@ int main(){
  bool router_mac_matches=network::interface::ipv6_neighbor_mac(router6,&router_mac);
  for(u32 i=0;i<6;++i) if(router_mac.bytes[i]!=peer_mac.bytes[i]) router_mac_matches=false;
  ok&=expect(router_mac_matches,"IPv6 router advertisement populates neighbor link-layer cache");
+ test_ticks+=101;
+ bool route6_expired=network::interface::lookup_ipv6_route(outside6,route6_next_hop);
+ for(u32 i=0;i<16;++i) if(route6_next_hop[i]!=outside6[i]) route6_expired=false;
+ ok&=expect(route6_expired,"IPv6 router and prefix routes expire at advertised lifetimes");
  u32 orphan_socket=0;
  ok&=expect(network::interface::socket_open(100,network::interface::SocketFamily::IPv4,
       network::interface::SocketType::Datagram,&orphan_socket)==network::interface::Status::Success&&
