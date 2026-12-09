@@ -12,6 +12,12 @@ using TcpIpv6Handler = void (*)(u16 local_port, const u8 remote_ipv6[16], u16 re
 using TcpAcceptIpv6Handler = void (*)(u16 local_port,const u8 remote_ipv6[16],u16 remote_port,void* context);
 using TcpConnectIpv6Handler = void (*)(u16 local_port,const u8 remote_ipv6[16],u16 remote_port,void* context);
 using UdpIpv6Handler = void (*)(const u8 source_ipv6[16], u16 source_port, const u8* payload, u16 payload_size, void* context);
+struct Ipv4Route { u32 network,mask,gateway;u16 metric;bool valid; };
+struct Ipv6Route { u8 prefix[16];u8 prefix_length;u8 gateway[16];u16 metric;u64 expires_at;bool valid; };
+Status add_ipv4_route(u32 network,u32 mask,u32 gateway,u16 metric=100);
+bool lookup_ipv4_route(u32 destination,u32* next_hop);
+Status add_ipv6_route(const u8 prefix[16],u8 prefix_length,const u8 gateway[16],u16 metric=100);
+bool lookup_ipv6_route(const u8 destination[16],u8 next_hop[16]);
 bool initialize(u32 ipv4_address);
 Status configure_ipv6(const u8 address[16]);
 bool ipv6_ready();
