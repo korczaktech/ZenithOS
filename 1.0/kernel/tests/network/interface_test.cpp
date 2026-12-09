@@ -337,5 +337,77 @@ int main(){
  queue_frame(na_frame,na_size);processed=0;(void)network::interface::poll(4,&processed);
  ok&=expect(network::interface::resolve_ipv6_neighbor(peer6)==network::interface::Status::Success,
             "solicited Neighbor Advertisement restores reachable state");
+ u32 udp_socket=0;
+ ok&=expect(network::interface::socket_open(99,network::interface::SocketFamily::IPv4,
+      network::interface::SocketType::Datagram,&udp_socket)==network::interface::Status::Success,
+      "process-owned UDP socket allocation");
+ ok&=expect(network::interface::socket_bind(99,udp_socket,5555)==network::interface::Status::Success,
+      "UDP socket bind");
+ network::interface::SocketAddress udp_peer{};udp_peer.family=network::interface::SocketFamily::IPv4;
+ udp_peer.port=9000;udp_peer.ipv4=peer_ip;
+ ok&=expect(network::interface::socket_connect(99,udp_socket,&udp_peer)==network::interface::Status::Success,
+      "UDP socket peer assignment");
+ const u8 udp_request[3]={'r','e','q'};
+ ok&=expect(network::interface::socket_send(99,udp_socket,udp_request,sizeof(udp_request))==
+      network::interface::Status::Pending&&transmitted_length==42&&read_be16(transmitted_frame+12)==0x0806,
+      "UDP socket resolves IPv4 peer with ARP before sending");
+ u8 arp_reply[42]{};
+ for(u32 i=0;i<6;++i){arp_reply[i]=device_mac.bytes[i];arp_reply[6+i]=peer_mac.bytes[i];}
+ put16(arp_reply+12,0x0806);
+ ok&=expect(network::build_arp_ipv4(arp_reply+14,28,2,peer_mac,peer_ip,device_mac,local_ip)==
+      network::StackStatus::Success,"build ARP neighbor response");
+ queue_frame(arp_reply,sizeof(arp_reply));processed=0;(void)network::interface::poll(4,&processed);
+ ok&=expect(network::interface::socket_send(99,udp_socket,udp_request,sizeof(udp_request))==
+      network::interface::Status::Success&&read_be16(transmitted_frame+12)==0x0800&&
+      transmitted_frame[14+9]==17,"UDP socket sends after ARP neighbor resolution");
+ u8 udp_response[45]{};
+ for(u32 i=0;i<6;++i){udp_response[i]=device_mac.bytes[i];udp_response[6+i]=peer_mac.bytes[i];}
+ put16(udp_response+12,0x0800);
+ u8* udp_ip=udp_response+14;udp_ip[0]=0x45;put16(udp_ip+2,31);put16(udp_ip+4,91);
+ put16(udp_ip+6,0x4000);udp_ip[8]=64;udp_ip[9]=17;put32(udp_ip+12,peer_ip);put32(udp_ip+16,local_ip);
+ put16(udp_ip+10,network::checksum(udp_ip,20));
+ u8* udp_header=udp_ip+20;put16(udp_header,9000);put16(udp_header+2,5555);
+ put16(udp_header+4,11);put16(udp_header+6,0);
+ udp_header[8]='r';udp_header[9]='s';udp_header[10]='p';
+ queue_frame(udp_response,sizeof(udp_response));processed=0;(void)network::interface::poll(4,&processed);
+ u8 udp_received[8]{};u16 udp_received_size=0;network::interface::SocketAddress udp_source{};
+ ok&=expect(network::interface::socket_receive(99,udp_socket,udp_received,sizeof(udp_received),
+      &udp_received_size,&udp_source)==network::interface::Status::Success&&udp_received_size==3&&
+      udp_received[0]=='r'&&udp_received[1]=='s'&&udp_received[2]=='p'&&udp_source.port==9000,
+      "UDP socket receives datagram and source address");
+ ok&=expect(network::interface::socket_close(99,udp_socket)==network::interface::Status::Success,
+      "UDP socket close and unbind");
+ u32 tcp_listener=0;
+ ok&=expect(network::interface::socket_open(99,network::interface::SocketFamily::IPv4,
+      network::interface::SocketType::Stream,&tcp_listener)==network::interface::Status::Success&&
+      network::interface::socket_bind(99,tcp_listener,4243)==network::interface::Status::Success&&
+      network::interface::socket_listen(99,tcp_listener)==network::interface::Status::Success,
+      "process-owned TCP listener creation");
+ u8 socket_syn[54]{};build_tcp_frame(socket_syn,peer_ip,local_ip,50002,4243,0x5000,0,0x02);
+ queue_frame(socket_syn,sizeof(socket_syn));processed=0;(void)network::interface::poll(4,&processed);
+ const u32 socket_synack=read_be32(transmitted_frame+38);
+ u8 socket_ack[54]{};build_tcp_frame(socket_ack,peer_ip,local_ip,50002,4243,
+      0x5001,socket_synack+1,0x10);
+ queue_frame(socket_ack,sizeof(socket_ack));processed=0;(void)network::interface::poll(4,&processed);
+ u32 accepted_socket=0;
+ ok&=expect(network::interface::socket_accept(99,tcp_listener,&accepted_socket)==
+      network::interface::Status::Success&&accepted_socket!=0,
+      "TCP listener accepts established process socket");
+ const u8 socket_payload[3]={'t','c','p'};
+ u8 socket_data[14+20+20+3]{};
+ const u16 socket_data_size=build_tcp_payload_frame(socket_data,peer_ip,local_ip,50002,4243,
+      0x5001,socket_synack+1,0x18,socket_payload,sizeof(socket_payload));
+ queue_frame(socket_data,socket_data_size);processed=0;(void)network::interface::poll(4,&processed);
+ u8 socket_received[8]{};u16 socket_received_size=0;
+ ok&=expect(network::interface::socket_receive(99,accepted_socket,socket_received,
+      sizeof(socket_received),&socket_received_size,nullptr)==network::interface::Status::Success&&
+      socket_received_size==3&&socket_received[0]=='t'&&socket_received[2]=='p',
+      "accepted TCP socket receives stream data");
+ const u8 socket_reply[2]={'o','k'};
+ ok&=expect(network::interface::socket_send(99,accepted_socket,socket_reply,sizeof(socket_reply))==
+      network::interface::Status::Success,"accepted TCP socket transmits stream data");
+ ok&=expect(network::interface::socket_close(99,accepted_socket)==network::interface::Status::Success&&
+      network::interface::socket_close(99,tcp_listener)==network::interface::Status::Success,
+      "TCP accepted socket and listener close cleanly");
  return ok?0:1;
 }
