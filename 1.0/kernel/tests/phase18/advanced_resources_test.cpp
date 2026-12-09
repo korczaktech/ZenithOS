@@ -160,6 +160,53 @@ int main(){
  ok&=expect(power::acpi::execute_platform_shutdown(memory_sleep,5,5)==
             power::acpi::Status::Malformed,"ACPI memory PM1 shutdown fails closed without MMIO mapping");
  ok&=expect(power::acpi::request_shutdown(sleep_fadt,8,5,sleep_reader,sleep_writer,&sleep_registers)==power::acpi::Status::InvalidArgument,"ACPI rejects invalid sleep type");
+ u8 aml_dsdt[160]{};aml_dsdt[0]='D';aml_dsdt[1]='S';aml_dsdt[2]='D';aml_dsdt[3]='T';
+ u32 aml_pos=36;
+ aml_dsdt[aml_pos++]=0x14;aml_dsdt[aml_pos++]=10;
+ aml_dsdt[aml_pos++]='_';aml_dsdt[aml_pos++]='T';aml_dsdt[aml_pos++]='M';aml_dsdt[aml_pos++]='P';
+ aml_dsdt[aml_pos++]=0;aml_dsdt[aml_pos++]=0xA4;aml_dsdt[aml_pos++]=0x0B;
+ aml_dsdt[aml_pos++]=0xB8;aml_dsdt[aml_pos++]=0x0B;
+ aml_dsdt[aml_pos++]=0x08;aml_dsdt[aml_pos++]='_';aml_dsdt[aml_pos++]='B';
+ aml_dsdt[aml_pos++]='I';aml_dsdt[aml_pos++]='F';aml_dsdt[aml_pos++]=0x12;
+ const u32 bif_length_offset=aml_pos;aml_dsdt[aml_pos++]=51;const u32 bif_count_offset=aml_pos;
+ aml_dsdt[aml_pos++]=13;
+ auto aml_integer=[&](u8 value){aml_dsdt[aml_pos++]=0x0A;aml_dsdt[aml_pos++]=value;};
+ auto aml_string=[&](const char* value){aml_dsdt[aml_pos++]=0x0D;while(*value)aml_dsdt[aml_pos++]=static_cast<u8>(*value++);aml_dsdt[aml_pos++]=0;};
+ for(u8 value=1;value<=9;++value) aml_integer(value);
+ aml_string("Model");aml_string("Serial");aml_string("Li-ion");aml_string("Zenith");
+ aml_dsdt[aml_pos++]=0x08;aml_dsdt[aml_pos++]='_';aml_dsdt[aml_pos++]='B';
+ aml_dsdt[aml_pos++]='S';aml_dsdt[aml_pos++]='T';aml_dsdt[aml_pos++]=0x12;
+ aml_dsdt[aml_pos++]=10;aml_dsdt[aml_pos++]=4;
+ aml_integer(1);aml_integer(2);aml_integer(3);aml_integer(4);
+ const u32 aml_length=aml_pos;
+ aml_dsdt[4]=static_cast<u8>(aml_length);aml_dsdt[5]=static_cast<u8>(aml_length>>8);
+ aml_dsdt[6]=static_cast<u8>(aml_length>>16);aml_dsdt[7]=static_cast<u8>(aml_length>>24);
+ aml_dsdt[9]=static_cast<u8>(0U-power::acpi::checksum(aml_dsdt,aml_length));
+ u64 thermal_tenths=0;power::acpi::AmlPackage aml_package{};
+ ok&=expect(power::acpi::read_thermal_zone_temperature(aml_dsdt,aml_length,&thermal_tenths)==
+            power::acpi::Status::Success&&thermal_tenths==3000,
+            "ACPI AML constant _TMP thermal method evaluation");
+ power::acpi::BatteryInfo battery_info{};
+ ok&=expect(power::acpi::read_battery_info(aml_dsdt,aml_length,&battery_info)==
+            power::acpi::Status::Success&&battery_info.design_capacity==2&&
+            battery_info.model_number[0]=='M'&&battery_info.oem_info[0]=='Z',
+            "ACPI AML constant _BIF battery information package");
+ power::acpi::BatteryStatus battery_status{};
+ ok&=expect(power::acpi::read_battery_status(aml_dsdt,aml_length,&battery_status)==
+            power::acpi::Status::Success&&battery_status.state==1&&
+            battery_status.remaining_capacity==3&&battery_status.present_voltage==4,
+            "ACPI AML constant _BST battery status package");
+ u8 aml_dynamic[160]{};for(u32 i=0;i<aml_length;++i)aml_dynamic[i]=aml_dsdt[i];
+ aml_dynamic[43]=0x60;aml_dynamic[9]=0;
+ aml_dynamic[9]=static_cast<u8>(0U-power::acpi::checksum(aml_dynamic,aml_length));
+ ok&=expect(power::acpi::read_thermal_zone_temperature(aml_dynamic,aml_length,&thermal_tenths)==
+            power::acpi::Status::Unsupported,
+            "ACPI AML dynamic thermal method fails closed when interpreter opcode is unsupported");
+ u8 aml_malformed[160]{};for(u32 i=0;i<aml_length;++i)aml_malformed[i]=aml_dsdt[i];
+ aml_malformed[bif_count_offset]=14;aml_malformed[9]=0;
+ aml_malformed[9]=static_cast<u8>(0U-power::acpi::checksum(aml_malformed,aml_length));
+ ok&=expect(power::acpi::read_battery_info(aml_malformed,aml_length,&battery_info)!=
+            power::acpi::Status::Success,"ACPI AML malformed battery package rejection");
  u8 dsdt[49]{};dsdt[0]='D';dsdt[1]='S';dsdt[2]='D';dsdt[3]='T';dsdt[4]=49;
  dsdt[36]=0x08;dsdt[37]=0x5C;dsdt[38]='_';dsdt[39]='S';dsdt[40]='5';dsdt[41]='_';
  dsdt[42]=0x12;dsdt[43]=6;dsdt[44]=2;dsdt[45]=0x0A;dsdt[46]=5;dsdt[47]=0x0A;dsdt[48]=5;
