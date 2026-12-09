@@ -19,7 +19,6 @@ ArpEntry arp_cache[16]{};
 u32 arp_cursor=0;
 Ipv4Route ipv4_routes[16]{};
 Ipv6Route ipv6_routes[16]{};
-u8 ipv4_route_count=0,ipv6_route_count=0;
 zenith::kernel::synchronization::Spinlock route_lock;
 zenith::kernel::synchronization::Spinlock arp_lock;
 u16 ip_identification = 1;
@@ -1344,7 +1343,6 @@ Status add_ipv4_route(u32 network,u32 mask,u32 gateway,u16 metric) {
     }
     for(auto& route:ipv4_routes) if(!route.valid) {
         route={network,mask,gateway,metric,true};
-        if(ipv4_route_count<16)++ipv4_route_count;
         return Status::Success;
     }
     return Status::DeviceError;
@@ -1385,7 +1383,7 @@ Status add_ipv6_route_expiring(const u8 prefix[16],u8 prefix_length,const u8 gat
         }
     }
     for(auto& route:ipv6_routes) if(!route.valid) {
-        route=candidate;if(ipv6_route_count<16)++ipv6_route_count;
+        route=candidate;
         return Status::Success;
     }
     return Status::DeviceError;
@@ -1436,7 +1434,6 @@ bool initialize(u32 ipv4) {
     { zenith::kernel::synchronization::LockGuard guard(route_lock);
       for(auto& route:ipv4_routes) route={};
       for(auto& route:ipv6_routes) route={};
-      ipv4_route_count=ipv6_route_count=0;
     }
     { zenith::kernel::synchronization::LockGuard guard(arp_lock);
       for(auto& entry:arp_cache) entry={};
