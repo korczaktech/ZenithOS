@@ -48,6 +48,14 @@ bool find_capability(u8 bus,u8 slot,u8 fn,u8 wanted,u8* found) {
  }
  return false;
 }
+bool set_intx_disabled(u8 bus,u8 slot,u8 fn,bool disabled) {
+ const u32 command=read_config32(bus,slot,fn,4);
+ if(command==0xFFFFFFFFU) return false;
+ u16 value=static_cast<u16>(command&0xFFFFU);
+ if(disabled) value=static_cast<u16>(value|(1U<<10));
+ else value=static_cast<u16>(value&~(1U<<10));
+ return write_config32(bus,slot,fn,4,value);
+}
 bool write_msi_message(u8 bus,u8 slot,u8 fn,u8 cap,u16 control,u8 vector,u32 destination) {
  const bool is64=(control&(1U<<7))!=0;
  const bool maskable=(control&(1U<<8))!=0;
@@ -80,15 +88,18 @@ bool enable_msi(u8 bus,u8 slot,u8 fn,u8 vector,u32 destination) {
  const u32 header=read_config32(bus,slot,fn,cap);
  if(header==0xFFFFFFFFU) return false;
  const u16 control=static_cast<u16>(header>>16);
- return write_msi_message(bus,slot,fn,cap,control,vector,destination);
+ if(!write_msi_message(bus,slot,fn,cap,control,vector,destination)) return false;
+ if(!set_intx_disabled(bus,slot,fn,true)) { (void)disable_msi(bus,slot,fn);return false; }
+ return true;
 }
 bool disable_msi(u8 bus,u8 slot,u8 fn) {
  u8 cap=0;if(!find_capability(bus,slot,fn,0x05,&cap)) return false;
  const u32 header=read_config32(bus,slot,fn,cap);if(header==0xFFFFFFFFU)return false;
  const u16 control=static_cast<u16>(header>>16)&~1U;
  const u32 old=read_config32(bus,slot,fn,cap&0xFCU);
- return old!=0xFFFFFFFFU&&write_config32(bus,slot,fn,cap&0xFCU,
-      (old&0x0000FFFFU)|(static_cast<u32>(control)<<16));
+ if(old==0xFFFFFFFFU||!write_config32(bus,slot,fn,cap&0xFCU,
+      (old&0x0000FFFFU)|(static_cast<u32>(control)<<16))) return false;
+ return set_intx_disabled(bus,slot,fn,false);
 }
 bool enable_msix(u8 bus,u8 slot,u8 fn,const Bar* bars,u8 bar_count,u8 vector,u32 destination) {
  if(slot>=32||fn>=8||!bars||!bar_count||bar_count>6||vector<32||destination>255) return false;
@@ -128,7 +139,7 @@ bool enable_msix(u8 bus,u8 slot,u8 fn,const Bar* bars,u8 bar_count,u8 vector,u32
  (void)mm::virtual_memory::unmap_kernel_mmio_page(virtual_base);
  if(two_pages) (void)mm::virtual_memory::unmap_kernel_mmio_page(virtual_base+mm::virtual_memory::kPageSize);
  u32 command=read_config32(bus,slot,fn,4);
- if(command==0xFFFFFFFFU||!write_config32(bus,slot,fn,4,((command&0xFFFFU)|2U))) return false;
+ if(command==0xFFFFFFFFU||!write_config32(bus,slot,fn,4,((command&0xFFFFU)|2U|(1U<<10)))) return false;
  control=static_cast<u16>((control|(1U<<15))&~(1U<<14));
  const u32 current=read_config32(bus,slot,fn,cap&0xFCU);
  return current!=0xFFFFFFFFU&&write_config32(bus,slot,fn,cap&0xFCU,
@@ -139,8 +150,9 @@ bool disable_msix(u8 bus,u8 slot,u8 fn) {
  const u32 header=read_config32(bus,slot,fn,cap);if(header==0xFFFFFFFFU)return false;
  const u16 control=static_cast<u16>((header>>16)&~(1U<<15))|(1U<<14);
  const u32 old=read_config32(bus,slot,fn,cap&0xFCU);
- return old!=0xFFFFFFFFU&&write_config32(bus,slot,fn,cap&0xFCU,
-      (old&0x0000FFFFU)|(static_cast<u32>(control)<<16));
+ if(old==0xFFFFFFFFU||!write_config32(bus,slot,fn,cap&0xFCU,
+      (old&0x0000FFFFU)|(static_cast<u32>(control)<<16))) return false;
+ return set_intx_disabled(bus,slot,fn,false);
 }
 #endif
 }
