@@ -2,6 +2,7 @@
 #include <zenith/kernel/spinlock.hpp>
 #include <zenith/arch/x86_64/pci.hpp>
 #include <zenith/mm/physical.hpp>
+#include <zenith/arch/x86_64/interrupts.hpp>
 
 namespace zenith::drivers::network::e1000 {
 namespace {
@@ -12,6 +13,10 @@ constexpr u32 kTxCount = 8;
 constexpr u32 kBufferSize = 2048;
 constexpr u32 kRegCtrl = 0x0000;
 constexpr u32 kRegEerd = 0x0014;
+constexpr u32 kRegIcr = 0x00C0;
+constexpr u32 kRegIms = 0x00D0;
+constexpr u32 kRegImc = 0x00D8;
+constexpr u32 kInterruptMask = (1U<<0)|(1U<<2)|(1U<<6)|(1U<<7);
 constexpr u32 kRegRctl = 0x0100;
 constexpr u32 kRegTctl = 0x0400;
 constexpr u32 kRegTipg = 0x0410;
@@ -62,6 +67,10 @@ u64 tx_buffers[kTxCount]{};
 u32 rx_head = 0;
 u32 tx_tail = 0;
 bool initialized = false;
+bool irq_registered=false;
+u8 irq_line=0xFF;
+volatile u32 irq_pending=0;
+volatile u64 irq_count=0;
 Statistics stats{};
 u8 device_mac[6]{};
 zenith::kernel::synchronization::Spinlock device_lock;
@@ -72,6 +81,13 @@ u32 read_register(u32 offset) {
 void write_register(u32 offset, u32 value) {
     registers[offset / 4] = value;
     (void)registers[offset / 4];
+}
+void e1000_irq_handler(void*) {
+    if(!initialized||!registers) return;
+    const u32 cause=read_register(kRegIcr);
+    if(!cause) return;
+    __atomic_fetch_or(&irq_pending,cause,__ATOMIC_RELEASE);
+    __atomic_fetch_add(&irq_count,1ULL,__ATOMIC_RELAXED);
 }
 void io_delay() {
     for (u32 i = 0; i < 100000; ++i) asm volatile("pause");
@@ -210,10 +226,29 @@ bool initialize_device(Device& device) {
     rx_head = tx_tail = 0;
     stats = {};
     initialized = true;
+    write_register(kRegImc,0xFFFFFFFFU);
+    (void)read_register(kRegIcr);
+    for(u8 i=0;i<device.resource_count;++i) {
+        const Resource& resource=device.resources[i];
+        if(resource.type!=ResourceType::Interrupt||resource.base>=16||
+           resource.base==2||resource.base==0) continue;
+        irq_line=static_cast<u8>(resource.base);
+        if(arch::x86_64::register_irq_handler(irq_line,e1000_irq_handler,nullptr)) {
+            irq_registered=true;
+            write_register(kRegIms,kInterruptMask);
+            break;
+        }
+        irq_line=0xFF;
+    }
     return true;
 }
 bool probe(Device& device) { return initialize_device(device); }
 void remove(Device&) {
+    if(irq_registered) {
+        if(registers) write_register(kRegImc,0xFFFFFFFFU);
+        (void)arch::x86_64::unregister_irq_handler(irq_line,e1000_irq_handler,nullptr);
+        irq_registered=false;irq_line=0xFF;
+    }
     zenith::kernel::synchronization::LockGuard guard(device_lock);
     if (initialized) {
         write_register(kRegRctl, 0);
@@ -239,7 +274,13 @@ bool mac_address(u8 output[6]) {
     for (u32 i = 0; i < 6; ++i) output[i] = device_mac[i];
     return true;
 }
-Statistics statistics() { zenith::kernel::synchronization::LockGuard guard(device_lock); return stats; }
+Statistics statistics() {
+    zenith::kernel::synchronization::LockGuard guard(device_lock);
+    Statistics result=stats;
+    result.interrupts=__atomic_load_n(&irq_count,__ATOMIC_RELAXED);
+    result.interrupt_mode=irq_registered;
+    return result;
+}
 
 Status send(const void* frame, u16 length) {
     zenith::kernel::synchronization::LockGuard guard(device_lock);
@@ -269,6 +310,7 @@ Status receive(void* frame, u16 capacity, u16* received_length) {
     if (!initialized) return Status::NotInitialized;
     if (!frame || !received_length) return Status::InvalidArgument;
     *received_length = 0;
+    (void)__atomic_exchange_n(&irq_pending,0U,__ATOMIC_ACQ_REL);
     RxDescriptor& descriptor = rx_ring[rx_head];
     asm volatile("mfence" ::: "memory");
     if (!(descriptor.status & kStatusDone)) return Status::Busy;
