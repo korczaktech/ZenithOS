@@ -714,6 +714,7 @@ u32 acknowledge_tcp_transmissions(TcpConnection& connection,u32 acknowledgement)
         flight.sequence_length-=consumed;
         flight.payload_size=remaining;
         flight.sacked=flight.sacked_count>=remaining;
+        flight.last_tick=zenith_interrupt_timer_ticks();
         acknowledged_bytes+=consumed;
     }
     return acknowledged_bytes;
