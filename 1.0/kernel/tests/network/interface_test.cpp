@@ -43,6 +43,7 @@ u16 build_ipv6_frame(u8* frame,const network::MacAddress& destination_mac,
     for(u32 i=0;i<size;++i)ip[40+i]=payload[i];
     return static_cast<u16>(14+40+size);
 }
+u16 read_be16(const u8* p){return static_cast<u16>((static_cast<u16>(p[0])<<8)|p[1]);}
 u32 read_be32(const u8* p){return (static_cast<u32>(p[0])<<24)|(static_cast<u32>(p[1])<<16)|(static_cast<u32>(p[2])<<8)|p[3];}
 
 u16 build_tcp6_frame(u8* frame,const network::MacAddress& destination_mac,
