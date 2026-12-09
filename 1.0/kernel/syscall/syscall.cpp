@@ -64,7 +64,7 @@ void dispatch(arch::x86_64::InterruptFrame* frame){
   if(!from_user){++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;}
   network::interface::SocketAddress peer{};
   if(!process::copy_from_user(process::current_process_id(),frame->rsi,&peer,sizeof(peer))) {
-   frame->rax=static_cast<u64>(Error::PermissionDenied);return;
+   ++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;
   }
   frame->rax=static_cast<u64>(socket_error(network::interface::socket_connect(
       process::current_process_id(),static_cast<u32>(frame->rdi),&peer)));return;
@@ -74,7 +74,7 @@ void dispatch(arch::x86_64::InterruptFrame* frame){
   if(frame->rdx>5840U){frame->rax=static_cast<u64>(Error::InvalidArgument);return;}
   u8 payload[5840]{};
   if(!process::copy_from_user(process::current_process_id(),frame->rsi,payload,frame->rdx)) {
-   frame->rax=static_cast<u64>(Error::PermissionDenied);return;
+   ++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;
   }
   frame->rax=static_cast<u64>(socket_error(network::interface::socket_send(
       process::current_process_id(),static_cast<u32>(frame->rdi),payload,static_cast<u16>(frame->rdx))));return;
@@ -82,8 +82,13 @@ void dispatch(arch::x86_64::InterruptFrame* frame){
  case Number::SocketReceive:{
   if(!from_user){++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;}
   if(frame->rdx>5840U){frame->rax=static_cast<u64>(Error::InvalidArgument);return;}
+  const u64 owner=process::current_process_id();
+  if((frame->rdx&&!process::validate_user_buffer(owner,frame->rsi,frame->rdx,true))||
+     (frame->r10&&!process::validate_user_buffer(owner,frame->r10,sizeof(network::interface::SocketAddress),true))) {
+   ++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;
+  }
   u8 output[5840]{};u16 received=0;network::interface::SocketAddress peer{};
-  const auto status=network::interface::socket_receive(process::current_process_id(),
+  const auto status=network::interface::socket_receive(owner,
       static_cast<u32>(frame->rdi),output,static_cast<u16>(frame->rdx),&received,
       frame->r10?&peer:nullptr);
   if(status!=network::interface::Status::Success) {
