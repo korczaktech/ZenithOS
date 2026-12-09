@@ -470,7 +470,7 @@ int main(){
  ra[16]=1;ra[17]=1;for(u32 i=0;i<6;++i)ra[18+i]=peer_mac.bytes[i];
  ra[24]=3;ra[25]=4;ra[26]=64;ra[27]=0x80;put32(ra+28,3600);put32(ra+32,1800);
  for(u32 i=0;i<16;++i)ra[40+i]=advertised_prefix6[i];
- put16(ra+2,network::ipv6_checksum(router6,all_nodes6,ra,56,58));
+ put16(ra+2,ipv6_checksum(router6,all_nodes6,ra,56,58));
  queue_frame(router_advertisement,sizeof(router_advertisement));processed=0;
  (void)network::interface::poll(4,&processed);
  u8 route6_next_hop[16]{};
@@ -482,7 +482,7 @@ int main(){
  bool route6_onlink_matches=network::interface::lookup_ipv6_route(onlink6,route6_next_hop);
  for(u32 i=0;i<16;++i) if(route6_next_hop[i]!=onlink6[i]) route6_onlink_matches=false;
  ok&=expect(route6_onlink_matches,"IPv6 router advertisement installs on-link prefix route");
- MacAddress router_mac{};
+ network::MacAddress router_mac{};
  bool router_mac_matches=network::interface::ipv6_neighbor_mac(router6,&router_mac);
  for(u32 i=0;i<6;++i) if(router_mac.bytes[i]!=peer_mac.bytes[i]) router_mac_matches=false;
  ok&=expect(router_mac_matches,"IPv6 router advertisement populates neighbor link-layer cache");
