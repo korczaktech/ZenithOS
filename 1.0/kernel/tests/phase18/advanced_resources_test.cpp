@@ -210,7 +210,7 @@ int main(){
      'T','E','M','P',16,'S','T','A','T',32,'R','A','T','E',32,
      'R','E','M','C',32,'V','O','L','T',32};
  for(u8 value:field_op) aml_field_dsdt[field_pos++]=value;
- const u8 thermal_method[]={0x14,0x0B,'_','T','M','P',0,0xA4,'T','E','M','P'};
+ const u8 thermal_method[]={0x14,0x11,'_','T','M','P',0,0x70,'T','E','M','P',0x60,0xA4,0x72,0x60,0x00,0x00};
  for(u8 value:thermal_method) aml_field_dsdt[field_pos++]=value;
  const u8 battery_method[]={0x14,0x1A,'_','B','S','T',0,0xA4,0x12,0x12,4,
      'S','T','A','T','R','A','T','E','R','E','M','C','V','O','L','T'};
