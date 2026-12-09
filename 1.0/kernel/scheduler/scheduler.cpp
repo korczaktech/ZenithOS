@@ -3,6 +3,7 @@
 #include <zenith/arch/x86_64/registers.hpp>
 #include <zenith/arch/x86_64/apic.hpp>
 #include <zenith/mm/virtual.hpp>
+#include <zenith/smp/topology.hpp>
 #if !defined(ZENITH_SCHEDULER_HOST_TEST)
 extern "C" void zenith_arch_set_kernel_stack(zenith::u64 stack_top);
 extern "C" void zenith_process_on_thread_scheduled(zenith::u64 thread_id);
@@ -233,12 +234,17 @@ bool set_thread_affinity(u64 thread_id,u32 apic_id) {
     synchronization::LockGuard guard(scheduler_lock);
     if(!initialized||!thread_id||
        (apic_id!=kAnyCpu&&apic_id>=kMaximumApicIds)) return false;
+#if !defined(ZENITH_SCHEDULER_HOST_TEST)
+    if(apic_id!=kAnyCpu) {
+        smp::CpuInfo target{};
+        if(!smp::get_cpu(apic_id,&target)||target.state!=smp::CpuState::Online) return false;
+    } else if(!smp::online_count()) return false;
+#endif
     for(u64 index=0;index<kMaximumThreads;++index) {
         Thread& thread=threads[index];
         if(thread.state==ThreadState::Unused||thread.state==ThreadState::Terminated||
            thread.id!=thread_id) continue;
         if(thread.state!=ThreadState::Ready) return false;
-        if(thread.user_mode&&apic_id!=bootstrap_cpu_id) return false;
         if(thread.queued) remove_queued_thread(thread.assigned_cpu,index);
         thread.affinity_cpu=apic_id;
         thread.assigned_cpu=apic_id;
