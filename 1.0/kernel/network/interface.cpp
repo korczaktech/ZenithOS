@@ -1569,8 +1569,9 @@ Status send_tcp_ipv6(u16 local_port,const u8 remote_ip[16],u16 remote_port,
     if(!local_port||!remote_ip||zero_ipv6(remote_ip)||!remote_port||
        (!payload&&size)||size>5840) return Status::InvalidArgument;
     TcpConnection* connection=find_tcp_connection_ipv6(remote_ip,local_port,remote_port);
-    if(!connection||connection->state!=TcpConnectionState::Established)
-        return Status::Unsupported;
+    if(!connection) return Status::Unsupported;
+    if(connection->state==TcpConnectionState::SynSent) return Status::Pending;
+    if(connection->state!=TcpConnectionState::Established) return Status::Unsupported;
     if(!size) return transmit_tcp_ipv6(remote_ip,connection->remote_mac,local_port,remote_port,
                                        connection->local_sequence,connection->remote_sequence,
                                        0x10,nullptr,0);
@@ -1609,10 +1610,9 @@ Status send_tcp(u16 local_port,u32 remote_ip,u16 remote_port,const void* payload
     if(!local_port||!remote_ip||!remote_port||(!payload&&size)||size>5840)
         return Status::InvalidArgument;
     TcpConnection* connection=find_tcp_connection(remote_ip,local_port,remote_port);
-    if(!connection||connection->state!=TcpConnectionState::Established) {
-        debug_marker("ZENITH_TCP_SEND_NO_CONNECTION\\n");
-        return Status::Unsupported;
-    }
+    if(!connection) return Status::Unsupported;
+    if(connection->state==TcpConnectionState::SynSent) return Status::Pending;
+    if(connection->state!=TcpConnectionState::Established) return Status::Unsupported;
     if(!size) return transmit_tcp_connection_ack(*connection);
     const u32 mss=connection->peer_mss?connection->peer_mss:1460U;
     const u32 segments=(static_cast<u32>(size)+mss-1U)/mss;
