@@ -1314,8 +1314,13 @@ bool lookup_ipv4_route(u32 destination,u32* next_hop) {
     return true;
 }
 Status add_ipv6_route(const u8 prefix[16],u8 prefix_length,const u8 gateway[16],u16 metric) {
+    return add_ipv6_route_expiring(prefix,prefix_length,gateway,metric,0);
+}
+Status add_ipv6_route_expiring(const u8 prefix[16],u8 prefix_length,const u8 gateway[16],
+                               u16 metric,u64 expires_at) {
     if(!prefix||!gateway||prefix_length>128) return Status::InvalidArgument;
-    Ipv6Route candidate{};candidate.prefix_length=prefix_length;candidate.metric=metric;candidate.valid=true;
+    Ipv6Route candidate{};candidate.prefix_length=prefix_length;candidate.metric=metric;
+    candidate.expires_at=expires_at;candidate.valid=true;
     for(u32 i=0;i<16;++i) { candidate.prefix[i]=prefix[i];candidate.gateway[i]=gateway[i]; }
     const u32 full=prefix_length/8U;const u8 remaining=prefix_length%8U;
     if(remaining) candidate.prefix[full]&=static_cast<u8>(0xFFU<<(8U-remaining));
@@ -1335,8 +1340,10 @@ Status add_ipv6_route(const u8 prefix[16],u8 prefix_length,const u8 gateway[16],
 bool lookup_ipv6_route(const u8 destination[16],u8 next_hop[16]) {
     if(!destination||!next_hop) return false;
     const Ipv6Route* best=nullptr;
-    for(const auto& route:ipv6_routes) {
+    const u64 now=zenith_interrupt_timer_ticks();
+    for(auto& route:ipv6_routes) {
         if(!route.valid) continue;
+        if(route.expires_at&&now>=route.expires_at) { route.valid=false;continue; }
         const u32 full=route.prefix_length/8U;const u8 remaining=route.prefix_length%8U;
         bool match=true;
         for(u32 i=0;i<full;++i) if(destination[i]!=route.prefix[i]) match=false;
