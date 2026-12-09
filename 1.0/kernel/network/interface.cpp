@@ -7,6 +7,9 @@
 extern "C" zenith::u64 zenith_interrupt_timer_ticks();
 
 namespace zenith::network::interface {
+Status add_ipv6_route_expiring(const u8 prefix[16],u8 prefix_length,const u8 gateway[16],
+                               u16 metric,u64 expires_at);
+void remove_ipv6_route(const u8 prefix[16],u8 prefix_length,const u8 gateway[16]);
 namespace {
 bool active = false;
 u32 local_ipv4 = 0;
