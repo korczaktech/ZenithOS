@@ -22,7 +22,7 @@ Status parse(const void* packet,u32 size,Message* output) {
     const auto* p=static_cast<const u8*>(packet);
     output->type=p[0];output->transaction_id=read24(p+1);
     output->options=p+4;output->options_size=static_cast<u16>(size-4);
-    if(output->type==0||output->type>13) return Status::Malformed;
+    if(output->type==0) return Status::Malformed;
     Cursor c{};cursor_init(*output,&c);Option option{};
     for(;;) {
         const Status s=next_option(&c,&option);
@@ -82,7 +82,7 @@ Status validate_ia_na(const Option& option) {
 }
 Status build_message(u8 type,u32 transaction_id,const Option* options,u16 count,
                      void* output,u32 capacity,u32* written) {
-    if(!output||!written||(!options&&count)||type==0||type>13||transaction_id>0xFFFFFFU)
+    if(!output||!written||(!options&&count)||type==0||transaction_id>0xFFFFFFU)
         return Status::InvalidArgument;
     u32 required=4;
     for(u16 i=0;i<count;++i) {
