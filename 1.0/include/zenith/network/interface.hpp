@@ -65,6 +65,7 @@ Status socket_connect(u64 process_id,u32 handle,const SocketAddress* peer);
 Status socket_send(u64 process_id,u32 handle,const void* payload,u16 size);
 Status socket_receive(u64 process_id,u32 handle,void* output,u16 capacity,u16* received,SocketAddress* peer);
 Status socket_close(u64 process_id,u32 handle);
+u32 close_process_sockets(u64 process_id);
 Status dhcp_start();
 DhcpState dhcp_state();
 }
