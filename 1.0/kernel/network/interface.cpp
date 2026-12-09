@@ -14,6 +14,9 @@ MacAddress local_mac{};
 struct ArpEntry { u32 ipv4; MacAddress mac; bool valid; u64 updated_at; };
 ArpEntry arp_cache[16]{};
 u32 arp_cursor=0;
+Ipv4Route ipv4_routes[16]{};
+Ipv6Route ipv6_routes[16]{};
+u8 ipv4_route_count=0,ipv6_route_count=0;
 zenith::kernel::synchronization::Spinlock arp_lock;
 u16 ip_identification = 1;
 u8 local_ipv6[16]{};
@@ -1265,6 +1268,80 @@ Status handle_frame(const u8* bytes, u16 length) {
 }
 }
 
+Status add_ipv4_route(u32 network,u32 mask,u32 gateway,u16 metric) {
+    bool saw_zero=false;
+    for(i32 bit=31;bit>=0;--bit) {
+        const bool set=(mask&(1U<<bit))!=0;
+        if(!set) saw_zero=true;
+        else if(saw_zero) return Status::InvalidArgument;
+    }
+    network&=mask;
+    for(auto& route:ipv4_routes) {
+        if(route.valid&&route.mask==mask&&route.network==network) {
+            if(metric<=route.metric) route={network,mask,gateway,metric,true};
+            return Status::Success;
+        }
+    }
+    for(auto& route:ipv4_routes) if(!route.valid) {
+        route={network,mask,gateway,metric,true};
+        if(ipv4_route_count<16)++ipv4_route_count;
+        return Status::Success;
+    }
+    return Status::DeviceError;
+}
+bool lookup_ipv4_route(u32 destination,u32* next_hop) {
+    if(!destination||!next_hop) return false;
+    const Ipv4Route* best=nullptr;u32 best_bits=0;
+    for(const auto& route:ipv4_routes) {
+        if(!route.valid||(destination&route.mask)!=route.network) continue;
+        u32 bits=0;for(u32 mask=route.mask;mask;mask>>=1) bits+=mask&1U;
+        if(!best||bits>best_bits||(bits==best_bits&&route.metric<best->metric)) {
+            best=&route;best_bits=bits;
+        }
+    }
+    *next_hop=best&&best->gateway?best->gateway:destination;
+    return true;
+}
+Status add_ipv6_route(const u8 prefix[16],u8 prefix_length,const u8 gateway[16],u16 metric) {
+    if(!prefix||!gateway||prefix_length>128) return Status::InvalidArgument;
+    Ipv6Route candidate{};candidate.prefix_length=prefix_length;candidate.metric=metric;candidate.valid=true;
+    for(u32 i=0;i<16;++i) { candidate.prefix[i]=prefix[i];candidate.gateway[i]=gateway[i]; }
+    const u32 full=prefix_length/8U;const u8 remaining=prefix_length%8U;
+    if(remaining) candidate.prefix[full]&=static_cast<u8>(0xFFU<<(8U-remaining));
+    for(u32 i=full+(remaining?1U:0U);i<16;++i) candidate.prefix[i]=0;
+    for(auto& route:ipv6_routes) {
+        if(route.valid&&route.prefix_length==prefix_length&&equal_ipv6(route.prefix,candidate.prefix)) {
+            if(metric<=route.metric) route=candidate;
+            return Status::Success;
+        }
+    }
+    for(auto& route:ipv6_routes) if(!route.valid) {
+        route=candidate;if(ipv6_route_count<16)++ipv6_route_count;
+        return Status::Success;
+    }
+    return Status::DeviceError;
+}
+bool lookup_ipv6_route(const u8 destination[16],u8 next_hop[16]) {
+    if(!destination||!next_hop) return false;
+    const Ipv6Route* best=nullptr;
+    for(const auto& route:ipv6_routes) {
+        if(!route.valid) continue;
+        const u32 full=route.prefix_length/8U;const u8 remaining=route.prefix_length%8U;
+        bool match=true;
+        for(u32 i=0;i<full;++i) if(destination[i]!=route.prefix[i]) match=false;
+        if(remaining&&((destination[full]^route.prefix[full])&
+             static_cast<u8>(0xFFU<<(8U-remaining)))) match=false;
+        if(!match) continue;
+        if(!best||route.prefix_length>best->prefix_length||
+           (route.prefix_length==best->prefix_length&&route.metric<best->metric)) best=&route;
+    }
+    if(!best||zero_ipv6(best->gateway)) {
+        for(u32 i=0;i<16;++i) next_hop[i]=destination[i];
+    } else {
+        for(u32 i=0;i<16;++i) next_hop[i]=best->gateway[i];
+    }
+    return true;
+}
 bool initialize(u32 ipv4) {
     if (active || !ipv4 || !drivers::network::e1000::ready()) return false;
     u8 address[6]{};
@@ -1272,6 +1349,9 @@ bool initialize(u32 ipv4) {
     for (u32 i = 0; i < 6; ++i) local_mac.bytes[i] = address[i];
     local_ipv4 = ipv4;
     counters = {};
+    for(auto& route:ipv4_routes) route={};
+    for(auto& route:ipv6_routes) route={};
+    ipv4_route_count=ipv6_route_count=0;
     { zenith::kernel::synchronization::LockGuard guard(arp_lock);
       for(auto& entry:arp_cache) entry={};
       arp_cursor=0;
