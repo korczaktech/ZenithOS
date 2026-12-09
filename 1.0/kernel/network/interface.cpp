@@ -1773,7 +1773,7 @@ Status send_tcp_ipv6(u16 local_port,const u8 remote_ip[16],u16 remote_port,
     TcpConnection* connection=find_tcp_connection_ipv6(remote_ip,local_port,remote_port);
     if(!connection) return Status::Unsupported;
     if(connection->state==TcpConnectionState::SynSent) return Status::Pending;
-    if(connection->state!=TcpConnectionState::Established) return Status::Unsupported;
+    if(connection->state!=TcpConnectionState::Established&&connection->state!=TcpConnectionState::CloseWait) return Status::Unsupported;
     if(!size) return transmit_tcp_ipv6(remote_ip,connection->remote_mac,local_port,remote_port,
                                        connection->local_sequence,connection->remote_sequence,
                                        0x10,nullptr,0);
@@ -1814,7 +1814,7 @@ Status send_tcp(u16 local_port,u32 remote_ip,u16 remote_port,const void* payload
     TcpConnection* connection=find_tcp_connection(remote_ip,local_port,remote_port);
     if(!connection) return Status::Unsupported;
     if(connection->state==TcpConnectionState::SynSent) return Status::Pending;
-    if(connection->state!=TcpConnectionState::Established) return Status::Unsupported;
+    if(connection->state!=TcpConnectionState::Established&&connection->state!=TcpConnectionState::CloseWait) return Status::Unsupported;
     if(!size) return transmit_tcp_connection_ack(*connection);
     const u32 mss=connection->peer_mss?connection->peer_mss:1460U;
     const u32 segments=(static_cast<u32>(size)+mss-1U)/mss;
@@ -1848,23 +1848,29 @@ Status send_tcp(u16 local_port,u32 remote_ip,u16 remote_port,const void* payload
     return Status::Success;
 }
 
-Status close_tcp(u16 local_port,u32 remote_ipv4,u16 remote_port) {
-    TcpConnection* connection=find_tcp_connection(remote_ipv4,local_port,remote_port);
-    if(!connection) return Status::Unsupported;
-    (void)transmit_tcp_connection(*connection,connection->local_sequence,
-                                  connection->remote_sequence,
-                                  connection->state==TcpConnectionState::Established?0x11:0x14,nullptr,0);
-    *connection={};
+Status shutdown_tcp_connection(TcpConnection* connection) {
+    if(!connection) return Status::InvalidArgument;
+    if(connection->state==TcpConnectionState::FinWait1||connection->state==TcpConnectionState::FinWait2||
+       connection->state==TcpConnectionState::Closing||connection->state==TcpConnectionState::LastAck||
+       connection->state==TcpConnectionState::TimeWait) return Status::Success;
+    if(connection->state!=TcpConnectionState::Established&&connection->state!=TcpConnectionState::CloseWait)
+        return Status::Unsupported;
+    const u32 sequence=connection->local_sequence;
+    if(transmit_tcp_connection(*connection,sequence,connection->remote_sequence,0x11,nullptr,0)!=Status::Success)
+        return Status::DeviceError;
+    if(!remember_tcp_transmission(*connection,sequence,1,0x11,nullptr,0)) return Status::DeviceError;
+    ++connection->local_sequence;
+    connection->state=connection->state==TcpConnectionState::CloseWait?
+        TcpConnectionState::LastAck:TcpConnectionState::FinWait1;
+    connection->state_since=zenith_interrupt_timer_ticks();
     return Status::Success;
+}
+Status close_tcp(u16 local_port,u32 remote_ipv4,u16 remote_port) {
+    return shutdown_tcp_connection(find_tcp_connection(remote_ipv4,local_port,remote_port));
 }
 Status close_tcp_ipv6(u16 local_port,const u8 remote_ipv6[16],u16 remote_port) {
     if(!remote_ipv6) return Status::InvalidArgument;
-    TcpConnection* connection=find_tcp_connection_ipv6(remote_ipv6,local_port,remote_port);
-    if(!connection) return Status::Unsupported;
-    (void)transmit_tcp_connection(*connection,connection->local_sequence,
-                                  connection->remote_sequence,0x11,nullptr,0);
-    *connection={};
-    return Status::Success;
+    return shutdown_tcp_connection(find_tcp_connection_ipv6(remote_ipv6,local_port,remote_port));
 }
 u32 tcp_connection_count() {
     u32 count=0;
@@ -2142,6 +2148,24 @@ Status socket_send(u64 process_id,u32 handle,const void* payload,u16 size) {
     if(connected!=Status::Success) return connected;
     return send_tcp_ipv6(local_port,peer.ipv6,peer.port,payload,size);
 }
+Status socket_shutdown_write(u64 process_id,u32 handle) {
+    SocketFamily family{};SocketAddress peer{};u16 local_port=0;
+    {
+        zenith::kernel::synchronization::LockGuard guard(socket_lock);
+        SocketRecord* socket=find_socket_locked(process_id,handle);
+        if(!socket||socket->type!=SocketType::Stream||!socket->peer_valid||
+           socket->state!=SocketState::Connected||socket->local_write_closed)
+            return Status::Unsupported;
+        socket->local_write_closed=true;family=socket->family;peer=socket->peer;local_port=socket->local_port;
+    }
+    const Status result=family==SocketFamily::IPv4?
+        close_tcp(local_port,peer.ipv4,peer.port):close_tcp_ipv6(local_port,peer.ipv6,peer.port);
+    if(result!=Status::Success) {
+        zenith::kernel::synchronization::LockGuard guard(socket_lock);
+        if(auto* socket=find_socket_locked(process_id,handle)) socket->local_write_closed=false;
+    }
+    return result;
+}
 Status socket_receive(u64 process_id,u32 handle,void* output,u16 capacity,u16* received,SocketAddress* peer) {
     if(!received||(!output&&capacity)) return Status::InvalidArgument;
     *received=0;
@@ -2213,10 +2237,20 @@ Status socket_close(u64 process_id,u32 handle) {
         if(family==SocketFamily::IPv4) (void)unbind_udp(local_port,socket);
         else (void)unbind_udp_ipv6(local_port,socket);
     } else if(type==SocketType::Stream&&(state==SocketState::Connected||state==SocketState::Connecting)) {
-        if(family==SocketFamily::IPv4)
-            (void)close_tcp(local_port,peer.ipv4,peer.port);
-        else
-            (void)close_tcp_ipv6(local_port,peer.ipv6,peer.port);
+        TcpConnection* connection=family==SocketFamily::IPv4?
+            find_tcp_connection(peer.ipv4,local_port,peer.port):
+            find_tcp_connection_ipv6(peer.ipv6,local_port,peer.port);
+        if(connection) {
+            connection->handler=nullptr;connection->handler6=nullptr;
+            connection->connect_handler=nullptr;connection->connect_handler6=nullptr;
+            connection->accept_handler=nullptr;connection->accept_handler6=nullptr;
+            connection->window_handler=nullptr;connection->close_handler=nullptr;
+            connection->window_context=nullptr;connection->context=nullptr;
+        }
+        if(!socket->local_write_closed) {
+            if(family==SocketFamily::IPv4) (void)close_tcp(local_port,peer.ipv4,peer.port);
+            else (void)close_tcp_ipv6(local_port,peer.ipv6,peer.port);
+        }
     }
     *socket={};
     return Status::Success;
