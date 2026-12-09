@@ -44,6 +44,7 @@ Statistics counters{};
 struct UdpBinding { u16 port; UdpHandler handler; void* context; };
 UdpBinding udp_bindings[8]{};
 DhcpState dhcp_status = DhcpState::Disabled;
+u32 dhcp_subnet_mask=0xFFFFFF00U,dhcp_router=0;
 struct TcpListener { u16 port; TcpHandler handler; void* context; TcpAcceptHandler accept_handler; };
 enum class TcpConnectionState : u8 { Closed, SynSent, SynReceived, Established };
 constexpr u32 kTcpMaximumOutstanding=4;
@@ -1145,10 +1146,10 @@ Status transmit_udp(u32 source_ip, u32 destination_ip, const MacAddress& destina
     ++counters.frames_sent; ++counters.udp_datagrams_sent;
     return Status::Success;
 }
-bool parse_dhcp_options(const u8* packet,u64 size,u8* message_type,u32* server_id) {
+bool parse_dhcp_options(const u8* packet,u64 size,u8* message_type,u32* server_id,u32* subnet_mask,u32* router) {
     if(!packet||size<240||packet[236]!=0x63||packet[237]!=0x82||
        packet[238]!=0x53||packet[239]!=0x63) return false;
-    *message_type=0; *server_id=0;
+    *message_type=0; *server_id=0;if(subnet_mask)*subnet_mask=0;if(router)*router=0;
     u64 offset=240;
     while(offset<size) {
         const u8 code=packet[offset++];
@@ -1158,8 +1159,9 @@ bool parse_dhcp_options(const u8* packet,u64 size,u8* message_type,u32* server_i
         const u8 length=packet[offset++];
         if(length>size-offset) return false;
         if(code==53&&length==1) *message_type=packet[offset];
-        if(code==54&&length==4) *server_id=(static_cast<u32>(packet[offset])<<24)|
-            (static_cast<u32>(packet[offset+1])<<16)|(static_cast<u32>(packet[offset+2])<<8)|packet[offset+3];
+        if(code==54&&length==4) *server_id=read_be32(packet+offset);
+        if(code==1&&length==4&&subnet_mask) *subnet_mask=read_be32(packet+offset);
+        if(code==3&&length>=4&&router) *router=read_be32(packet+offset);
         offset+=length;
     }
     return false;
@@ -1190,15 +1192,24 @@ Status handle_dhcp(const Ipv4Packet& ip,const UdpDatagram& udp) {
     if(packet[0]!=2||read_be32(packet+4)!=kDhcpXid||
        packet[236]!=0x63||packet[237]!=0x82||packet[238]!=0x53||packet[239]!=0x63)
         return Status::Unsupported;
-    u8 message=0; u32 server_id=0;
-    if(!parse_dhcp_options(packet,udp.payload_size,&message,&server_id)) return Status::Unsupported;
+    u8 message=0;u32 server_id=0,subnet_mask=0,router=0;
+    if(!parse_dhcp_options(packet,udp.payload_size,&message,&server_id,&subnet_mask,&router))
+        return Status::Unsupported;
     const u32 offered_ip=read_be32(packet+16);
     if(message==2 && dhcp_status==DhcpState::DiscoverSent) {
         ++counters.dhcp_offers;
+        if(subnet_mask) dhcp_subnet_mask=subnet_mask;
+        if(router) dhcp_router=router;
         return send_dhcp_request(offered_ip,server_id);
     }
     if(message==5 && dhcp_status==DhcpState::RequestSent && offered_ip) {
-        local_ipv4=offered_ip; ++counters.dhcp_acks; dhcp_status=DhcpState::Bound;
+        local_ipv4=offered_ip;
+        if(subnet_mask) dhcp_subnet_mask=subnet_mask;
+        if(router) dhcp_router=router;
+        if(!dhcp_subnet_mask) dhcp_subnet_mask=0xFFFFFF00U;
+        (void)add_ipv4_route(local_ipv4&dhcp_subnet_mask,dhcp_subnet_mask,0,10);
+        if(dhcp_router) (void)add_ipv4_route(0,0,dhcp_router,100);
+        ++counters.dhcp_acks;dhcp_status=DhcpState::Bound;
         (void)ip;
         return Status::Success;
     }
@@ -1370,7 +1381,7 @@ bool initialize(u32 ipv4) {
     for(auto& item:tcp_listeners) item={};
     for(auto& item:tcp6_listeners) item={};
     for(auto& item:tcp_connections) item={};
-    dhcp_status=DhcpState::Disabled;
+    dhcp_status=DhcpState::Disabled;dhcp_subnet_mask=0xFFFFFF00U;dhcp_router=0;
     active = true;
     return true;
 }
