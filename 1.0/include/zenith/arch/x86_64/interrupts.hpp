@@ -13,6 +13,8 @@ extern "C" bool zenith_arch_user_mode_ready();
 
 using IrqHandler = void (*)(void* context);
 bool register_irq_handler(u8 irq, IrqHandler handler, void* context);
+u8 register_msi_handler(IrqHandler handler,void* context);
+bool unregister_msi_handler(u8 vector,IrqHandler handler,void* context);
 
 bool unregister_irq_handler(u8 irq);
 bool unregister_irq_handler(u8 irq, IrqHandler handler, void* context);
