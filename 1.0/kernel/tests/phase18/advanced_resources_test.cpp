@@ -202,6 +202,41 @@ int main(){
  ok&=expect(power::acpi::read_thermal_zone_temperature(aml_dynamic,aml_length,&thermal_tenths)==
             power::acpi::Status::Unsupported,
             "ACPI AML dynamic thermal method fails closed when interpreter opcode is unsupported");
+ u8 aml_field_dsdt[256]{};aml_field_dsdt[0]='D';aml_field_dsdt[1]='S';aml_field_dsdt[2]='D';aml_field_dsdt[3]='T';
+ u32 field_pos=36;
+ const u8 op_region[]={0x5B,0x80,'R','E','G','0',1,0x0B,0x34,0x12,0x0A,0x20};
+ for(u8 value:op_region) aml_field_dsdt[field_pos++]=value;
+ const u8 field_op[]={0x5B,0x81,0x1A,'R','E','G','0',1,
+     'T','E','M','P',16,'S','T','A','T',32,'R','A','T','E',32,
+     'R','E','M','C',32,'V','O','L','T',32};
+ for(u8 value:field_op) aml_field_dsdt[field_pos++]=value;
+ const u8 thermal_method[]={0x14,0x0B,'_','T','M','P',0,0xA4,'T','E','M','P'};
+ for(u8 value:thermal_method) aml_field_dsdt[field_pos++]=value;
+ const u8 battery_method[]={0x14,0x19,'_','B','S','T',0,0xA4,0x12,0x12,4,
+     'S','T','A','T','R','A','T','E','R','E','M','C','V','O','L','T'};
+ for(u8 value:battery_method) aml_field_dsdt[field_pos++]=value;
+ aml_field_dsdt[4]=static_cast<u8>(field_pos);aml_field_dsdt[5]=static_cast<u8>(field_pos>>8);
+ aml_field_dsdt[6]=static_cast<u8>(field_pos>>16);aml_field_dsdt[7]=static_cast<u8>(field_pos>>24);
+ aml_field_dsdt[9]=static_cast<u8>(0U-power::acpi::checksum(aml_field_dsdt,field_pos));
+ auto aml_region_read=[](void*,u8 space,u64 address,u8 bit_offset,u8 width,u64* value)->bool {
+     if(space!=1||bit_offset||!value) return false;
+     if(address==0x1234&&width==16) *value=3000;
+     else if(address==0x1236&&width==32) *value=1;
+     else if(address==0x123A&&width==32) *value=2;
+     else if(address==0x123E&&width==32) *value=3;
+     else if(address==0x1242&&width==32) *value=4;
+     else return false;
+     return true;
+ };
+ power::acpi::AmlIo aml_io{aml_region_read,nullptr};
+ ok&=expect(power::acpi::read_thermal_zone_temperature_with_io(aml_field_dsdt,field_pos,&aml_io,&thermal_tenths)==
+            power::acpi::Status::Success&&thermal_tenths==3000,
+            "ACPI AML OperationRegion/Field dynamically reads thermal temperature");
+ power::acpi::BatteryStatus dynamic_battery{};
+ ok&=expect(power::acpi::read_battery_status_with_io(aml_field_dsdt,field_pos,&aml_io,&dynamic_battery)==
+            power::acpi::Status::Success&&dynamic_battery.state==1&&dynamic_battery.present_rate==2&&
+            dynamic_battery.remaining_capacity==3&&dynamic_battery.present_voltage==4,
+            "ACPI AML dynamic _BST package reads four OperationRegion fields");
  u8 aml_malformed[160]{};for(u32 i=0;i<aml_length;++i)aml_malformed[i]=aml_dsdt[i];
  aml_malformed[bif_count_offset]=14;aml_malformed[9]=0;
  aml_malformed[9]=static_cast<u8>(0U-power::acpi::checksum(aml_malformed,aml_length));
