@@ -21,6 +21,11 @@ inline u64 uptime_ticks() { return invoke(Syscall::GetUptimeTicks); }
 inline u64 yield() { return invoke(Syscall::Yield); }
 inline u64 abi_version() { return invoke(Syscall::GetAbiVersion); }
 inline u64 process_id() { return invoke(Syscall::GetProcessId); }
+inline u64 socket_shutdown_write(u32 handle) {
+    u64 result=static_cast<u64>(Syscall::SocketShutdownWrite);
+    asm volatile("int $0x80" : "+a"(result) : "D"(static_cast<u64>(handle)) : "rcx","r11","memory");
+    return result;
+}
 [[noreturn]] inline void exit(i64 status) {
     (void)invoke(Syscall::Exit, static_cast<u64>(status));
     for (;;) asm volatile("pause" ::: "memory");
