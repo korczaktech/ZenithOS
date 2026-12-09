@@ -35,6 +35,9 @@ Information info{};
 bool initialized = false;
 u8 interrupt_line=0xFF;
 bool irq_registered=false;
+bool msi_enabled=false;
+u8 msi_vector=0;
+u8 pci_bus=0,pci_slot=0,pci_function=0;
 volatile u32 irq_fifo_errors=0;
 volatile u32 irq_status_events=0;
 zenith::kernel::synchronization::Spinlock audio_lock;
@@ -264,7 +267,8 @@ bool start_queued_playback() {
 }
 bool probe(Device& device) {
     if (device.vendor_id!=kVendor || device.device_id!=kDevice) return false;
-    mixer_base=0; busmaster_base=0; interrupt_line=0xFF; irq_registered=false;
+    mixer_base=0; busmaster_base=0; interrupt_line=0xFF; irq_registered=false;msi_enabled=false;msi_vector=0;
+    pci_bus=device.bus_number;pci_slot=device.slot;pci_function=device.function;
     for (u8 i=0;i<device.resource_count;++i) {
         const Resource& r=device.resources[i];
         if(r.type==ResourceType::Interrupt&&r.base<16) {
@@ -284,8 +288,16 @@ bool probe(Device& device) {
     if (!initialize_codec()) return false;
     __atomic_store_n(&irq_fifo_errors,0U,__ATOMIC_RELEASE);
     __atomic_store_n(&irq_status_events,0U,__ATOMIC_RELEASE);
-    irq_registered=interrupt_line<16&&
-        arch::x86_64::register_irq_handler(interrupt_line,ac97_irq_handler,nullptr);
+    msi_vector=arch::x86_64::register_msi_handler(ac97_irq_handler,nullptr);
+    if(msi_vector&&arch::x86_64::pci::enable_msi(pci_bus,pci_slot,pci_function,
+            msi_vector,arch::x86_64::apic::current_apic_id())) {
+        irq_registered=true;msi_enabled=true;
+    } else {
+        if(msi_vector) (void)arch::x86_64::unregister_msi_handler(msi_vector,ac97_irq_handler,nullptr);
+        msi_vector=0;
+        irq_registered=interrupt_line<16&&
+            arch::x86_64::register_irq_handler(interrupt_line,ac97_irq_handler,nullptr);
+    }
     if (!start_playback()) {
         if(irq_registered) (void)arch::x86_64::unregister_irq_handler(
             interrupt_line,ac97_irq_handler,nullptr);
@@ -485,8 +497,12 @@ void poll() {
 void stop() {
     if(irq_registered) {
         if(busmaster_base) out8(static_cast<u16>(busmaster_base+kBmPoCr),0);
-        (void)arch::x86_64::unregister_irq_handler(interrupt_line,ac97_irq_handler,nullptr);
-        irq_registered=false;
+        if(msi_enabled) {
+            (void)arch::x86_64::pci::disable_msi(pci_bus,pci_slot,pci_function);
+            (void)arch::x86_64::unregister_msi_handler(msi_vector,ac97_irq_handler,nullptr);
+        } else if(interrupt_line<16)
+            (void)arch::x86_64::unregister_irq_handler(interrupt_line,ac97_irq_handler,nullptr);
+        irq_registered=false;msi_enabled=false;msi_vector=0;
     }
     zenith::kernel::synchronization::LockGuard guard(audio_lock);
     if (busmaster_base) out8(static_cast<u16>(busmaster_base+kBmPoCr),0);
