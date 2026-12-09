@@ -490,6 +490,9 @@ int main(){
  bool route6_expired=network::interface::lookup_ipv6_route(outside6,route6_next_hop);
  for(u32 i=0;i<16;++i) if(route6_next_hop[i]!=outside6[i]) route6_expired=false;
  ok&=expect(route6_expired,"IPv6 router and prefix routes expire at advertised lifetimes");
+ bool prefix6_expired=network::interface::lookup_ipv6_route(onlink6,route6_next_hop);
+ for(u32 i=0;i<16;++i) if(route6_next_hop[i]!=onlink6[i]) prefix6_expired=false;
+ ok&=expect(prefix6_expired,"IPv6 on-link prefix route expires with valid lifetime");
  u32 orphan_socket=0;
  ok&=expect(network::interface::socket_open(100,network::interface::SocketFamily::IPv4,
       network::interface::SocketType::Datagram,&orphan_socket)==network::interface::Status::Success&&
