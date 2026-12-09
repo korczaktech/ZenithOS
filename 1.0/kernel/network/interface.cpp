@@ -796,7 +796,8 @@ void poll_tcp_retransmissions() {
     const u64 now=zenith_interrupt_timer_ticks();
     for(auto& connection:tcp_connections) {
         if(connection.state==TcpConnectionState::Closed) continue;
-        if(connection.state==TcpConnectionState::TimeWait) { if(now-connection.state_since>=1200U) connection={}; continue; }
+        if(connection.state==TcpConnectionState::TimeWait) { if(now-connection.state_since>=12000U) connection={}; continue; }
+        if(connection.state==TcpConnectionState::FinWait2&&now-connection.state_since>=12000U) { connection={};++counters.tcp_timeouts;continue; }
         if(connection.window_handler) { const u16 window=current_tcp_receive_window(connection); if(window!=connection.last_advertised_window&&transmit_tcp_connection_ack(connection)==Status::Success) connection.last_advertised_window=window; }
         bool expired=false;
         for(auto& flight:connection.flights) {
@@ -1000,6 +1001,25 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
     }
     if(segment.payload_size||fin) {
         const u32 expected=connection->remote_sequence;
+        if(fin&&connection->remote_fin_received&&
+           segment.sequence+static_cast<u32>(segment.payload_size)+1U==expected) {
+            if(connection->state==TcpConnectionState::TimeWait)
+                connection->state_since=zenith_interrupt_timer_ticks();
+            (void)transmit_tcp_connection_ack(*connection);return Status::Success;
+        }
+        if(connection->remote_fin_received&&segment.payload_size) {
+            (void)transmit_tcp_connection_ack(*connection);return Status::Success;
+        }
+        if(static_cast<i32>(segment.sequence-expected)<0) {
+            const u32 duplicate=expected-segment.sequence;
+            if(duplicate<segment.payload_size) {
+                segment.payload+=duplicate;segment.payload_size-=duplicate;segment.sequence=expected;
+            } else if(fin&&duplicate==segment.payload_size) {
+                segment.payload_size=0;segment.sequence=expected;
+            } else {
+                (void)transmit_tcp_connection_ack(*connection);return Status::Success;
+            }
+        }
         if(segment.sequence==expected) {
             const u16 receive_window=current_tcp_receive_window(*connection);
             if(segment.payload_size>receive_window) { (void)transmit_tcp_connection_ack(*connection); return Status::Success; }
@@ -1025,7 +1045,7 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
             if(fin) { ++connection->remote_sequence; connection->remote_fin_received=true; if(connection->close_handler) connection->close_handler(connection->window_context); if(connection->state==TcpConnectionState::Established) connection->state=TcpConnectionState::CloseWait; else if(connection->state==TcpConnectionState::FinWait1) connection->state=TcpConnectionState::Closing; else if(connection->state==TcpConnectionState::FinWait2) connection->state=TcpConnectionState::TimeWait; connection->state_since=zenith_interrupt_timer_ticks(); (void)transmit_tcp_connection_ack(*connection); return Status::Success; }
         } else if(static_cast<i32>(segment.sequence-expected)>0&&
                   static_cast<u32>(segment.sequence-expected)<=kTcpReceiveWindow&&
-                  segment.payload_size&&segment.payload_size<=current_tcp_receive_window(*connection)) {
+                  segment.payload_size&&!fin&&static_cast<u32>(segment.sequence-expected)+segment.payload_size<=current_tcp_receive_window(*connection)) {
             bool stored=false;
             for(auto& pending:connection->reordered) {
                 if(pending.valid&&pending.sequence==segment.sequence) { stored=true; break; }
@@ -1196,6 +1216,25 @@ Status handle_tcp_ipv6(const EthernetFrame& ethernet,const Ipv6Packet& ip) {
     }
     if(segment.payload_size||fin) {
         const u32 expected=connection->remote_sequence;
+        if(fin&&connection->remote_fin_received&&
+           segment.sequence+static_cast<u32>(segment.payload_size)+1U==expected) {
+            if(connection->state==TcpConnectionState::TimeWait)
+                connection->state_since=zenith_interrupt_timer_ticks();
+            (void)transmit_tcp_connection_ack(*connection);return Status::Success;
+        }
+        if(connection->remote_fin_received&&segment.payload_size) {
+            (void)transmit_tcp_connection_ack(*connection);return Status::Success;
+        }
+        if(static_cast<i32>(segment.sequence-expected)<0) {
+            const u32 duplicate=expected-segment.sequence;
+            if(duplicate<segment.payload_size) {
+                segment.payload+=duplicate;segment.payload_size-=duplicate;segment.sequence=expected;
+            } else if(fin&&duplicate==segment.payload_size) {
+                segment.payload_size=0;segment.sequence=expected;
+            } else {
+                (void)transmit_tcp_connection_ack(*connection);return Status::Success;
+            }
+        }
         if(segment.sequence==expected) {
             const u16 receive_window=current_tcp_receive_window(*connection);
             if(segment.payload_size>receive_window) { (void)transmit_tcp_connection_ack(*connection); return Status::Success; }
@@ -1905,6 +1944,11 @@ Status shutdown_tcp_connection(TcpConnection* connection) {
     if(connection->state==TcpConnectionState::FinWait1||connection->state==TcpConnectionState::FinWait2||
        connection->state==TcpConnectionState::Closing||connection->state==TcpConnectionState::LastAck||
        connection->state==TcpConnectionState::TimeWait) return Status::Success;
+    if(connection->state==TcpConnectionState::SynSent||connection->state==TcpConnectionState::SynReceived) {
+        (void)transmit_tcp_connection(*connection,connection->local_sequence,
+                                      connection->remote_sequence,0x14,nullptr,0);
+        *connection={};return Status::Success;
+    }
     if(connection->state!=TcpConnectionState::Established&&connection->state!=TcpConnectionState::CloseWait)
         return Status::Unsupported;
     const u32 sequence=connection->local_sequence;
