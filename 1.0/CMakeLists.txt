@@ -30,6 +30,8 @@ set(KERNEL_NETWORK "${OUT_DIR}/kernel-network.o")
 set(KERNEL_NETWORK_STACK "${OUT_DIR}/kernel-network-stack.o")
 set(KERNEL_E1000 "${OUT_DIR}/kernel-e1000.o")
 set(KERNEL_NET_INTERFACE "${OUT_DIR}/kernel-network-interface.o")
+set(KERNEL_DHCPV6 "${OUT_DIR}/kernel-dhcpv6.o")
+set(DHCPV6_TEST "${OUT_DIR}/dhcpv6-tests.bin")
 set(KERNEL_AUDIO "${OUT_DIR}/kernel-audio.o")
 set(KERNEL_AC97 "${OUT_DIR}/kernel-ac97.o")
 set(KERNEL_USB "${OUT_DIR}/kernel-usb.o")
@@ -129,6 +131,9 @@ add_custom_command(OUTPUT "${KERNEL_E1000}"
 add_custom_command(OUTPUT "${KERNEL_NET_INTERFACE}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/network/interface.cpp" -o "${KERNEL_NET_INTERFACE}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/network/interface.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/network/interface.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/network/stack.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/drivers/network/e1000.hpp" VERBATIM)
+add_custom_command(OUTPUT "${KERNEL_DHCPV6}"
+ COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/network/dhcpv6.cpp" -o "${KERNEL_DHCPV6}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/network/dhcpv6.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/network/dhcpv6.hpp" VERBATIM)
 add_custom_command(OUTPUT "${KERNEL_AUDIO}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/audio/pcm.cpp" -o "${KERNEL_AUDIO}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/audio/pcm.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/audio/pcm.hpp" VERBATIM)
@@ -174,6 +179,11 @@ add_custom_command(OUTPUT "${NET_INTERFACE_TEST}"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/network/interface.hpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/drivers/network/e1000.hpp" VERBATIM)
 add_custom_target(network-interface-tests ALL DEPENDS "${NET_INTERFACE_TEST}")
+add_custom_command(OUTPUT "${DHCPV6_TEST}"
+ COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -I${CMAKE_CURRENT_SOURCE_DIR}/include "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/network/dhcpv6_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/network/dhcpv6.cpp" -o "${DHCPV6_TEST}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/network/dhcpv6_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/network/dhcpv6.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/network/dhcpv6.hpp" VERBATIM)
+add_custom_target(dhcpv6-tests ALL DEPENDS "${DHCPV6_TEST}")
+
 
 add_custom_command(OUTPUT "${PROCESS_ELF_TEST}"
  COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -I${CMAKE_CURRENT_SOURCE_DIR}/include -I${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/process "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/process/elf_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/process/elf.cpp" -o "${PROCESS_ELF_TEST}"
@@ -199,8 +209,8 @@ add_custom_command(OUTPUT "${ABI_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/abi/abi_test.cpp" "${ABI_ASM}" VERBATIM)
 add_custom_target(abi-tests ALL DEPENDS "${ABI_TEST}")
 add_custom_command(OUTPUT "${KERNEL_ELF}"
- COMMAND "${LLD}" -m elf_x86_64 -nostdlib -static -z max-page-size=0x1000 -T "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" -Map=${OUT_DIR}/zenith.map "${KERNEL_ASM}" "${KERNEL_AP_TRAMPOLINE}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_APIC}" "${KERNEL_UART}" "${KERNEL_VFS}" "${KERNEL_ZENITHFS}" "${KERNEL_IO}" "${KERNEL_SECURITY}" "${KERNEL_SYSCALL}" "${KERNEL_PROCESS}" "${KERNEL_PROCESS_ELF}" "${KERNEL_NETWORK}" "${KERNEL_NETWORK_STACK}" "${KERNEL_E1000}" "${KERNEL_NET_INTERFACE}" "${KERNEL_AUDIO}" "${KERNEL_AC97}" "${KERNEL_USB}" "${KERNEL_XHCI}" "${KERNEL_ACPI}" "${KERNEL_SMP}" -o "${KERNEL_ELF}"
- DEPENDS "${KERNEL_ASM}" "${KERNEL_AP_TRAMPOLINE}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_APIC}" "${KERNEL_UART}" "${KERNEL_VFS}" "${KERNEL_ZENITHFS}" "${KERNEL_IO}" "${KERNEL_SECURITY}" "${KERNEL_SYSCALL}" "${KERNEL_PROCESS}" "${KERNEL_PROCESS_ELF}" "${KERNEL_NETWORK}" "${KERNEL_NETWORK_STACK}" "${KERNEL_E1000}" "${KERNEL_NET_INTERFACE}" "${KERNEL_AUDIO}" "${KERNEL_AC97}" "${KERNEL_USB}" "${KERNEL_XHCI}" "${KERNEL_ACPI}" "${KERNEL_SMP}" "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" VERBATIM)
+ COMMAND "${LLD}" -m elf_x86_64 -nostdlib -static -z max-page-size=0x1000 -T "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" -Map=${OUT_DIR}/zenith.map "${KERNEL_ASM}" "${KERNEL_AP_TRAMPOLINE}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_APIC}" "${KERNEL_UART}" "${KERNEL_VFS}" "${KERNEL_ZENITHFS}" "${KERNEL_IO}" "${KERNEL_SECURITY}" "${KERNEL_SYSCALL}" "${KERNEL_PROCESS}" "${KERNEL_PROCESS_ELF}" "${KERNEL_NETWORK}" "${KERNEL_NETWORK_STACK}" "${KERNEL_E1000}" "${KERNEL_NET_INTERFACE}" "${KERNEL_DHCPV6}" "${KERNEL_AUDIO}" "${KERNEL_AC97}" "${KERNEL_USB}" "${KERNEL_XHCI}" "${KERNEL_ACPI}" "${KERNEL_SMP}" -o "${KERNEL_ELF}"
+ DEPENDS "${KERNEL_ASM}" "${KERNEL_AP_TRAMPOLINE}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_APIC}" "${KERNEL_UART}" "${KERNEL_VFS}" "${KERNEL_ZENITHFS}" "${KERNEL_IO}" "${KERNEL_SECURITY}" "${KERNEL_SYSCALL}" "${KERNEL_PROCESS}" "${KERNEL_PROCESS_ELF}" "${KERNEL_NETWORK}" "${KERNEL_NETWORK_STACK}" "${KERNEL_E1000}" "${KERNEL_NET_INTERFACE}" "${KERNEL_DHCPV6}" "${KERNEL_AUDIO}" "${KERNEL_AC97}" "${KERNEL_USB}" "${KERNEL_XHCI}" "${KERNEL_ACPI}" "${KERNEL_SMP}" "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" VERBATIM)
 set(ZBL_FLAGS --target=x86_64-pc-windows-msvc -std=c++20 -O2 -ffreestanding -fno-builtin -fno-exceptions -fno-rtti -fno-stack-protector -fno-threadsafe-statics -fno-use-cxa-atexit -mno-red-zone -Wall -Wextra -Werror -I${CMAKE_CURRENT_SOURCE_DIR}/include -I${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/include)
 add_custom_command(OUTPUT "${ZBL_CPP}"
  COMMAND "${CLANGXX}" ${ZBL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/source/main.cpp" -o "${ZBL_CPP}"
@@ -288,5 +298,6 @@ add_test(NAME syscall-abi-and-dispatch-test COMMAND "${SYSCALL_TEST}")
 add_test(NAME user-elf64-validation-test COMMAND "${PROCESS_ELF_TEST}")
 add_test(NAME phase18-advanced-resource-foundations COMMAND "${PHASE18_TEST}")
 add_test(NAME ethernet-arp-icmpv4-runtime-test COMMAND "${NET_INTERFACE_TEST}")
+add_test(NAME dhcpv6-message-codec-test COMMAND "${DHCPV6_TEST}")
 add_test(NAME artifact-format-validation COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/validate-artifacts.py" "${KERNEL_ELF}" "${BOOT_EFI}")
 add_custom_target(toolchain-info COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/scripts/toolchain-info.sh" USES_TERMINAL)
