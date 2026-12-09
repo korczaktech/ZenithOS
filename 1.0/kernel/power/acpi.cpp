@@ -454,6 +454,34 @@ bool aml_eval_method_body(const u8* bytes,u64 start,u64 end,const AmlNamespace& 
     }
     return false;
 }
+volatile u32 aml_ec_lock=0;
+u8 aml_ec_status() { u8 value=0;asm volatile("inb %1,%0":"=a"(value):"Nd"(static_cast<u16>(0x66)));return value; }
+bool aml_ec_wait(u8 mask,bool set) {
+    for(u32 attempt=0;attempt<100000;++attempt) {
+        const bool value=(aml_ec_status()&mask)!=0;
+        if(value==set) return true;
+        asm volatile("pause");
+    }
+    return false;
+}
+bool aml_ec_read_byte(u8 address,u8* output) {
+    if(!output) return false;
+    const u64 flags=[](){u64 value=0;asm volatile("pushfq; popq %0; cli":"=r"(value)::"memory");return value;}();
+    while(__atomic_exchange_n(&aml_ec_lock,1U,__ATOMIC_ACQUIRE)) asm volatile("pause");
+    bool success=aml_ec_wait(0x02,false);
+    if(success) {
+        asm volatile("outb %0,%1"::"a"(static_cast<u8>(0x80)),"Nd"(static_cast<u16>(0x66)));
+        success=aml_ec_wait(0x02,false);
+    }
+    if(success) {
+        asm volatile("outb %0,%1"::"a"(address),"Nd"(static_cast<u16>(0x62)));
+        success=aml_ec_wait(0x01,true);
+    }
+    if(success) asm volatile("inb %1,%0":"=a"(*output):"Nd"(static_cast<u16>(0x62)));
+    __atomic_store_n(&aml_ec_lock,0U,__ATOMIC_RELEASE);
+    if(flags&(1ULL<<9)) asm volatile("sti":::"memory");
+    return success;
+}
 bool platform_aml_read(void*,u8 address_space,u64 address,u8 bit_offset,u8 bit_width,u64* output) {
     if(!output||!bit_width||bit_width>64||bit_offset>7) return false;
     const u32 byte_count=(static_cast<u32>(bit_offset)+bit_width+7U)/8U;
@@ -480,7 +508,13 @@ bool platform_aml_read(void*,u8 address_space,u64 address,u8 bit_offset,u8 bit_w
         for(u32 i=0;i<byte_count;++i) raw|=static_cast<u64>(source[i])<<(8U*i);
         (void)mm::virtual_memory::unmap_kernel_mmio_page(virtual_base);
         if(two) (void)mm::virtual_memory::unmap_kernel_mmio_page(virtual_base+mm::virtual_memory::kPageSize);
-    } else return false; // EC/SMBus require a registered address-space handler.
+    } else if(address_space==3) {
+        if(address>0xFFU||byte_count>0x100U-address) return false;
+        for(u32 i=0;i<byte_count;++i) {
+            u8 value=0;if(!aml_ec_read_byte(static_cast<u8>(address+i),&value)) return false;
+            raw|=static_cast<u64>(value)<<(8U*i);
+        }
+    } else return false; // SMBus requires a registered address-space handler.
     raw>>=bit_offset;
     if(bit_width<64) raw&=(1ULL<<bit_width)-1ULL;
     *output=raw;return true;
