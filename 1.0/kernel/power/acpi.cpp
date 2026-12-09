@@ -355,9 +355,16 @@ bool aml_read_field(const AmlNamespace& space,const AmlIo* io,const char name[4]
     }
     return false;
 }
+bool aml_eval_target(const u8* bytes,u64 limit,u64* position,u8* local_index) {
+    if(!bytes||!position||*position>=limit||!local_index) return false;
+    const u8 opcode=bytes[*position];
+    if(opcode==0x00) { ++*position;*local_index=0xFF;return true; }
+    if(opcode>=0x60&&opcode<=0x67) { ++*position;*local_index=static_cast<u8>(opcode-0x60);return true; }
+    return false;
+}
 bool aml_eval_term(const u8* bytes,u64 limit,u64* position,const AmlNamespace& space,
-                   const AmlIo* io,AmlScalar* scalar,AmlPackage* package) {
-    if(!bytes||!position||*position>=limit||!scalar||!package) return false;
+                   const AmlIo* io,AmlScalar locals[8],AmlScalar* scalar,AmlPackage* package) {
+    if(!bytes||!position||*position>=limit||!scalar||!package||!locals) return false;
     const u8 opcode=bytes[*position];
     *package={};
     if(opcode==0x12) {
@@ -369,11 +376,47 @@ bool aml_eval_term(const u8* bytes,u64 limit,u64* position,const AmlNamespace& s
         package->count=count;
         for(u8 i=0;i<count;++i) {
             AmlPackage nested{};AmlScalar value{};
-            if(!aml_eval_term(bytes,end,position,space,io,&value,&nested)||nested.count) return false;
+            if(!aml_eval_term(bytes,end,position,space,io,locals,&value,&nested)||nested.count) return false;
             package->elements[i]=value;
         }
         if(*position>end) return false;
         *position=end;*scalar={};return true;
+    }
+    if(opcode>=0x60&&opcode<=0x67) {
+        *scalar=locals[opcode-0x60];++*position;return true;
+    }
+    if(opcode==0x72||opcode==0x74||opcode==0x77||opcode==0x78||
+       opcode==0x79||opcode==0x7A||opcode==0x7B||opcode==0x7D||
+       opcode==0x7F||opcode==0x80) {
+        ++*position;AmlScalar left{},right{};AmlPackage nested{};
+        if(!aml_eval_term(bytes,limit,position,space,io,locals,&left,&nested)||
+           nested.count||left.type!=AmlScalarType::Integer) return false;
+        u64 result=0;
+        if(opcode==0x80) result=~left.integer;
+        else {
+            if(!aml_eval_term(bytes,limit,position,space,io,locals,&right,&nested)||
+               nested.count||right.type!=AmlScalarType::Integer) return false;
+            switch(opcode) {
+                case 0x72: result=left.integer+right.integer;break;
+                case 0x74: result=left.integer-right.integer;break;
+                case 0x77: result=left.integer*right.integer;break;
+                case 0x78:
+                    if(!right.integer) return false;
+                    result=left.integer/right.integer;
+                    break;
+                case 0x79: result=right.integer<64?(left.integer<<right.integer):0;break;
+                case 0x7A: result=right.integer<64?(left.integer>>right.integer):0;break;
+                case 0x7B: result=left.integer&right.integer;break;
+                case 0x7D: result=left.integer|right.integer;break;
+                case 0x7F: result=left.integer^right.integer;break;
+                default:return false;
+            }
+        }
+        u8 target=0xFF;
+        if(!aml_eval_target(bytes,limit,position,&target)) return false;
+        *scalar={};scalar->type=AmlScalarType::Integer;scalar->integer=result;
+        if(target<8) locals[target]=*scalar;
+        return true;
     }
     if(opcode==0x00||opcode==0x01||opcode==0xFF||opcode==0x0A||opcode==0x0B||
        opcode==0x0C||opcode==0x0E||opcode==0x0D) {
@@ -387,45 +430,29 @@ bool aml_eval_term(const u8* bytes,u64 limit,u64* position,const AmlNamespace& s
 }
 bool aml_eval_method_body(const u8* bytes,u64 start,u64 end,const AmlNamespace& space,
                           const AmlIo* io,AmlPackage* output) {
-    u64 pos=start;
+    u64 pos=start;AmlScalar locals[8]{};
+    for(auto& local:locals) { local.type=AmlScalarType::Integer;local.integer=0; }
     while(pos<end) {
         const u8 opcode=bytes[pos++];
         if(opcode==0xA4) {
             AmlScalar scalar{};AmlPackage package{};
-            if(!aml_eval_term(bytes,end,&pos,space,io,&scalar,&package)) return false;
+            if(!aml_eval_term(bytes,end,&pos,space,io,locals,&scalar,&package)) return false;
             if(package.count) *output=package;
             else { *output={};output->count=1;output->elements[0]=scalar; }
             return true;
         }
-        if(opcode==0xA3) continue; // Noop.
+        if(opcode==0x70) {
+            AmlScalar value{};AmlPackage package{};
+            if(!aml_eval_term(bytes,end,&pos,space,io,locals,&value,&package)||package.count) return false;
+            u8 target=0xFF;
+            if(!aml_eval_target(bytes,end,&pos,&target)) return false;
+            if(target<8) locals[target]=value;
+            continue;
+        }
+        if(opcode==0xA3) continue;
         return false;
     }
     return false;
-}
-Status evaluate_aml_dynamic(const void* table,u64 available,const char name[4],
-                            const AmlIo* io,AmlPackage* output) {
-    if(!table||!name||!output||!io||!io->read) return Status::Unsupported;
-    SdtInfo info{};const Status validation=validate_sdt(table,available,nullptr,&info);
-    if(validation!=Status::Success) return validation;
-    const auto* bytes=static_cast<const u8*>(table);
-    if(!equal(bytes,"DSDT")&&!equal(bytes,"SSDT")) return Status::BadSignature;
-    AmlNamespace space{};
-    if(!aml_collect_namespace(bytes,info.length,&space)) return Status::Malformed;
-    for(u64 offset=36;offset+2<info.length;++offset) {
-        if(bytes[offset]!=0x14) continue;
-        u64 length=0;u8 encoded=0;
-        if(!aml_package_length(bytes+offset+1,info.length-offset-1,&length,&encoded)) continue;
-        const u64 package_start=offset+1,end=package_start+length;
-        u64 pos=package_start+encoded;char method_name[4]{};
-        if(!aml_read_name(bytes,end,&pos,method_name)||pos>=end) continue;
-        const u8 flags=bytes[pos++];
-        if((flags&7U)!=0) { offset=end-1;continue; }
-        bool match=true;for(u32 n=0;n<4;++n) if(method_name[n]!=name[n]) match=false;
-        if(match) return aml_eval_method_body(bytes,pos,end,space,io,output)?
-            Status::Success:Status::Unsupported;
-        offset=end-1;
-    }
-    return Status::Unsupported;
 }
 bool platform_aml_read(void*,u8 address_space,u64 address,u8 bit_offset,u8 bit_width,u64* output) {
     if(!output||!bit_width||bit_width>64||bit_offset>7) return false;
