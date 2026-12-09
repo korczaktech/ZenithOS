@@ -1,14 +1,15 @@
 #pragma once
 #include <zenith/types.hpp>
 namespace zenith::user {
-inline constexpr u64 kAbiVersion = 0x00010001ULL;
+inline constexpr u64 kAbiVersion = 0x00010002ULL;
 enum class Syscall : u64 {
     GetThreadId = 0,
     GetUptimeTicks = 1,
     Yield = 2,
     GetAbiVersion = 3,
     Exit = 4,
-    GetProcessId = 5
+    GetProcessId = 5,
+    SocketShutdownWrite = 14
 };
 inline u64 invoke(Syscall number, u64 argument0 = 0) {
     u64 result = static_cast<u64>(number);
