@@ -149,6 +149,7 @@ void debug_marker(const char* value) {
     (void)value;
 #endif
 }
+u16 read_be16(const u8* p) { return static_cast<u16>((static_cast<u16>(p[0])<<8)|p[1]); }
 u32 read_be32(const u8* p) { return (static_cast<u32>(p[0])<<24)|(static_cast<u32>(p[1])<<16)|(static_cast<u32>(p[2])<<8)|p[3]; }
 void put16(u8* p, u16 value) { p[0] = static_cast<u8>(value >> 8); p[1] = static_cast<u8>(value); }
 void put32(u8* p, u32 value) {
