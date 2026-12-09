@@ -3,6 +3,7 @@
 #include <zenith/arch/x86_64/pci.hpp>
 #include <zenith/mm/physical.hpp>
 #include <zenith/arch/x86_64/interrupts.hpp>
+#include <zenith/arch/x86_64/apic.hpp>
 
 namespace zenith::drivers::network::e1000 {
 namespace {
@@ -253,7 +254,7 @@ bool initialize_device(Device& device) {
     return true;
 }
 bool probe(Device& device) { return initialize_device(device); }
-void remove(Device&) {
+void remove(Device& device) {
     if(irq_registered) {
         if(registers) write_register(kRegImc,0xFFFFFFFFU);
         if(msi_enabled) {
