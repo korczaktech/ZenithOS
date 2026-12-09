@@ -24,6 +24,7 @@ zenith::kernel::synchronization::Spinlock arp_lock;
 u16 ip_identification = 1;
 u8 local_ipv6[16]{};
 bool ipv6_configured=false;
+u8 manual_ipv6[16]{};bool manual_ipv6_configured=false;
 u8 slaac_ipv6[16]{};
 bool slaac_pending=false,slaac_configured=false,slaac_duplicate=false,slaac_deprecated=false;
 u64 slaac_dad_deadline=0,slaac_valid_until=0,slaac_preferred_until=0;
@@ -197,11 +198,15 @@ bool link_local_ipv6(const u8* address) {
 }
 bool is_local_ipv6(const u8* address) {
     return address&&(equal_ipv6(address,local_ipv6)||
+        (manual_ipv6_configured&&equal_ipv6(address,manual_ipv6))||
         (slaac_configured&&equal_ipv6(address,slaac_ipv6)));
 }
 const u8* select_ipv6_source(const u8* destination) {
-    if(slaac_configured&&destination&&!link_local_ipv6(destination)&&
-       !(multicast_ipv6(destination)&&destination[1]==0x02)) return slaac_ipv6;
+    if(!destination||link_local_ipv6(destination)||(multicast_ipv6(destination)&&destination[1]==0x02))
+        return local_ipv6;
+    if(slaac_configured&&!slaac_deprecated) return slaac_ipv6;
+    if(manual_ipv6_configured) return manual_ipv6;
+    if(slaac_configured) return slaac_ipv6;
     return local_ipv6;
 }
 
@@ -1638,7 +1643,8 @@ bool initialize(u32 ipv4) {
     ipv6_configured=true;
     slaac_pending=false;slaac_configured=false;slaac_duplicate=false;slaac_deprecated=false;
     slaac_dad_deadline=slaac_valid_until=slaac_preferred_until=0;
-    for(u32 i=0;i<16;++i) slaac_ipv6[i]=0;
+    for(u32 i=0;i<16;++i) { slaac_ipv6[i]=0;manual_ipv6[i]=0; }
+    manual_ipv6_configured=false;
     for(auto& item:tcp_listeners) item={};
     for(auto& item:tcp6_listeners) item={};
     for(auto& item:tcp_connections) item={};
@@ -1651,9 +1657,13 @@ bool ready() { return active; }
 Status configure_ipv6(const u8 address[16]) {
     if(!active) return Status::NotInitialized;
     if(!address||zero_ipv6(address)||multicast_ipv6(address)) return Status::InvalidArgument;
-    for(u32 i=0;i<16;++i) local_ipv6[i]=address[i];
-    ipv6_configured=true;
-    return Status::Success;
+    if(link_local_ipv6(address)) {
+        for(u32 i=0;i<16;++i) local_ipv6[i]=address[i];
+    } else {
+        for(u32 i=0;i<16;++i) manual_ipv6[i]=address[i];
+        manual_ipv6_configured=true;
+    }
+    ipv6_configured=true;return Status::Success;
 }
 bool ipv6_ready() { return active&&ipv6_configured; }
 bool ipv6_neighbor_mac(const u8 address[16],MacAddress* output) {
