@@ -464,6 +464,18 @@ void copy_aml_string(char output[32],const AmlScalar& value) {
 Status evaluate_aml_method(const void* table,u64 available,const char name[4],AmlPackage* output) {
     return find_aml_value(table,available,name,output);
 }
+Status evaluate_aml_method_with_io(const void* table,u64 available,const char name[4],
+                                   const AmlIo* io,AmlPackage* output) {
+    if(!table||!name||!output) return Status::InvalidArgument;
+    const Status constant=find_aml_value(table,available,name,output);
+    if(constant==Status::Success||constant!=Status::Unsupported) return constant;
+    return evaluate_aml_dynamic(table,available,name,io,output);
+}
+Status initialize_platform_aml_io(AmlIo* output) {
+    if(!output) return Status::InvalidArgument;
+    *output={platform_aml_read,nullptr};
+    return Status::Success;
+}
 Status read_thermal_zone_temperature(const void* table,u64 available,u64* tenths_kelvin) {
     if(!tenths_kelvin) return Status::InvalidArgument;
     AmlPackage value{};
@@ -474,6 +486,16 @@ Status read_thermal_zone_temperature(const void* table,u64 available,u64* tenths
         return Status::Malformed;
     *tenths_kelvin=value.elements[0].integer;
     return Status::Success;
+}
+Status read_thermal_zone_temperature_with_io(const void* table,u64 available,const AmlIo* io,
+                                             u64* tenths_kelvin) {
+    if(!tenths_kelvin) return Status::InvalidArgument;
+    AmlPackage value{};
+    const Status status=evaluate_aml_method_with_io(table,available,"_TMP",io,&value);
+    if(status!=Status::Success) return status;
+    if(value.count!=1||value.elements[0].type!=AmlScalarType::Integer||
+       value.elements[0].integer<2000||value.elements[0].integer>5000) return Status::Malformed;
+    *tenths_kelvin=value.elements[0].integer;return Status::Success;
 }
 Status read_battery_info(const void* table,u64 available,BatteryInfo* output) {
     if(!output) return Status::InvalidArgument;
@@ -497,10 +519,43 @@ Status read_battery_info(const void* table,u64 available,BatteryInfo* output) {
     copy_aml_string(output->oem_info,value.elements[12]);
     return Status::Success;
 }
+Status read_battery_info_with_io(const void* table,u64 available,const AmlIo* io,BatteryInfo* output) {
+    if(!output) return Status::InvalidArgument;
+    AmlPackage value{};
+    const Status status=evaluate_aml_method_with_io(table,available,"_BIF",io,&value);
+    if(status!=Status::Success) return status;
+    if(value.count<13) return Status::Malformed;
+    u32* fields[]={&output->power_unit,&output->design_capacity,&output->last_full_charge_capacity,
+        &output->technology,&output->design_voltage,&output->warning_capacity,
+        &output->low_capacity,&output->granularity1,&output->granularity2};
+    for(u32 i=0;i<9;++i) {
+        if(value.elements[i].type!=AmlScalarType::Integer||value.elements[i].integer>0xFFFFFFFFULL)
+            return Status::Malformed;
+        *fields[i]=static_cast<u32>(value.elements[i].integer);
+    }
+    for(u32 i=9;i<13;++i) if(value.elements[i].type!=AmlScalarType::String) return Status::Malformed;
+    copy_aml_string(output->model_number,value.elements[9]);copy_aml_string(output->serial_number,value.elements[10]);
+    copy_aml_string(output->battery_type,value.elements[11]);copy_aml_string(output->oem_info,value.elements[12]);
+    return Status::Success;
+}
 Status read_battery_status(const void* table,u64 available,BatteryStatus* output) {
     if(!output) return Status::InvalidArgument;
     AmlPackage value{};
     const Status status=find_aml_value(table,available,"_BST",&value);
+    if(status!=Status::Success) return status;
+    if(value.count!=4) return Status::Malformed;
+    u32* fields[]={&output->state,&output->present_rate,&output->remaining_capacity,&output->present_voltage};
+    for(u32 i=0;i<4;++i) {
+        if(value.elements[i].type!=AmlScalarType::Integer||value.elements[i].integer>0xFFFFFFFFULL)
+            return Status::Malformed;
+        *fields[i]=static_cast<u32>(value.elements[i].integer);
+    }
+    return Status::Success;
+}
+Status read_battery_status_with_io(const void* table,u64 available,const AmlIo* io,BatteryStatus* output) {
+    if(!output) return Status::InvalidArgument;
+    AmlPackage value{};
+    const Status status=evaluate_aml_method_with_io(table,available,"_BST",io,&value);
     if(status!=Status::Success) return status;
     if(value.count!=4) return Status::Malformed;
     u32* fields[]={&output->state,&output->present_rate,&output->remaining_capacity,&output->present_voltage};
