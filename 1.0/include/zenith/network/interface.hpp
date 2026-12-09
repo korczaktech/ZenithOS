@@ -57,6 +57,7 @@ u32 tcp_connection_count();
 enum class SocketFamily:u8 { IPv4=0,IPv6=1 };
 enum class SocketType:u8 { Datagram=0,Stream=1 };
 struct SocketAddress { SocketFamily family;u8 reserved;u16 port;u32 ipv4;u8 ipv6[16]; };
+static_assert(sizeof(SocketAddress)==24,"SocketAddress is part of the user syscall ABI");
 Status socket_open(u64 process_id,SocketFamily family,SocketType type,u32* handle);
 Status socket_bind(u64 process_id,u32 handle,u16 port);
 Status socket_listen(u64 process_id,u32 handle);
