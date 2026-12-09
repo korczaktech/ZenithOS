@@ -85,6 +85,7 @@ void xhci_irq_handler(void*) {
     if(!mmio||!xhci_runtime_offset) return;
     const u32 iman=read32(xhci_runtime_offset+0x20);
     if(iman&1U) write32(xhci_runtime_offset+0x20,(iman&2U)|1U);
+    if(operational) write32(xhci_operational_offset+kUsbSts,1U<<3);
     __atomic_store_n(&interrupt_pending,1U,__ATOMIC_RELEASE);
 }
 
