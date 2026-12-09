@@ -25,7 +25,7 @@ u16 ip_identification = 1;
 u8 local_ipv6[16]{};
 bool ipv6_configured=false;
 struct UdpIpv6Binding { u16 port; UdpIpv6Handler handler; void* context; };
-UdpIpv6Binding udp6_bindings[8]{};
+UdpIpv6Binding udp6_bindings[32]{};
 enum class NeighborState : u8 { Invalid, Reachable, Stale, Probe };
 constexpr u64 kNeighborReachableTicks = 3000; // 30 seconds at the 100 Hz kernel tick.
 constexpr u64 kNeighborCacheLifetimeTicks = 30000; // Retain stale mappings for at most five minutes.
@@ -45,7 +45,7 @@ u32 neighbor_cursor=0;
 zenith::kernel::synchronization::Spinlock neighbor_lock;
 Statistics counters{};
 struct UdpBinding { u16 port; UdpHandler handler; void* context; };
-UdpBinding udp_bindings[8]{};
+UdpBinding udp_bindings[32]{};
 DhcpState dhcp_status = DhcpState::Disabled;
 u32 dhcp_subnet_mask=0xFFFFFF00U,dhcp_router=0;
 struct TcpListener { u16 port; TcpHandler handler; void* context; TcpAcceptHandler accept_handler; };
@@ -1439,8 +1439,8 @@ bool initialize(u32 ipv4) {
       for(auto& entry:arp_cache) entry={};
       arp_cursor=0;
     }
-    for(u32 i=0;i<8;++i) udp_bindings[i]={};
-    for(u32 i=0;i<8;++i) udp6_bindings[i]={};
+    for(u32 i=0;i<32;++i) udp_bindings[i]={};
+    for(u32 i=0;i<32;++i) udp6_bindings[i]={};
     for(u32 i=0;i<16;++i) local_ipv6[i]=0;
     { zenith::kernel::synchronization::LockGuard guard(neighbor_lock); for(auto& entry:neighbor_cache) entry={}; neighbor_cursor=0; }
     local_ipv6[0]=0xFE; local_ipv6[1]=0x80;
