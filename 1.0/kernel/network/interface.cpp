@@ -91,6 +91,7 @@ struct TcpConnection {
     u16 pending_size;
     u16 pending_offset;
     u64 persist_last_probe;
+    u32 persist_interval;
     bool persist_probe_active;
     u32 congestion_window;
     u32 slow_start_threshold;
@@ -610,6 +611,7 @@ bool queue_tcp_pending(TcpConnection& connection,const void* payload,u16 size) {
     connection.pending_size=size;
     connection.pending_offset=0;
     connection.persist_last_probe=0;
+    connection.persist_interval=100;
     connection.persist_probe_active=false;
     return true;
 }
@@ -643,17 +645,24 @@ void flush_tcp_pending(TcpConnection& connection) {
         connection.pending_size=0;
         connection.pending_offset=0;
         connection.persist_probe_active=false;
+        connection.persist_interval=100;
     }
 }
 void poll_tcp_persist(TcpConnection& connection,u64 now) {
-    if(!connection.pending_size||connection.peer_window||
-       (connection.persist_probe_active&&now-connection.persist_last_probe<100U)) return;
+    if(!connection.pending_size||connection.peer_window) return;
+    if(!connection.persist_interval) connection.persist_interval=100;
+    if(connection.persist_probe_active&&
+       now-connection.persist_last_probe<connection.persist_interval) return;
     for(const auto& flight:connection.flights) if(flight.active) return;
     const u8 byte=connection.pending_payload[connection.pending_offset];
     if(transmit_tcp_connection(connection,connection.local_sequence,connection.remote_sequence,
                                0x18,&byte,1)==Status::Success) {
         connection.persist_probe_active=true;
         connection.persist_last_probe=now;
+        if(connection.persist_interval<1000U) {
+            connection.persist_interval*=2U;
+            if(connection.persist_interval>1000U) connection.persist_interval=1000U;
+        }
     }
 }
 void fast_retransmit(TcpConnection& connection) {
@@ -840,12 +849,12 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
                 return Status::Unsupported;
             ++connection->local_sequence;
             if(connection->pending_offset<connection->pending_size) ++connection->pending_offset;
-            connection->persist_probe_active=false;
+            connection->persist_probe_active=false;connection->persist_interval=100;
             if(connection->pending_offset==connection->pending_size) {
                 connection->pending_offset=0; connection->pending_size=0;
             }
         }
-        if(segment.window) connection->persist_probe_active=false;
+        if(segment.window) { connection->persist_probe_active=false;connection->persist_interval=100; }
         connection->peer_window=static_cast<u32>(segment.window) <<
             (connection->window_scaling_negotiated?connection->peer_window_scale:0);
         apply_tcp_sack(*connection,tcp_options);
