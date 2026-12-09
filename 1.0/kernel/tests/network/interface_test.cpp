@@ -455,6 +455,11 @@ int main(){
       "IPv4 longest-prefix specific gateway selection");
  ok&=expect(network::interface::lookup_ipv4_route(0x01010101U,&next_hop4)&&next_hop4==0x0A0000FEU,
       "IPv4 default gateway selection");
+ network::MacAddress unresolved_gateway{};
+ const auto gateway_resolution=network::interface::resolve_ipv4_neighbor(0x01010101U,&unresolved_gateway);
+ ok&=expect(gateway_resolution==network::interface::Status::Pending&&transmitted_length==42&&
+      read_be32(transmitted_frame+38)==0x0A0000FEU,
+      "IPv4 neighbor discovery resolves the route gateway instead of the remote host");
  ok&=expect(network::interface::add_ipv4_route(0x0A000000U,0xFF00FF00U,0,10)==
       network::interface::Status::InvalidArgument,"IPv4 non-contiguous route mask rejection");
  const u8 router6[16]={0xFE,0x80,0,0,0,0,0,0,0,0,0,0,0,0,0,1};
