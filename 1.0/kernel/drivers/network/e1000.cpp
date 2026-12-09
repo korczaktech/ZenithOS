@@ -251,6 +251,7 @@ bool initialize_device(Device& device) {
             irq_line=0xFF;
         }
     }
+    if(irq_registered) write_register(kRegIms,kInterruptMask);
     return true;
 }
 bool probe(Device& device) { return initialize_device(device); }
