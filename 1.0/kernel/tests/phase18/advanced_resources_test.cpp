@@ -204,7 +204,7 @@ int main(){
             "ACPI AML dynamic thermal method fails closed when interpreter opcode is unsupported");
  u8 aml_field_dsdt[256]{};aml_field_dsdt[0]='D';aml_field_dsdt[1]='S';aml_field_dsdt[2]='D';aml_field_dsdt[3]='T';
  u32 field_pos=36;
- const u8 op_region[]={0x5B,0x80,'R','E','G','0',1,0x0B,0x34,0x12,0x0A,0x20};
+ const u8 op_region[]={0x5B,0x80,'R','E','G','0',3,0x0B,0x34,0x12,0x0A,0x20};
  for(u8 value:op_region) aml_field_dsdt[field_pos++]=value;
  const u8 field_op[]={0x5B,0x81,0x1F,'R','E','G','0',1,
      'T','E','M','P',16,'S','T','A','T',32,'R','A','T','E',32,
@@ -219,7 +219,7 @@ int main(){
  aml_field_dsdt[6]=static_cast<u8>(field_pos>>16);aml_field_dsdt[7]=static_cast<u8>(field_pos>>24);
  aml_field_dsdt[9]=static_cast<u8>(0U-power::acpi::checksum(aml_field_dsdt,field_pos));
  auto aml_region_read=[](void*,u8 space,u64 address,u8 bit_offset,u8 width,u64* value)->bool {
-     if(space!=1||bit_offset||!value) return false;
+     if(space!=3||bit_offset||!value) return false;
      if(address==0x1234&&width==16) *value=3000;
      else if(address==0x1236&&width==32) *value=1;
      else if(address==0x123A&&width==32) *value=2;
