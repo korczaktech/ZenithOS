@@ -443,5 +443,48 @@ int main(){
       "outbound TCP socket receives stream data");
  ok&=expect(network::interface::socket_close(99,tcp_client)==network::interface::Status::Success,
       "outbound TCP socket closes cleanly");
+ u32 next_hop4=0;
+ ok&=expect(network::interface::add_ipv4_route(0x0A000000U,0xFFFFFF00U,0,10)==
+      network::interface::Status::Success&&
+      network::interface::add_ipv4_route(0,0,0x0A0000FEU,100)==network::interface::Status::Success&&
+      network::interface::add_ipv4_route(0x08080800U,0xFFFFFF00U,0x0A0000FDU,50)==
+      network::interface::Status::Success,"IPv4 connected, default and specific route insertion");
+ ok&=expect(network::interface::lookup_ipv4_route(0x0A000002U,&next_hop4)&&next_hop4==0x0A000002U,
+      "IPv4 longest-prefix connected route selection");
+ ok&=expect(network::interface::lookup_ipv4_route(0x08080808U,&next_hop4)&&next_hop4==0x0A0000FDU,
+      "IPv4 longest-prefix specific gateway selection");
+ ok&=expect(network::interface::lookup_ipv4_route(0x01010101U,&next_hop4)&&next_hop4==0x0A0000FEU,
+      "IPv4 default gateway selection");
+ ok&=expect(network::interface::add_ipv4_route(0x0A000000U,0xFF00FF00U,0,10)==
+      network::interface::Status::InvalidArgument,"IPv4 non-contiguous route mask rejection");
+ const u8 router6[16]={0xFE,0x80,0,0,0,0,0,0,0,0,0,0,0,0,0,1};
+ const u8 all_nodes6[16]={0xFF,0x02,0,0,0,0,0,0,0,0,0,0,0,0,0,1};
+ const u8 advertised_prefix6[16]={0x20,0x01,0x0D,0xB8,0,2,0,0,0,0,0,0,0,0,0,0};
+ u8 router_advertisement[14+40+56]{};
+ const u8 all_nodes_mac[6]={0x33,0x33,0,0,0,1};
+ for(u32 i=0;i<6;++i){router_advertisement[i]=all_nodes_mac[i];router_advertisement[6+i]=peer_mac.bytes[i];}
+ put16(router_advertisement+12,0x86DD);
+ u8* ra_ip=router_advertisement+14;ra_ip[0]=0x60;put16(ra_ip+4,56);ra_ip[6]=58;ra_ip[7]=255;
+ for(u32 i=0;i<16;++i){ra_ip[8+i]=router6[i];ra_ip[24+i]=all_nodes6[i];}
+ u8* ra=ra_ip+40;ra[0]=134;ra[1]=0;ra[4]=64;put16(ra+6,1800);
+ ra[16]=1;ra[17]=1;for(u32 i=0;i<6;++i)ra[18+i]=peer_mac.bytes[i];
+ ra[24]=3;ra[25]=4;ra[26]=64;ra[27]=0x80;put32(ra+28,3600);put32(ra+32,1800);
+ for(u32 i=0;i<16;++i)ra[40+i]=advertised_prefix6[i];
+ put16(ra+2,network::ipv6_checksum(router6,all_nodes6,ra,56,58));
+ queue_frame(router_advertisement,sizeof(router_advertisement));processed=0;
+ (void)network::interface::poll(4,&processed);
+ u8 route6_next_hop[16]{};
+ const u8 outside6[16]={0x20,0x01,0x0D,0xB8,0,3,0,0,0,0,0,0,0,0,0,1};
+ ok&=expect(network::interface::lookup_ipv6_route(outside6,route6_next_hop)&&
+      network::interface::equal_ipv6(route6_next_hop,router6),
+      "IPv6 router advertisement installs expiring default route");
+ const u8 onlink6[16]={0x20,0x01,0x0D,0xB8,0,2,0,0,0,0,0,0,0,0,0x12,0x34};
+ ok&=expect(network::interface::lookup_ipv6_route(onlink6,route6_next_hop)&&
+      network::interface::equal_ipv6(route6_next_hop,onlink6),
+      "IPv6 router advertisement installs on-link prefix route");
+ MacAddress router_mac{};
+ ok&=expect(network::interface::ipv6_neighbor_mac(router6,&router_mac)&&
+      network::interface::same_mac(router_mac,peer_mac),
+      "IPv6 router advertisement populates neighbor link-layer cache");
  return ok?0:1;
 }
