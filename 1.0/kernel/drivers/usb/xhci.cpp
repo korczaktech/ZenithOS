@@ -2,6 +2,7 @@
 #include <zenith/kernel/spinlock.hpp>
 #include <zenith/arch/x86_64/pci.hpp>
 #include <zenith/arch/x86_64/interrupts.hpp>
+#include <zenith/arch/x86_64/apic.hpp>
 #include <zenith/mm/physical.hpp>
 #include <zenith/mm/virtual.hpp>
 #include <zenith/usb/descriptors.hpp>
@@ -68,6 +69,9 @@ Information info{};
 bool controller_ready = false;
 u8 interrupt_line=0xFF;
 bool irq_registered=false;
+bool msi_enabled=false,msix_enabled=false;
+u8 msi_vector=0;
+u8 pci_bus=0,pci_slot=0,pci_function=0;
 volatile u32 interrupt_pending=0;
 u8 port_slots[256]{};
 bool port_seen[256]{};
@@ -95,6 +99,23 @@ u64 read64(u32 offset) {
 void write64(u32 offset,u64 value) {
     *reinterpret_cast<volatile u64*>(reinterpret_cast<volatile u8*>(mmio) + offset) = value;
     (void)read64(offset);
+}
+void read_pci_bars(u8 bus,u8 slot,u8 function,arch::x86_64::pci::Bar bars[6]) {
+    for(u8 index=0;index<6;++index) {
+        const u32 low=arch::x86_64::pci::read_config32(bus,slot,function,
+            static_cast<u16>(0x10U+index*4U));
+        if(!low||low==0xFFFFFFFFU) { bars[index]={};continue; }
+        if(low&1U) bars[index]={static_cast<u64>(low&~3U),true,true,false,false};
+        else {
+            const u32 kind=(low>>1)&3U;
+            const bool is64=kind==2U&&index+1<6;
+            const u32 high=is64?arch::x86_64::pci::read_config32(bus,slot,function,
+                static_cast<u16>(0x14U+index*4U)):0;
+            const u64 base=static_cast<u64>(low&~0xFU)|(static_cast<u64>(high)<<32);
+            bars[index]={base,base!=0,false,is64,(low&8U)!=0};
+            if(is64) bars[++index]={};
+        }
+    }
 }
 bool wait_mask(u32 offset,u32 mask,u32 expected) {
     for(u32 i=0;i<10000000;++i) {
@@ -734,8 +755,8 @@ bool initialize_controller(Device& device) {
     debug_marker("XHCI_PROBE_BEGIN\n");
     if(controller_ready) return false;
     u64 base=0;
-    interrupt_line=0xFF;
-    irq_registered=false;
+    interrupt_line=0xFF;irq_registered=false;msi_enabled=false;msix_enabled=false;msi_vector=0;
+    pci_bus=device.bus_number;pci_slot=device.slot;pci_function=device.function;
     for(u8 i=0;i<device.resource_count;++i) {
         const Resource& r=device.resources[i];
         if(r.type==ResourceType::Mmio && r.base &&
@@ -819,17 +840,39 @@ bool initialize_controller(Device& device) {
     write32(runtime_offset+0x28,1);
     write64(runtime_offset+0x30,erst_physical);
     write64(runtime_offset+0x38,event_ring_physical);
-    irq_registered=interrupt_line<16&&
+    msi_vector=zenith::arch::x86_64::register_msi_handler(xhci_irq_handler,nullptr);
+    if(msi_vector) {
+        arch::x86_64::pci::Bar bars[6]{};
+        read_pci_bars(device.bus_number,device.slot,device.function,bars);
+        msix_enabled=arch::x86_64::pci::enable_msix(device.bus_number,device.slot,
+            device.function,bars,6,msi_vector,arch::x86_64::apic::current_apic_id());
+        if(!msix_enabled) {
+            (void)arch::x86_64::pci::disable_msix(device.bus_number,device.slot,device.function);
+            msi_enabled=arch::x86_64::pci::enable_msi(device.bus_number,device.slot,
+                device.function,msi_vector,arch::x86_64::apic::current_apic_id());
+        }
+        irq_registered=msix_enabled||msi_enabled;
+        if(!irq_registered) {
+            (void)arch::x86_64::unregister_msi_handler(msi_vector,xhci_irq_handler,nullptr);
+            msi_vector=0;
+        }
+    }
+    if(!irq_registered) irq_registered=interrupt_line<16&&
         zenith::arch::x86_64::register_irq_handler(interrupt_line,xhci_irq_handler,nullptr);
     if(irq_registered) write32(runtime_offset+0x20,3U);
-    debug_marker(irq_registered?"XHCI_IRQ_ENABLED\\n":"XHCI_IRQ_POLL_FALLBACK\\n");
+    debug_marker(msix_enabled?"XHCI_MSIX_ENABLED\\n":
+        (msi_enabled?"XHCI_MSI_ENABLED\\n":
+        (irq_registered?"XHCI_LEGACY_IRQ_ENABLED\\n":"XHCI_IRQ_POLL_FALLBACK\\n")));
     debug_marker("XHCI_RINGS_CONFIGURED\n");
     write32(op+kUsbCmd,read32(op+kUsbCmd)|kCmdRun|(irq_registered?(1U<<2):0));
     if(!wait_mask(op+kUsbSts,kStsHalted,0)) {
         write32(op+kUsbCmd,read32(op+kUsbCmd)&~(kCmdRun|(1U<<2)));
-        if(irq_registered) (void)zenith::arch::x86_64::unregister_irq_handler(
-            interrupt_line,xhci_irq_handler,nullptr);
-        irq_registered=false;
+        if(msix_enabled) (void)arch::x86_64::pci::disable_msix(pci_bus,pci_slot,pci_function);
+        else if(msi_enabled) (void)arch::x86_64::pci::disable_msi(pci_bus,pci_slot,pci_function);
+        if(msi_vector) (void)arch::x86_64::unregister_msi_handler(msi_vector,xhci_irq_handler,nullptr);
+        else if(irq_registered&&interrupt_line<16)
+            (void)zenith::arch::x86_64::unregister_irq_handler(interrupt_line,xhci_irq_handler,nullptr);
+        irq_registered=false;msi_enabled=false;msix_enabled=false;msi_vector=0;
         release_dma(); unmap_mmio(); return false;
     }
     debug_marker("XHCI_RUN_OK\n");
@@ -850,9 +893,12 @@ void remove(Device&) {
         if(mmio&&xhci_runtime_offset) write32(xhci_runtime_offset+0x20,0);
         if(operational) write32(xhci_operational_offset+kUsbCmd,
                                 read32(xhci_operational_offset+kUsbCmd)&~(kCmdRun|(1U<<2)));
-        (void)zenith::arch::x86_64::unregister_irq_handler(
-            interrupt_line,xhci_irq_handler,nullptr);
-        irq_registered=false;
+        if(msix_enabled) (void)arch::x86_64::pci::disable_msix(pci_bus,pci_slot,pci_function);
+        else if(msi_enabled) (void)arch::x86_64::pci::disable_msi(pci_bus,pci_slot,pci_function);
+        if(msi_vector) (void)arch::x86_64::unregister_msi_handler(msi_vector,xhci_irq_handler,nullptr);
+        else if(interrupt_line<16)
+            (void)zenith::arch::x86_64::unregister_irq_handler(interrupt_line,xhci_irq_handler,nullptr);
+        irq_registered=false;msi_enabled=false;msix_enabled=false;msi_vector=0;
     }
     zenith::kernel::synchronization::LockGuard guard(controller_lock);
     if(controller_ready && operational) {
