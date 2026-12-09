@@ -590,7 +590,7 @@ int main(){
  duplicate_na[24]=2;duplicate_na[25]=1;for(u32 i=0;i<6;++i)duplicate_na[26+i]=peer_mac.bytes[i];
  put16(duplicate_na+2,ipv6_checksum(router6,all_nodes6,duplicate_na,sizeof(duplicate_na),58));
  u8 duplicate_na_frame[14+40+32]{};
- const u16 duplicate_na_size=build_ipv6_frame(duplicate_na_frame,device_mac,peer_mac,
+ const u16 duplicate_na_size=build_ipv6_frame(duplicate_na_frame,network::MacAddress{{0x33,0x33,0,0,0,1}},peer_mac,
        router6,all_nodes6,58,duplicate_na,sizeof(duplicate_na));
  queue_frame(duplicate_na_frame,duplicate_na_size);processed=0;(void)network::interface::poll(4,&processed);
  test_ticks+=101;processed=0;(void)network::interface::poll(4,&processed);
