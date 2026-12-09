@@ -290,6 +290,49 @@ Status handle_ipv6(const EthernetFrame& ethernet) {
     }
     const auto* icmp=ip.payload;
     if(icmp[1]!=0) return Status::Unsupported;
+    if(icmp[0]==134) {
+        if(ip.hop_limit!=255||ip.payload_size<16||ip.source[0]!=0xFE||
+           (ip.source[1]&0xC0U)!=0x80U) return Status::Unsupported;
+        const u16 router_lifetime=read_be16(icmp+6);
+        const u64 now=zenith_interrupt_timer_ticks();
+        MacAddress router_mac{};bool has_router_mac=false;
+        u64 option=16;
+        while(option<ip.payload_size) {
+            if(ip.payload_size-option<2||icmp[option+1]==0) return Status::Unsupported;
+            const u64 option_size=static_cast<u64>(icmp[option+1])*8U;
+            if(option_size>ip.payload_size-option) return Status::Unsupported;
+            if(icmp[option]==1) {
+                if(option_size!=8) return Status::Unsupported;
+                for(u32 i=0;i<6;++i) router_mac.bytes[i]=icmp[option+2+i];
+                for(u32 i=0;i<6;++i)
+                    if(router_mac.bytes[i]!=ethernet.source[i]) return Status::Unsupported;
+                has_router_mac=true;
+            } else if(icmp[option]==3) {
+                if(option_size!=32||icmp[option+2]>128) return Status::Unsupported;
+                const u8 prefix_length=icmp[option+2];
+                const u8 flags=icmp[option+3];
+                const u32 valid_lifetime=read_be32(icmp+option+4);
+                u8 prefix[16]{};for(u32 i=0;i<16;++i) prefix[i]=icmp[option+16+i];
+                const u8 zero_gateway[16]{};
+                if(flags&0x80U) {
+                    if(valid_lifetime)
+                        (void)add_ipv6_route_expiring(prefix,prefix_length,zero_gateway,10,
+                            now+static_cast<u64>(valid_lifetime)*1000U);
+                    else remove_ipv6_route(prefix,prefix_length,zero_gateway);
+                }
+            }
+            option+=option_size;
+        }
+        const u8 default_prefix[16]{};
+        if(router_lifetime) {
+            (void)add_ipv6_route_expiring(default_prefix,0,ip.source,100,
+                now+static_cast<u64>(router_lifetime)*1000U);
+            if(has_router_mac) remember_neighbor(ip.source,router_mac.bytes,true);
+        } else {
+            remove_ipv6_route(default_prefix,0,ip.source);
+        }
+        return Status::Success;
+    }
     if(icmp[0]==135) {
         if(ip.hop_limit!=255||ip.payload_size<24||!equal_ipv6(icmp+8,local_ipv6)||
            multicast_ipv6(ip.source)||
