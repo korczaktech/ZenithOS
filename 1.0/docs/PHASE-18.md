@@ -49,7 +49,7 @@ A conclusão da Fase 18 exige, além desses testes, drivers e caminhos de hardwa
 
 ## Próximos marcos obrigatórios
 
-1. Completar congestionamento TCP em conformidade integral com RFCs, autoconfiguração IPv6 SLAAC/DHCPv6 e drenagem RX/TX inteiramente acionada por interrupções; validar tráfego externo e rotas em múltiplas redes. Backpressure, scoreboard SACK por byte, half-close e programação MSI/MSI-X já estão implementados.
+1. Completar congestionamento TCP em conformidade integral com RFCs, DHCPv6 stateful e drenagem RX/TX inteiramente acionada por interrupções; validar SLAAC/DHCPv6, tráfego externo e rotas em múltiplas redes. SLAAC, backpressure, scoreboard SACK por byte, half-close e programação MSI/MSI-X já estão implementados.
 2. Validar os oito streams AC97 em concorrência, ajustar latência/underrun e comprovar saída audível em backend compatível e hardware.
 3. Validar USB BOT, interrupções e hotplug com dispositivos reais, testar retry com falhas injetadas e ring recycling sob desconexões; avaliar suporte EHCI.
 4. Completar o subconjunto restante do interpretador AML (controle de fluxo, mutex/global lock, BankField/IndexField, Field writes e SMBus); validar EC e registradores GAS System Memory em hardware compatível.
