@@ -270,28 +270,80 @@ Status transmit_ipv6(const u8 destination_ip[16],const MacAddress& destination_m
 }
 Status transmit_neighbor_advertisement(const EthernetFrame& ethernet,const Ipv6Packet& ip,
                                        const u8* request) {
-    u8 destination_ip[16]{};
-    MacAddress destination_mac{};
+    if(!request) return Status::InvalidArgument;
+    const u8* target=request+8;
+    u8 destination_ip[16]{};MacAddress destination_mac{};
     const bool dad=zero_ipv6(ip.source);
-    if(dad) {
-        destination_ip[0]=0xFF; destination_ip[1]=0x02; destination_ip[15]=1;
+    if(dad) { destination_ip[0]=0xFF;destination_ip[1]=0x02;destination_ip[15]=1;
         destination_mac={{0x33,0x33,0,0,0,1}};
-    } else {
-        for(u32 i=0;i<16;++i) destination_ip[i]=ip.source[i];
-        for(u32 i=0;i<6;++i) destination_mac.bytes[i]=ethernet.source[i];
-    }
-    u8 advertisement[32]{};
-    advertisement[0]=136;
-    advertisement[4]=0x20;
+    } else { for(u32 i=0;i<16;++i) destination_ip[i]=ip.source[i];
+        for(u32 i=0;i<6;++i) destination_mac.bytes[i]=ethernet.source[i]; }
+    u8 advertisement[32]{};advertisement[0]=136;advertisement[4]=0x20;
     if(!dad) advertisement[4]|=0x40;
-    for(u32 i=0;i<16;++i) advertisement[8+i]=local_ipv6[i];
-    advertisement[24]=2; advertisement[25]=1;
+    for(u32 i=0;i<16;++i) advertisement[8+i]=target[i];
+    advertisement[24]=2;advertisement[25]=1;
     for(u32 i=0;i<6;++i) advertisement[26+i]=local_mac.bytes[i];
-    const u16 sum=checksum_ipv6_transport(ipv6_configured?local_ipv6:ip.destination,
-                                           destination_ip,advertisement,sizeof(advertisement),58);
-    put16(advertisement+2,sum);
-    (void)request;
-    return transmit_ipv6(destination_ip,destination_mac,58,advertisement,sizeof(advertisement));
+    put16(advertisement+2,checksum_ipv6_transport(target,destination_ip,
+        advertisement,sizeof(advertisement),58));
+    return transmit_ipv6_from(target,destination_ip,destination_mac,58,
+                              advertisement,sizeof(advertisement));
+}
+Status send_slaac_dad_probe(const u8 candidate[16]) {
+    u8 destination[16]={0xFF,0x02,0,0,0,0,0,0,0,0,0,1,0xFF,
+                        candidate[13],candidate[14],candidate[15]};
+    MacAddress mac{{0x33,0x33,0xFF,candidate[13],candidate[14],candidate[15]}};
+    u8 solicitation[24]{};solicitation[0]=135;
+    for(u32 i=0;i<16;++i) solicitation[8+i]=candidate[i];
+    put16(solicitation+2,checksum_ipv6_transport((const u8[16]){},destination,
+        solicitation,sizeof(solicitation),58));
+    const u8 unspecified[16]{};
+    return transmit_ipv6_from(unspecified,destination,mac,58,solicitation,sizeof(solicitation),255);
+}
+void poll_slaac() {
+    const u64 now=zenith_interrupt_timer_ticks();
+    if(slaac_pending&&now>=slaac_dad_deadline) {
+        slaac_pending=false;
+        if(!slaac_duplicate) slaac_configured=true;
+        else slaac_configured=false;
+    }
+    if(slaac_configured&&slaac_valid_until&&now>=slaac_valid_until) {
+        slaac_configured=false;slaac_deprecated=false;
+        for(u32 i=0;i<16;++i) slaac_ipv6[i]=0;
+    } else if(slaac_configured&&slaac_preferred_until&&now>=slaac_preferred_until) {
+        slaac_deprecated=true;
+    }
+}
+Status configure_slaac_prefix(const u8 prefix[16],u32 valid_lifetime,u32 preferred_lifetime) {
+    if(!prefix||preferred_lifetime>valid_lifetime||prefix[0]==0xFF||link_local_ipv6(prefix))
+        return Status::InvalidArgument;
+    if(!valid_lifetime) {
+        slaac_pending=false;slaac_configured=false;slaac_deprecated=false;
+        slaac_valid_until=slaac_preferred_until=0;
+        for(u32 i=0;i<16;++i) slaac_ipv6[i]=0;
+        return Status::Success;
+    }
+    u8 candidate[16]{};for(u32 i=0;i<8;++i) candidate[i]=prefix[i];
+    candidate[8]=static_cast<u8>(local_mac.bytes[0]^0x02U);
+    candidate[9]=local_mac.bytes[1];candidate[10]=local_mac.bytes[2];
+    candidate[11]=0xFF;candidate[12]=0xFE;
+    candidate[13]=local_mac.bytes[3];candidate[14]=local_mac.bytes[4];candidate[15]=local_mac.bytes[5];
+    const u64 now=zenith_interrupt_timer_ticks();
+    const u64 valid_ticks=static_cast<u64>(valid_lifetime)*100U;
+    const u64 preferred_ticks=static_cast<u64>(preferred_lifetime)*100U;
+    if(slaac_configured&&equal_ipv6(candidate,slaac_ipv6)) {
+        const u64 remaining=slaac_valid_until>now?slaac_valid_until-now:0;
+        slaac_valid_until=now+((valid_ticks<720000U&&remaining>720000U)?720000U:valid_ticks);
+        slaac_preferred_until=now+preferred_ticks;
+        slaac_deprecated=preferred_lifetime==0;
+        return Status::Success;
+    }
+    for(u32 i=0;i<16;++i) slaac_ipv6[i]=candidate[i];
+    slaac_pending=true;slaac_configured=false;slaac_duplicate=false;slaac_deprecated=false;
+    slaac_valid_until=now+valid_ticks;slaac_preferred_until=now+preferred_ticks;
+    slaac_dad_deadline=now+100U;
+    const Status result=send_slaac_dad_probe(candidate);
+    if(result!=Status::Success) { slaac_pending=false;slaac_valid_until=slaac_preferred_until=0;return result; }
+    return Status::Pending;
 }
 Status handle_tcp_ipv6(const EthernetFrame& ethernet,const Ipv6Packet& ip);
 Status handle_ipv6(const EthernetFrame& ethernet) {
@@ -299,7 +351,7 @@ Status handle_ipv6(const EthernetFrame& ethernet) {
     if(parse_ipv6(ethernet.payload,ethernet.payload_size,&ip)!=network::Status::Success) {
         ++counters.frames_dropped; return Status::Unsupported;
     }
-    if(!ipv6_configured||(!equal_ipv6(ip.destination,local_ipv6)&&!multicast_ipv6(ip.destination))) {
+    if(!ipv6_configured||(!is_local_ipv6(ip.destination)&&!multicast_ipv6(ip.destination))) {
         ++counters.frames_dropped; return Status::Unsupported;
     }
     if(ip.next_header==17) {
@@ -316,7 +368,7 @@ Status handle_ipv6(const EthernetFrame& ethernet) {
         return Status::Unsupported;
     }
     if(ip.next_header==6) {
-        if(!equal_ipv6(ip.destination,local_ipv6)) return Status::Unsupported;
+        if(!is_local_ipv6(ip.destination)) return Status::Unsupported;
         return handle_tcp_ipv6(ethernet,ip);
     }
     if(ip.next_header!=58||ip.payload_size<8||
