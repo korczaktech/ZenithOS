@@ -55,7 +55,7 @@ bool initialize_gdt_tss(u32 cpu_id,u64 stack_top) {
     u64* cpu_gdt=gdt[cpu_id];
     TaskStateSegment& cpu_tss=tss[cpu_id];
     cpu_gdt[0]=0; cpu_gdt[1]=0x00AF9A000000FFFFULL; cpu_gdt[2]=0x00CF92000000FFFFULL;
-    cpu_gdt[3]=0x00AFFA000000FFFFULL; cpu_gdt[4]=0x00CFF200000000FFFFULL;
+    cpu_gdt[3]=0x00AFFA000000FFFFULL; cpu_gdt[4]=0x00CFF2000000FFFFULL;
     cpu_tss={}; cpu_tss.rsp0=stack_top; cpu_tss.iomap_base=sizeof(TaskStateSegment);
     const u64 base=reinterpret_cast<u64>(&cpu_tss);
     constexpr u64 limit=sizeof(TaskStateSegment)-1;
