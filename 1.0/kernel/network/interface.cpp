@@ -20,6 +20,7 @@ u32 arp_cursor=0;
 Ipv4Route ipv4_routes[16]{};
 Ipv6Route ipv6_routes[16]{};
 u8 ipv4_route_count=0,ipv6_route_count=0;
+zenith::kernel::synchronization::Spinlock route_lock;
 zenith::kernel::synchronization::Spinlock arp_lock;
 u16 ip_identification = 1;
 u8 local_ipv6[16]{};
@@ -1326,6 +1327,7 @@ Status handle_frame(const u8* bytes, u16 length) {
 }
 
 Status add_ipv4_route(u32 network,u32 mask,u32 gateway,u16 metric) {
+    zenith::kernel::synchronization::LockGuard guard(route_lock);
     bool saw_zero=false;
     for(i32 bit=31;bit>=0;--bit) {
         const bool set=(mask&(1U<<bit))!=0;
@@ -1348,6 +1350,7 @@ Status add_ipv4_route(u32 network,u32 mask,u32 gateway,u16 metric) {
 }
 bool lookup_ipv4_route(u32 destination,u32* next_hop) {
     if(!destination||!next_hop) return false;
+    zenith::kernel::synchronization::LockGuard guard(route_lock);
     const Ipv4Route* best=nullptr;u32 best_bits=0;
     for(const auto& route:ipv4_routes) {
         if(!route.valid||(destination&route.mask)!=route.network) continue;
@@ -1367,6 +1370,7 @@ Status add_ipv6_route(const u8 prefix[16],u8 prefix_length,const u8 gateway[16],
 Status add_ipv6_route_expiring(const u8 prefix[16],u8 prefix_length,const u8 gateway[16],
                                u16 metric,u64 expires_at) {
     if(!prefix||!gateway||prefix_length>128) return Status::InvalidArgument;
+    zenith::kernel::synchronization::LockGuard guard(route_lock);
     Ipv6Route candidate{};candidate.prefix_length=prefix_length;candidate.metric=metric;
     candidate.expires_at=expires_at;candidate.valid=true;
     for(u32 i=0;i<16;++i) { candidate.prefix[i]=prefix[i];candidate.gateway[i]=gateway[i]; }
@@ -1387,6 +1391,7 @@ Status add_ipv6_route_expiring(const u8 prefix[16],u8 prefix_length,const u8 gat
 }
 void remove_ipv6_route(const u8 prefix[16],u8 prefix_length,const u8 gateway[16]) {
     if(!prefix||!gateway) return;
+    zenith::kernel::synchronization::LockGuard guard(route_lock);
     u8 normalized[16]{};for(u32 i=0;i<16;++i) normalized[i]=prefix[i];
     const u32 full=prefix_length/8U;const u8 remaining=prefix_length%8U;
     if(remaining) normalized[full]&=static_cast<u8>(0xFFU<<(8U-remaining));
@@ -1398,6 +1403,7 @@ void remove_ipv6_route(const u8 prefix[16],u8 prefix_length,const u8 gateway[16]
 }
 bool lookup_ipv6_route(const u8 destination[16],u8 next_hop[16]) {
     if(!destination||!next_hop) return false;
+    zenith::kernel::synchronization::LockGuard guard(route_lock);
     const Ipv6Route* best=nullptr;
     const u64 now=zenith_interrupt_timer_ticks();
     for(auto& route:ipv6_routes) {
@@ -1426,9 +1432,11 @@ bool initialize(u32 ipv4) {
     for (u32 i = 0; i < 6; ++i) local_mac.bytes[i] = address[i];
     local_ipv4 = ipv4;
     counters = {};
-    for(auto& route:ipv4_routes) route={};
-    for(auto& route:ipv6_routes) route={};
-    ipv4_route_count=ipv6_route_count=0;
+    { zenith::kernel::synchronization::LockGuard guard(route_lock);
+      for(auto& route:ipv4_routes) route={};
+      for(auto& route:ipv6_routes) route={};
+      ipv4_route_count=ipv6_route_count=0;
+    }
     { zenith::kernel::synchronization::LockGuard guard(arp_lock);
       for(auto& entry:arp_cache) entry={};
       arp_cursor=0;
