@@ -48,8 +48,9 @@ struct UdpBinding { u16 port; UdpHandler handler; void* context; };
 UdpBinding udp_bindings[32]{};
 DhcpState dhcp_status = DhcpState::Disabled;
 u32 dhcp_subnet_mask=0xFFFFFF00U,dhcp_router=0;
-struct TcpListener { u16 port; TcpHandler handler; void* context; TcpAcceptHandler accept_handler; };
-enum class TcpConnectionState : u8 { Closed, SynSent, SynReceived, Established };
+using TcpWindowHandler=u16(*)(void*); using TcpCloseHandler=void(*)(void*);
+struct TcpListener { u16 port; TcpHandler handler; void* context; TcpAcceptHandler accept_handler; TcpWindowHandler window_handler; TcpCloseHandler close_handler; };
+enum class TcpConnectionState : u8 { Closed, SynSent, SynReceived, Established, FinWait1, FinWait2, Closing, CloseWait, LastAck, TimeWait };
 constexpr u32 kTcpMaximumOutstanding=4;
 constexpr u32 kTcpMaximumReordered=4;
 constexpr u32 kTcpReceiveWindow=4096;
@@ -86,7 +87,8 @@ struct TcpConnection {
     TcpAcceptIpv6Handler accept_handler6;
     TcpConnectHandler connect_handler;
     TcpConnectIpv6Handler connect_handler6;
-    void* context;
+    TcpWindowHandler window_handler; TcpCloseHandler close_handler; void* window_context;
+    void* context; bool local_fin_acked; bool remote_fin_received; u64 state_since; u16 last_advertised_window;
     u32 peer_window;
     u16 peer_mss;
     u8 peer_window_scale;
@@ -109,7 +111,7 @@ struct TcpConnection {
     TcpReorderedSegment reordered[kTcpMaximumReordered];
 };
 TcpListener tcp_listeners[32]{};
-struct TcpListener6 { u16 port; TcpIpv6Handler handler; void* context; TcpAcceptIpv6Handler accept_handler; };
+struct TcpListener6 { u16 port; TcpIpv6Handler handler; void* context; TcpAcceptIpv6Handler accept_handler; TcpWindowHandler window_handler; TcpCloseHandler close_handler; };
 TcpListener6 tcp6_listeners[32]{};
 TcpConnection tcp_connections[32]{};
 enum class SocketState:u8 { Free,Created,Bound,Listening,Connecting,Connected };
@@ -135,12 +137,19 @@ struct SocketRecord {
     u32 stream_head,stream_tail,stream_count;
     SocketDatagram datagrams[kSocketDatagrams];
     u8 datagram_head,datagram_tail,datagram_count;
+    bool peer_closed; bool local_write_closed;
 };
 SocketRecord sockets[kMaximumSockets]{};
 u32 next_socket_handle=1;
 zenith::kernel::synchronization::Spinlock socket_lock;
+u16 socket_tcp_receive_window(void* context); void socket_tcp_peer_closed(void* context);
 constexpr u32 kDhcpXid = 0x5A454E49U;
 
+u16 current_tcp_receive_window(const TcpConnection& connection) {
+    if(!connection.window_handler) return static_cast<u16>(kTcpReceiveWindow);
+    const u16 available=connection.window_handler(connection.window_context);
+    return available>kTcpReceiveWindow?static_cast<u16>(kTcpReceiveWindow):available;
+}
 void debug_marker(const char* value) {
 #if !defined(ZENITH_NETWORK_HOST_TEST)
     while(*value) { const u8 byte=static_cast<u8>(*value++); asm volatile("outb %0, $0xE9"::"a"(byte)); }
@@ -480,7 +489,7 @@ u32 read_timestamp() {
 Status transmit_tcp(u32 destination_ip,const MacAddress& destination_mac,
                     u16 source_port,u16 destination_port,u32 sequence,u32 acknowledgement,
                     u8 flags,const void* payload,u16 payload_size,
-                    const u8* options=nullptr,u8 options_size=0) {
+                    const u8* options=nullptr,u8 options_size=0,u16 advertised_window=kTcpReceiveWindow) {
     if((!payload&&payload_size)||payload_size>1460||options_size>40||
        (options_size%4)!=0||(!options&&options_size)) return Status::InvalidArgument;
     const u16 header_size=static_cast<u16>(20U+options_size);
@@ -491,7 +500,7 @@ Status transmit_tcp(u32 destination_ip,const MacAddress& destination_mac,
     put16(tcp,source_port); put16(tcp+2,destination_port);
     put32(tcp+4,sequence); put32(tcp+8,acknowledgement);
     tcp[12]=static_cast<u8>((header_size/4U)<<4); tcp[13]=flags;
-    put16(tcp+14,kTcpReceiveWindow); put16(tcp+16,0); put16(tcp+18,0);
+    put16(tcp+14,advertised_window); put16(tcp+16,0); put16(tcp+18,0);
     for(u8 n=0;n<options_size;++n) tcp[20+n]=options[n];
     const auto* input=static_cast<const u8*>(payload);
     for(u16 n=0;n<payload_size;++n) tcp[header_size+n]=input[n];
@@ -515,7 +524,7 @@ Status transmit_tcp(u32 destination_ip,const MacAddress& destination_mac,
 Status transmit_tcp_ipv6(const u8 destination_ip[16],const MacAddress& destination_mac,
                          u16 source_port,u16 destination_port,u32 sequence,u32 acknowledgement,
                          u8 flags,const void* payload,u16 payload_size,
-                         const u8* options=nullptr,u8 options_size=0) {
+                         const u8* options=nullptr,u8 options_size=0,u16 advertised_window=kTcpReceiveWindow) {
     if(!destination_ip||(!payload&&payload_size)||payload_size>1460||options_size>40||
        (options_size%4)!=0||(!options&&options_size)) return Status::InvalidArgument;
     const u16 header_size=static_cast<u16>(20U+options_size);
@@ -527,7 +536,7 @@ Status transmit_tcp_ipv6(const u8 destination_ip[16],const MacAddress& destinati
     for(u32 i=0;i<16;++i){ip[8+i]=local_ipv6[i];ip[24+i]=destination_ip[i];}
     put16(tcp,source_port);put16(tcp+2,destination_port);
     put32(tcp+4,sequence);put32(tcp+8,acknowledgement);
-    tcp[12]=static_cast<u8>((header_size/4U)<<4);tcp[13]=flags;put16(tcp+14,kTcpReceiveWindow);
+    tcp[12]=static_cast<u8>((header_size/4U)<<4);tcp[13]=flags;put16(tcp+14,advertised_window);
     for(u8 n=0;n<options_size;++n)tcp[20+n]=options[n];
     const auto* input=static_cast<const u8*>(payload);
     for(u16 n=0;n<payload_size;++n)tcp[header_size+n]=input[n];
@@ -567,11 +576,11 @@ Status transmit_tcp_connection(const TcpConnection& connection,u32 sequence,u32 
         return transmit_tcp_ipv6(connection.remote_ipv6,connection.remote_mac,
                                  connection.local_port,connection.remote_port,sequence,
                                  acknowledgement,flags,payload,payload_size,
-                                 option_size?options:nullptr,option_size);
+                                 option_size?options:nullptr,option_size,current_tcp_receive_window(connection));
     return transmit_tcp(connection.remote_ipv4,connection.remote_mac,
                         connection.local_port,connection.remote_port,sequence,
                         acknowledgement,flags,payload,payload_size,
-                        option_size?options:nullptr,option_size);
+                        option_size?options:nullptr,option_size,current_tcp_receive_window(connection));
 }
 void apply_tcp_sack(TcpConnection& connection,const TcpOptions& options) {
     if(!connection.sack_negotiated) return;
@@ -649,6 +658,7 @@ u32 acknowledge_tcp_transmissions(TcpConnection& connection,u32 acknowledgement)
         if(static_cast<i32>(acknowledgement-end)>=0&&
            static_cast<i32>(connection.local_sequence-acknowledgement)>=0) {
             acknowledged_bytes+=flight.sequence_length;
+            if(flight.flags&0x01U) connection.local_fin_acked=true;
             flight.active=false;
         }
     }
@@ -733,6 +743,8 @@ void poll_tcp_retransmissions() {
     const u64 now=zenith_interrupt_timer_ticks();
     for(auto& connection:tcp_connections) {
         if(connection.state==TcpConnectionState::Closed) continue;
+        if(connection.state==TcpConnectionState::TimeWait) { if(now-connection.state_since>=1200U) connection={}; continue; }
+        if(connection.window_handler) { const u16 window=current_tcp_receive_window(connection); if(window>connection.last_advertised_window&&transmit_tcp_connection_ack(connection)==Status::Success) connection.last_advertised_window=window; }
         bool expired=false;
         for(auto& flight:connection.flights) {
             if(!flight.active||flight.sacked||now-flight.last_tick<connection.retransmission_timeout) continue;
@@ -838,6 +850,8 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
         connection->retransmission_timeout=50U;
         connection->handler=listener->handler;
         connection->accept_handler=listener->accept_handler;
+        connection->window_handler=listener->window_handler; connection->close_handler=listener->close_handler;
+        connection->window_context=listener->context; connection->last_advertised_window=current_tcp_receive_window(*connection);
         connection->context=listener->context;
         if(transmit_tcp_connection(*connection,connection->local_sequence,
                                    connection->remote_sequence,0x12,nullptr,0)!=Status::Success||
@@ -890,7 +904,7 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
         debug_marker("ZENITH_TCP_ESTABLISHED\\n");
         return Status::Success;
     }
-    if(connection->state!=TcpConnectionState::Established) return Status::Unsupported;
+    if(connection->state!=TcpConnectionState::Established&&connection->state!=TcpConnectionState::FinWait1&&connection->state!=TcpConnectionState::FinWait2&&connection->state!=TcpConnectionState::Closing&&connection->state!=TcpConnectionState::CloseWait&&connection->state!=TcpConnectionState::LastAck&&connection->state!=TcpConnectionState::TimeWait) return Status::Unsupported;
     if(connection->timestamps_negotiated&&tcp_options.has_timestamps)
         connection->peer_timestamp=tcp_options.timestamp_value;
     if(ack) {
@@ -919,6 +933,7 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
             }
         } else if(static_cast<i32>(segment.acknowledgement-connection->last_acknowledgement)>0) {
             const u32 newly_acked=acknowledge_tcp_transmissions(*connection,segment.acknowledgement);
+            if(connection->local_fin_acked) { if(connection->state==TcpConnectionState::FinWait1) connection->state=TcpConnectionState::FinWait2; else if(connection->state==TcpConnectionState::Closing) connection->state=TcpConnectionState::TimeWait; else if(connection->state==TcpConnectionState::LastAck) connection->state=TcpConnectionState::Closed; connection->state_since=zenith_interrupt_timer_ticks(); connection->local_fin_acked=false; }
             connection->last_acknowledgement=segment.acknowledgement;
             connection->duplicate_ack_count=0;
             connection->retransmission_timeout=50U;
@@ -935,6 +950,8 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
     if(segment.payload_size||fin) {
         const u32 expected=connection->remote_sequence;
         if(segment.sequence==expected) {
+            const u16 receive_window=current_tcp_receive_window(*connection);
+            if(segment.payload_size>receive_window) { (void)transmit_tcp_connection_ack(*connection); return Status::Success; }
             if(segment.payload_size) {
                 connection->remote_sequence+=static_cast<u32>(segment.payload_size);
                 debug_marker("ZENITH_TCP_PAYLOAD\\n");
@@ -954,12 +971,7 @@ Status handle_tcp(const EthernetFrame& ethernet,const Ipv4Packet& ip) {
                                         ready->payload,ready->payload_size,connection->context);
                 ready->valid=false;
             }
-            if(fin) {
-                ++connection->remote_sequence;
-                (void)transmit_tcp_connection_ack(*connection);
-                *connection={};
-                return Status::Success;
-            }
+            if(fin) { ++connection->remote_sequence; connection->remote_fin_received=true; if(connection->close_handler) connection->close_handler(connection->window_context); if(connection->state==TcpConnectionState::Established) connection->state=TcpConnectionState::CloseWait; else if(connection->state==TcpConnectionState::FinWait1) connection->state=TcpConnectionState::Closing; else if(connection->state==TcpConnectionState::FinWait2) connection->state=TcpConnectionState::TimeWait; connection->state_since=zenith_interrupt_timer_ticks(); (void)transmit_tcp_connection_ack(*connection); return Status::Success; }
         } else if(static_cast<i32>(segment.sequence-expected)>0&&
                   static_cast<u32>(segment.sequence-expected)<=kTcpReceiveWindow&&
                   segment.payload_size) {
@@ -1035,7 +1047,9 @@ Status handle_tcp_ipv6(const EthernetFrame& ethernet,const Ipv6Packet& ip) {
         connection->slow_start_threshold=65535U;
         connection->last_acknowledgement=connection->local_sequence;
         connection->retransmission_timeout=50U;
-        connection->handler6=listener->handler;
+        connection->handler6=listener->handler; connection->accept_handler6=listener->accept_handler;
+        connection->window_handler=listener->window_handler; connection->close_handler=listener->close_handler;
+        connection->window_context=listener->context; connection->last_advertised_window=current_tcp_receive_window(*connection);
         connection->context=listener->context;
         if(transmit_tcp_connection(*connection,connection->local_sequence,
                                    connection->remote_sequence,0x12,nullptr,0)!=Status::Success||
@@ -1086,7 +1100,7 @@ Status handle_tcp_ipv6(const EthernetFrame& ethernet,const Ipv6Packet& ip) {
                                          connection->remote_port,connection->context);
         return Status::Success;
     }
-    if(connection->state!=TcpConnectionState::Established) return Status::Unsupported;
+    if(connection->state!=TcpConnectionState::Established&&connection->state!=TcpConnectionState::FinWait1&&connection->state!=TcpConnectionState::FinWait2&&connection->state!=TcpConnectionState::Closing&&connection->state!=TcpConnectionState::CloseWait&&connection->state!=TcpConnectionState::LastAck&&connection->state!=TcpConnectionState::TimeWait) return Status::Unsupported;
     if(connection->timestamps_negotiated&&tcp_options.has_timestamps)
         connection->peer_timestamp=tcp_options.timestamp_value;
     if(ack) {
@@ -1115,6 +1129,7 @@ Status handle_tcp_ipv6(const EthernetFrame& ethernet,const Ipv6Packet& ip) {
             }
         } else if(static_cast<i32>(segment.acknowledgement-connection->last_acknowledgement)>0) {
             const u32 newly_acked=acknowledge_tcp_transmissions(*connection,segment.acknowledgement);
+            if(connection->local_fin_acked) { if(connection->state==TcpConnectionState::FinWait1) connection->state=TcpConnectionState::FinWait2; else if(connection->state==TcpConnectionState::Closing) connection->state=TcpConnectionState::TimeWait; else if(connection->state==TcpConnectionState::LastAck) connection->state=TcpConnectionState::Closed; connection->state_since=zenith_interrupt_timer_ticks(); connection->local_fin_acked=false; }
             connection->last_acknowledgement=segment.acknowledgement;
             connection->duplicate_ack_count=0;
             connection->retransmission_timeout=50U;
@@ -1131,6 +1146,8 @@ Status handle_tcp_ipv6(const EthernetFrame& ethernet,const Ipv6Packet& ip) {
     if(segment.payload_size||fin) {
         const u32 expected=connection->remote_sequence;
         if(segment.sequence==expected) {
+            const u16 receive_window=current_tcp_receive_window(*connection);
+            if(segment.payload_size>receive_window) { (void)transmit_tcp_connection_ack(*connection); return Status::Success; }
             if(segment.payload_size) {
                 connection->remote_sequence+=static_cast<u32>(segment.payload_size);
                 if(connection->handler6)
@@ -1148,12 +1165,7 @@ Status handle_tcp_ipv6(const EthernetFrame& ethernet,const Ipv6Packet& ip) {
                                           ready->payload,ready->payload_size,connection->context);
                 ready->valid=false;
             }
-            if(fin) {
-                ++connection->remote_sequence;
-                (void)transmit_tcp_connection_ack(*connection);
-                *connection={};
-                return Status::Success;
-            }
+            if(fin) { ++connection->remote_sequence; connection->remote_fin_received=true; if(connection->close_handler) connection->close_handler(connection->window_context); if(connection->state==TcpConnectionState::Established) connection->state=TcpConnectionState::CloseWait; else if(connection->state==TcpConnectionState::FinWait1) connection->state=TcpConnectionState::Closing; else if(connection->state==TcpConnectionState::FinWait2) connection->state=TcpConnectionState::TimeWait; connection->state_since=zenith_interrupt_timer_ticks(); (void)transmit_tcp_connection_ack(*connection); return Status::Success; }
         } else if(static_cast<i32>(segment.sequence-expected)>0&&
                   static_cast<u32>(segment.sequence-expected)<=kTcpReceiveWindow&&segment.payload_size) {
             for(auto& pending:connection->reordered) {
@@ -1717,7 +1729,7 @@ Status listen_tcp_with_accept(u16 port,TcpHandler handler,TcpAcceptHandler accep
     if(!port||!handler) return Status::InvalidArgument;
     for(const auto& item:tcp_listeners) if(item.handler&&item.port==port) return Status::InvalidArgument;
     for(auto& item:tcp_listeners) if(!item.handler) {
-        item={port,handler,context,accept_handler};
+        item={port,handler,context,accept_handler,nullptr,nullptr};
         debug_marker("ZENITH_TCP_LISTENING\\n");
         return Status::Success;
     }
@@ -1740,7 +1752,7 @@ Status listen_tcp_ipv6_with_accept(u16 port,TcpIpv6Handler handler,
     for(const auto& item:tcp6_listeners)
         if(item.handler&&item.port==port) return Status::InvalidArgument;
     for(auto& item:tcp6_listeners) if(!item.handler) {
-        item={port,handler,context,accept_handler};
+        item={port,handler,context,accept_handler,nullptr,nullptr};
         return Status::Success;
     }
     return Status::DeviceError;
@@ -1914,6 +1926,7 @@ void socket_tcp_accept4(u16 local_port,u32 remote_ip,u16 remote_port,void* conte
     child->type=SocketType::Stream;child->state=SocketState::Connected;
     child->local_port=local_port;child->peer={};child->peer.family=SocketFamily::IPv4;
     child->peer.port=remote_port;child->peer.ipv4=remote_ip;child->peer_valid=true;
+    if(auto* connection=find_tcp_connection(remote_ip,local_port,remote_port)) { connection->window_context=child;connection->last_advertised_window=current_tcp_receive_window(*connection); }
     const u8 tail=static_cast<u8>((listener->accept_head+listener->accept_count)%kSocketDatagrams);
     listener->accept_queue[tail]=child->handle;++listener->accept_count;
 }
@@ -1930,6 +1943,7 @@ void socket_tcp_accept6(u16 local_port,const u8 remote_ip[16],u16 remote_port,vo
     child->peer.port=remote_port;
     for(u32 i=0;i<16;++i) child->peer.ipv6[i]=remote_ip[i];
     child->peer_valid=true;
+    if(auto* connection=find_tcp_connection_ipv6(remote_ip,local_port,remote_port)) { connection->window_context=child;connection->last_advertised_window=current_tcp_receive_window(*connection); }
     const u8 tail=static_cast<u8>((listener->accept_head+listener->accept_count)%kSocketDatagrams);
     listener->accept_queue[tail]=child->handle;++listener->accept_count;
 }
@@ -1942,8 +1956,8 @@ void socket_tcp4_data(u16 local_port,u32 remote_ip,u16 remote_port,
         if(child.state!=SocketState::Connected||child.parent_handle!=listener->handle||
            child.local_port!=local_port||child.peer.family!=SocketFamily::IPv4||
            child.peer.ipv4!=remote_ip||child.peer.port!=remote_port) continue;
-        const u32 accepted=size<(kSocketStreamBytes-child.stream_count)?
-            size:(kSocketStreamBytes-child.stream_count);
+        const u32 available=kSocketStreamBytes-child.stream_count; if(size>available) return;
+        const u32 accepted=size;
         for(u32 i=0;i<accepted;++i) {
             child.stream_bytes[child.stream_tail]=payload[i];
             child.stream_tail=(child.stream_tail+1U)%kSocketStreamBytes;
@@ -1961,8 +1975,8 @@ void socket_tcp6_data(u16 local_port,const u8 remote_ip[16],u16 remote_port,
         if(child.state!=SocketState::Connected||child.parent_handle!=listener->handle||
            child.local_port!=local_port||child.peer.family!=SocketFamily::IPv6||
            child.peer.port!=remote_port||!equal_ipv6(child.peer.ipv6,remote_ip)) continue;
-        const u32 accepted=size<(kSocketStreamBytes-child.stream_count)?
-            size:(kSocketStreamBytes-child.stream_count);
+        const u32 available=kSocketStreamBytes-child.stream_count; if(size>available) return;
+        const u32 accepted=size;
         for(u32 i=0;i<accepted;++i) {
             child.stream_bytes[child.stream_tail]=payload[i];
             child.stream_tail=(child.stream_tail+1U)%kSocketStreamBytes;
@@ -1977,6 +1991,8 @@ void socket_tcp_client_connected4(u16,u32,u16,void* context) {
     zenith::kernel::synchronization::LockGuard guard(socket_lock);
     if(socket->state==SocketState::Connecting) socket->state=SocketState::Connected;
 }
+u16 socket_tcp_receive_window(void* context) { auto* socket=static_cast<SocketRecord*>(context); if(!socket) return 0; zenith::kernel::synchronization::LockGuard guard(socket_lock); if(socket->state==SocketState::Free||socket->peer_closed) return 0; const u32 available=kSocketStreamBytes-socket->stream_count; return static_cast<u16>(available>kTcpReceiveWindow?kTcpReceiveWindow:available); }
+void socket_tcp_peer_closed(void* context) { auto* socket=static_cast<SocketRecord*>(context); if(!socket) return; zenith::kernel::synchronization::LockGuard guard(socket_lock); if(socket->state!=SocketState::Free) socket->peer_closed=true; }
 void socket_tcp_client_connected6(u16,const u8[16],u16,void* context) {
     socket_tcp_client_connected4(0,0,0,context);
 }
@@ -1987,8 +2003,8 @@ void socket_tcp_client_data4(u16,u32 remote_ip,u16 remote_port,const u8* payload
     if((socket->state!=SocketState::Connecting&&socket->state!=SocketState::Connected)||
        socket->peer.family!=SocketFamily::IPv4||socket->peer.ipv4!=remote_ip||
        socket->peer.port!=remote_port) return;
-    const u32 accepted=size<(kSocketStreamBytes-socket->stream_count)?
-        size:(kSocketStreamBytes-socket->stream_count);
+    const u32 available=kSocketStreamBytes-socket->stream_count; if(size>available) return;
+    const u32 accepted=size;
     for(u32 i=0;i<accepted;++i) {
         socket->stream_bytes[socket->stream_tail]=payload[i];
         socket->stream_tail=(socket->stream_tail+1U)%kSocketStreamBytes;
@@ -2003,8 +2019,8 @@ void socket_tcp_client_data6(u16,const u8 remote_ip[16],u16 remote_port,
     if((socket->state!=SocketState::Connecting&&socket->state!=SocketState::Connected)||
        socket->peer.family!=SocketFamily::IPv6||socket->peer.port!=remote_port||
        !equal_ipv6(socket->peer.ipv6,remote_ip)) return;
-    const u32 accepted=size<(kSocketStreamBytes-socket->stream_count)?
-        size:(kSocketStreamBytes-socket->stream_count);
+    const u32 available=kSocketStreamBytes-socket->stream_count; if(size>available) return;
+    const u32 accepted=size;
     for(u32 i=0;i<accepted;++i) {
         socket->stream_bytes[socket->stream_tail]=payload[i];
         socket->stream_tail=(socket->stream_tail+1U)%kSocketStreamBytes;
@@ -2046,7 +2062,10 @@ Status socket_listen(u64 process_id,u32 handle) {
     const Status result=socket->family==SocketFamily::IPv4?
         listen_tcp_with_accept(socket->local_port,socket_tcp4_data,socket_tcp_accept4,socket):
         listen_tcp_ipv6_with_accept(socket->local_port,socket_tcp6_data,socket_tcp_accept6,socket);
-    if(result==Status::Success) socket->state=SocketState::Listening;
+    if(result==Status::Success) { socket->state=SocketState::Listening;
+        if(socket->family==SocketFamily::IPv4) { for(auto& l:tcp_listeners) if(l.handler&&l.port==socket->local_port&&l.context==socket) { l.window_handler=socket_tcp_receive_window;l.close_handler=socket_tcp_peer_closed; } }
+        else { for(auto& l:tcp6_listeners) if(l.handler&&l.port==socket->local_port&&l.context==socket) { l.window_handler=socket_tcp_receive_window;l.close_handler=socket_tcp_peer_closed; } }
+    }
     return result;
 }
 Status socket_accept(u64 process_id,u32 handle,u32* accepted_handle) {
@@ -2087,8 +2106,8 @@ Status socket_connect(u64 process_id,u32 handle,const SocketAddress* peer) {
                     socket_tcp_client_connected4,socket):
         connect_tcp_ipv6(socket->local_port,peer->ipv6,peer->port,socket_tcp_client_data6,
                          socket_tcp_client_connected6,socket);
-    if(result==Status::Success) socket->state=SocketState::Connected;
-    else if(result!=Status::Pending) socket->state=SocketState::Bound;
+    if(result==Status::Success||result==Status::Pending) { TcpConnection* connection=peer->family==SocketFamily::IPv4?find_tcp_connection(peer->ipv4,socket->local_port,peer->port):find_tcp_connection_ipv6(peer->ipv6,socket->local_port,peer->port); if(connection) { connection->window_handler=socket_tcp_receive_window;connection->close_handler=socket_tcp_peer_closed;connection->window_context=socket;connection->last_advertised_window=current_tcp_receive_window(*connection); } if(result==Status::Success) socket->state=SocketState::Connected; }
+    else socket->state=SocketState::Bound;
     return result;
 }
 Status socket_send(u64 process_id,u32 handle,const void* payload,u16 size) {
@@ -2143,7 +2162,7 @@ Status socket_receive(u64 process_id,u32 handle,void* output,u16 capacity,u16* r
         --socket->datagram_count;
         return Status::Success;
     }
-    if(!socket->stream_count) return Status::Pending;
+    if(!socket->stream_count) return socket->peer_closed?Status::Success:Status::Pending;
     const u32 copied=socket->stream_count<capacity?socket->stream_count:capacity;
     auto* bytes=static_cast<u8*>(output);
     for(u32 i=0;i<copied;++i) {
