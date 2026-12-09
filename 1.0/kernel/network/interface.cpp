@@ -1275,7 +1275,7 @@ Status handle_udp(const Ipv4Packet& ip) {
     if(ip.destination!=local_ipv4 && ip.destination!=0xFFFFFFFFU) {
         ++counters.frames_dropped; return Status::Unsupported;
     }
-    for(u32 i=0;i<8;++i) {
+    for(u32 i=0;i<32;++i) {
         if(udp_bindings[i].handler&&udp_bindings[i].port==udp.destination_port) {
             udp_bindings[i].handler(ip.source,udp.source_port,udp.payload,
                                     static_cast<u16>(udp.payload_size),udp_bindings[i].context);
