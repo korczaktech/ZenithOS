@@ -206,13 +206,13 @@ int main(){
  u32 field_pos=36;
  const u8 op_region[]={0x5B,0x80,'R','E','G','0',1,0x0B,0x34,0x12,0x0A,0x20};
  for(u8 value:op_region) aml_field_dsdt[field_pos++]=value;
- const u8 field_op[]={0x5B,0x81,0x1A,'R','E','G','0',1,
+ const u8 field_op[]={0x5B,0x81,0x1F,'R','E','G','0',1,
      'T','E','M','P',16,'S','T','A','T',32,'R','A','T','E',32,
      'R','E','M','C',32,'V','O','L','T',32};
  for(u8 value:field_op) aml_field_dsdt[field_pos++]=value;
  const u8 thermal_method[]={0x14,0x0B,'_','T','M','P',0,0xA4,'T','E','M','P'};
  for(u8 value:thermal_method) aml_field_dsdt[field_pos++]=value;
- const u8 battery_method[]={0x14,0x19,'_','B','S','T',0,0xA4,0x12,0x12,4,
+ const u8 battery_method[]={0x14,0x1A,'_','B','S','T',0,0xA4,0x12,0x12,4,
      'S','T','A','T','R','A','T','E','R','E','M','C','V','O','L','T'};
  for(u8 value:battery_method) aml_field_dsdt[field_pos++]=value;
  aml_field_dsdt[4]=static_cast<u8>(field_pos);aml_field_dsdt[5]=static_cast<u8>(field_pos>>8);
