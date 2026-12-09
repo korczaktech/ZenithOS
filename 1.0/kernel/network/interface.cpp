@@ -672,7 +672,7 @@ Status transmit_tcp_connection_ack(TcpConnection& connection) {
         }
     }
     if(connection.ipv6)
-        return transmit_tcp_ipv6(connection.remote_ipv6,connection.remote_mac,
+        return transmit_tcp_ipv6(connection.local_ipv6,connection.remote_ipv6,connection.remote_mac,
             connection.local_port,connection.remote_port,connection.local_sequence,
             connection.remote_sequence,0x10,nullptr,0,option_size?options:nullptr,option_size);
     return transmit_tcp(connection.remote_ipv4,connection.remote_mac,
@@ -1116,7 +1116,7 @@ Status handle_tcp_ipv6(const EthernetFrame& ethernet,const Ipv6Packet& ip) {
         *connection={};
         connection->state=TcpConnectionState::SynReceived;
         connection->ipv6=true;
-        for(u32 i=0;i<16;++i)connection->remote_ipv6[i]=ip.source[i];
+        for(u32 i=0;i<16;++i) { connection->remote_ipv6[i]=ip.source[i];connection->local_ipv6[i]=ip.destination[i]; }
         connection->remote_mac=peer;
         connection->local_port=segment.destination_port;
         connection->remote_port=segment.source_port;
@@ -1810,7 +1810,8 @@ Status connect_tcp_ipv6(u16 local_port,const u8 remote_ipv6[16],u16 remote_port,
     if(!connection) return Status::DeviceError;
     *connection={};
     connection->state=TcpConnectionState::SynSent;connection->ipv6=true;
-    for(u32 i=0;i<16;++i) connection->remote_ipv6[i]=remote_ipv6[i];
+    const u8* source_ipv6=select_ipv6_source(remote_ipv6);
+    for(u32 i=0;i<16;++i) { connection->remote_ipv6[i]=remote_ipv6[i];connection->local_ipv6[i]=source_ipv6[i]; }
     connection->remote_mac=mac;connection->local_port=local_port;connection->remote_port=remote_port;
     connection->local_sequence=static_cast<u32>(zenith_interrupt_timer_ticks()*1103515245ULL+
                                                   (static_cast<u64>(local_port)<<16)+remote_port);
@@ -1881,7 +1882,7 @@ Status send_tcp_ipv6(u16 local_port,const u8 remote_ip[16],u16 remote_port,
     if(!connection) return Status::Unsupported;
     if(connection->state==TcpConnectionState::SynSent) return Status::Pending;
     if(connection->state!=TcpConnectionState::Established&&connection->state!=TcpConnectionState::CloseWait) return Status::Unsupported;
-    if(!size) return transmit_tcp_ipv6(remote_ip,connection->remote_mac,local_port,remote_port,
+    if(!size) return transmit_tcp_ipv6(connection->local_ipv6,remote_ip,connection->remote_mac,local_port,remote_port,
                                        connection->local_sequence,connection->remote_sequence,
                                        0x10,nullptr,0);
     const u32 mss=connection->peer_mss?connection->peer_mss:1460U;
