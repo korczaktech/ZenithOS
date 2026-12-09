@@ -2155,6 +2155,20 @@ Status socket_receive(u64 process_id,u32 handle,void* output,u16 capacity,u16* r
     *received=static_cast<u16>(copied);
     return Status::Success;
 }
+u32 close_process_sockets(u64 process_id) {
+    if(!process_id) return 0;
+    u32 handles[kMaximumSockets]{};u32 count=0;
+    {
+        zenith::kernel::synchronization::LockGuard guard(socket_lock);
+        for(const auto& socket:sockets)
+            if(socket.state!=SocketState::Free&&socket.owner_process==process_id&&count<kMaximumSockets)
+                handles[count++]=socket.handle;
+    }
+    u32 closed=0;
+    for(u32 i=0;i<count;++i)
+        if(socket_close(process_id,handles[i])==Status::Success) ++closed;
+    return closed;
+}
 Status socket_close(u64 process_id,u32 handle) {
     zenith::kernel::synchronization::LockGuard guard(socket_lock);
     SocketRecord* socket=find_socket_locked(process_id,handle);
