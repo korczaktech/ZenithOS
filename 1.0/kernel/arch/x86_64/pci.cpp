@@ -1,4 +1,5 @@
 #include <zenith/arch/x86_64/pci.hpp>
+#include <zenith/mm/virtual.hpp>
 namespace zenith::arch::x86_64::pci { namespace {
 #ifndef ZENITH_PCI_HOST_TEST
 constexpr u16 kConfigAddress = 0x0CF8;
@@ -26,6 +27,119 @@ bool write_config32(u8 bus,u8 slot,u8 fn,u16 off,u32 value){
  asm volatile("outl %0,%1"::"a"(value),"Nd"(kConfigData));
  if(flags&(1ULL<<9))asm volatile("sti":::"memory");
  return true;
+}
+namespace {
+bool find_capability(u8 bus,u8 slot,u8 fn,u8 wanted,u8* found) {
+ if(!found) return false;
+ const u32 status=read_config32(bus,slot,fn,4);
+ if(status==0xFFFFFFFFU||!((status>>20)&1U)) return false;
+ u8 pointer=static_cast<u8>(read_config32(bus,slot,fn,0x34)&0xFFU);
+ bool visited[64]{};
+ for(u32 count=0;count<48&&pointer>=0x40&&pointer<=0xFC;++count) {
+  if(pointer&3U) return false;
+  const u32 index=pointer>>2;
+  if(visited[index]) return false;
+  visited[index]=true;
+  const u32 header=read_config32(bus,slot,fn,pointer);
+  if(header==0xFFFFFFFFU) return false;
+  if(static_cast<u8>(header)==wanted) {*found=pointer;return true;}
+  pointer=static_cast<u8>((header>>8)&0xFFU);
+  if(!pointer) break;
+ }
+ return false;
+}
+bool write_msi_message(u8 bus,u8 slot,u8 fn,u8 cap,u16 control,u8 vector,u32 destination) {
+ const bool is64=(control&(1U<<7))!=0;
+ const bool maskable=(control&(1U<<8))!=0;
+ const u32 address=0xFEE00000U|(destination<<12);
+ if(!write_config32(bus,slot,fn,static_cast<u16>(cap+4),address)) return false;
+ u16 data_offset=static_cast<u16>(cap+8);
+ if(is64) {
+  if(!write_config32(bus,slot,fn,static_cast<u16>(cap+8),0)) return false;
+  data_offset=static_cast<u16>(cap+12);
+ }
+ const u32 data=read_config32(bus,slot,fn,data_offset);
+ if(data==0xFFFFFFFFU||!write_config32(bus,slot,fn,data_offset,
+       (data&0xFFFF0000U)|vector)) return false;
+ if(maskable) {
+  const u16 mask_offset=static_cast<u16>(data_offset+4);
+  const u32 mask=read_config32(bus,slot,fn,mask_offset);
+  if(mask==0xFFFFFFFFU||!write_config32(bus,slot,fn,mask_offset,mask&~1U)) return false;
+ }
+ control=static_cast<u16>((control&~0x0070U)|1U);
+ const u16 control_dword=static_cast<u16>(cap&0xFCU);
+ u32 old=read_config32(bus,slot,fn,control_dword);
+ const u32 updated=(old&0x0000FFFFU)|(static_cast<u32>(control)<<16);
+ return old!=0xFFFFFFFFU&&write_config32(bus,slot,fn,control_dword,updated);
+}
+}
+bool enable_msi(u8 bus,u8 slot,u8 fn,u8 vector,u32 destination) {
+ if(slot>=32||fn>=8||vector<32||destination>255) return false;
+ u8 cap=0;
+ if(!find_capability(bus,slot,fn,0x05,&cap)) return false;
+ const u32 header=read_config32(bus,slot,fn,cap);
+ if(header==0xFFFFFFFFU) return false;
+ const u16 control=static_cast<u16>(header>>16);
+ return write_msi_message(bus,slot,fn,cap,control,vector,destination);
+}
+bool disable_msi(u8 bus,u8 slot,u8 fn) {
+ u8 cap=0;if(!find_capability(bus,slot,fn,0x05,&cap)) return false;
+ const u32 header=read_config32(bus,slot,fn,cap);if(header==0xFFFFFFFFU)return false;
+ const u16 control=static_cast<u16>(header>>16)&~1U;
+ const u32 old=read_config32(bus,slot,fn,cap&0xFCU);
+ return old!=0xFFFFFFFFU&&write_config32(bus,slot,fn,cap&0xFCU,
+      (old&0x0000FFFFU)|(static_cast<u32>(control)<<16));
+}
+bool enable_msix(u8 bus,u8 slot,u8 fn,const Bar* bars,u8 bar_count,u8 vector,u32 destination) {
+ if(slot>=32||fn>=8||!bars||!bar_count||bar_count>6||vector<32||destination>255) return false;
+ u8 cap=0;if(!find_capability(bus,slot,fn,0x11,&cap)) return false;
+ const u32 header=read_config32(bus,slot,fn,cap);
+ const u32 table=read_config32(bus,slot,fn,static_cast<u16>(cap+4));
+ if(header==0xFFFFFFFFU||table==0xFFFFFFFFU) return false;
+ u16 control=static_cast<u16>(header>>16);
+ const u32 table_entries=(control&0x07FFU)+1U;
+ const u8 bir=static_cast<u8>(table&7U);
+ const u64 table_offset=table&~7ULL;
+ if(!table_entries||bir>=bar_count||!bars[bir].valid||bars[bir].io_space||
+    table_offset>0xFFFFFFFFULL-bars[bir].base) return false;
+ const u64 table_physical=bars[bir].base+table_offset;
+ if(table_physical>mm::virtual_memory::kPhysicalAddressMask) return false;
+ const u64 page=table_physical&~(mm::virtual_memory::kPageSize-1);
+ const u64 offset=table_physical&(mm::virtual_memory::kPageSize-1);
+ constexpr u64 virtual_base=0xFFFFC00000080000ULL;
+ const bool two_pages=offset+16U>mm::virtual_memory::kPageSize;
+ control=static_cast<u16>(control|(1U<<14));
+ const u32 control_dword=read_config32(bus,slot,fn,cap&0xFCU);
+ if(control_dword==0xFFFFFFFFU||!write_config32(bus,slot,fn,cap&0xFCU,
+      (control_dword&0x0000FFFFU)|(static_cast<u32>(control)<<16))) return false;
+ if(!mm::virtual_memory::map_kernel_mmio_page(virtual_base,page)) return false;
+ if(two_pages&&!mm::virtual_memory::map_kernel_mmio_page(virtual_base+mm::virtual_memory::kPageSize,
+       page+mm::virtual_memory::kPageSize)) {
+  (void)mm::virtual_memory::unmap_kernel_mmio_page(virtual_base);return false;
+ }
+ auto* entry=reinterpret_cast<volatile u32*>(virtual_base+offset);
+ entry[3]=1U;
+ entry[0]=0xFEE00000U|(destination<<12);
+ entry[1]=0;
+ entry[2]=vector;
+ asm volatile("mfence" ::: "memory");
+ entry[3]=0;
+ (void)mm::virtual_memory::unmap_kernel_mmio_page(virtual_base);
+ if(two_pages) (void)mm::virtual_memory::unmap_kernel_mmio_page(virtual_base+mm::virtual_memory::kPageSize);
+ u32 command=read_config32(bus,slot,fn,4);
+ if(command==0xFFFFFFFFU||!write_config32(bus,slot,fn,4,(command&0xFFFF0000U)|((command&0xFFFFU)|2U))) return false;
+ control=static_cast<u16>((control|(1U<<15))&~(1U<<14));
+ const u32 current=read_config32(bus,slot,fn,cap&0xFCU);
+ return current!=0xFFFFFFFFU&&write_config32(bus,slot,fn,cap&0xFCU,
+      (current&0x0000FFFFU)|(static_cast<u32>(control)<<16));
+}
+bool disable_msix(u8 bus,u8 slot,u8 fn) {
+ u8 cap=0;if(!find_capability(bus,slot,fn,0x11,&cap)) return false;
+ const u32 header=read_config32(bus,slot,fn,cap);if(header==0xFFFFFFFFU)return false;
+ const u16 control=static_cast<u16>((header>>16)&~(1U<<15))|(1U<<14);
+ const u32 old=read_config32(bus,slot,fn,cap&0xFCU);
+ return old!=0xFFFFFFFFU&&write_config32(bus,slot,fn,cap&0xFCU,
+      (old&0x0000FFFFU)|(static_cast<u32>(control)<<16));
 }
 #endif
 }
