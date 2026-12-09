@@ -44,6 +44,11 @@ struct __attribute__((packed)) TaskStateSegment {
 static_assert(sizeof(TaskStateSegment) == 104);
 struct __attribute__((packed)) Gdtr { u16 limit; u64 base; };
 constexpr u32 kMaximumTssCpus=256;
+constexpr u64 kUserCodeGdtDescriptor=0x00AFFA000000FFFFULL;
+constexpr u64 kUserDataGdtDescriptor=0x00CFF2000000FFFFULL;
+static_assert(((kUserCodeGdtDescriptor>>40)&0xFFU)==0xFAU);
+static_assert(((kUserDataGdtDescriptor>>40)&0xFFU)==0xF2U);
+static_assert(((kUserDataGdtDescriptor>>45)&3U)==3U&&((kUserDataGdtDescriptor>>47)&1U)==1U);
 alignas(16) u64 gdt[kMaximumTssCpus][7]{};
 alignas(16) TaskStateSegment tss[kMaximumTssCpus]{};
 bool tss_initialized[kMaximumTssCpus]{};
@@ -55,7 +60,7 @@ bool initialize_gdt_tss(u32 cpu_id,u64 stack_top) {
     u64* cpu_gdt=gdt[cpu_id];
     TaskStateSegment& cpu_tss=tss[cpu_id];
     cpu_gdt[0]=0; cpu_gdt[1]=0x00AF9A000000FFFFULL; cpu_gdt[2]=0x00CF92000000FFFFULL;
-    cpu_gdt[3]=0x00AFFA000000FFFFULL; cpu_gdt[4]=0x00CFF2000000FFFFULL;
+    cpu_gdt[3]=kUserCodeGdtDescriptor; cpu_gdt[4]=kUserDataGdtDescriptor;
     cpu_tss={}; cpu_tss.rsp0=stack_top; cpu_tss.iomap_base=sizeof(TaskStateSegment);
     const u64 base=reinterpret_cast<u64>(&cpu_tss);
     constexpr u64 limit=sizeof(TaskStateSegment)-1;
