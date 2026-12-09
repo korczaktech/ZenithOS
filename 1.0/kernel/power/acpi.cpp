@@ -115,6 +115,192 @@ Status parse_fadt(const void* data, u64 available, FadtInfo* out) {
 }
 
 
+namespace {
+bool aml_package_length(const u8* data,u64 available,u64* length,u8* encoded) {
+    if(!data||!length||!encoded||!available) return false;
+    const u8 lead=data[0];const u8 following=lead>>6;
+    if(1U+following>available) return false;
+    u64 value=0;
+    if(!following) value=lead&0x3FU;
+    else {
+        value=lead&0x0FU;
+        for(u8 i=0;i<following;++i) value|=static_cast<u64>(data[1+i])<<(4U+8U*i);
+    }
+    *length=value;*encoded=static_cast<u8>(1U+following);
+    return value>=*encoded&&value<=available;
+}
+bool aml_name_matches(const u8* data,u64 available,u64* position,const char target[4]) {
+    if(!data||!position||!target) return false;
+    u64 pos=*position;
+    if(pos<available&&data[pos]==0x5C) ++pos;
+    while(pos<available&&data[pos]==0x5E) ++pos;
+    u8 segments=1;
+    if(pos<available&&data[pos]==0x00) { ++pos;segments=0; }
+    else if(pos<available&&data[pos]==0x2E) { ++pos;segments=2; }
+    else if(pos<available&&data[pos]==0x2F) {
+        ++pos;if(pos>=available) return false;segments=data[pos++];
+    }
+    if(static_cast<u64>(segments)*4U>available-pos) return false;
+    bool matches=false;
+    for(u8 i=0;i<segments;++i) {
+        const bool last=i+1U==segments;
+        matches=last;
+        if(last) for(u8 n=0;n<4;++n) if(data[pos+n]!=static_cast<u8>(target[n])) matches=false;
+        pos+=4;
+    }
+    *position=pos;
+    return matches;
+}
+bool aml_scalar(const u8* data,u64 limit,u64* position,AmlScalar* output) {
+    if(!data||!position||!output||*position>=limit) return false;
+    const u8 opcode=data[(*position)++];
+    *output={};
+    if(opcode==0x00||opcode==0x01||opcode==0xFF) {
+        output->type=AmlScalarType::Integer;
+        output->integer=opcode==0x00?0:opcode==0x01?1:0xFFFFFFFFFFFFFFFFULL;
+        return true;
+    }
+    u8 bytes=0;
+    if(opcode==0x0A) bytes=1;
+    else if(opcode==0x0B) bytes=2;
+    else if(opcode==0x0C) bytes=4;
+    else if(opcode==0x0E) bytes=8;
+    if(bytes) {
+        if(*position+bytes>limit) return false;
+        output->type=AmlScalarType::Integer;
+        for(u8 i=0;i<bytes;++i) output->integer|=static_cast<u64>(data[(*position)++])<<(8U*i);
+        return true;
+    }
+    if(opcode==0x0D) {
+        output->type=AmlScalarType::String;
+        u8 count=0;
+        while(*position<limit&&data[*position]&&count<31)
+            output->string[count++]=static_cast<char>(data[(*position)++]);
+        if(*position>=limit||data[*position]!=0) return false;
+        ++*position;output->string[count]=0;return true;
+    }
+    return false;
+}
+bool aml_value(const u8* data,u64 limit,u64* position,AmlPackage* output) {
+    if(!data||!position||!output||*position>=limit) return false;
+    if(data[*position]!=0x12) return false;
+    ++*position;
+    u64 package_length=0;u8 encoded=0;
+    if(!aml_package_length(data+*position,limit-*position,&package_length,&encoded)) return false;
+    const u64 package_start=*position;
+    const u64 package_end=package_start+package_length;
+    *position+=encoded;
+    if(*position>=package_end) return false;
+    const u8 count=data[(*position)++];
+    if(count>16) return false;
+    output->count=count;
+    for(u8 i=0;i<count;++i)
+        if(!aml_scalar(data,package_end,position,&output->elements[i])) return false;
+    if(*position>package_end) return false;
+    *position=package_end;
+    return true;
+}
+Status find_aml_value(const void* table,u64 available,const char name[4],AmlPackage* output) {
+    if(!table||!name||!output) return Status::InvalidArgument;
+    SdtInfo info{};
+    Status validation=validate_sdt(table,available,nullptr,&info);
+    if(validation!=Status::Success) return validation;
+    if(!equal(reinterpret_cast<const u8*>(table),"DSDT")&&
+       !equal(reinterpret_cast<const u8*>(table),"SSDT")) return Status::BadSignature;
+    const auto* bytes=static_cast<const u8*>(table);
+    for(u64 offset=36;offset<info.length;++offset) {
+        u64 name_position=0,value_position=0,limit=info.length;
+        bool method=false,match=false;
+        if(bytes[offset]==0x08) {
+            name_position=offset+1;
+            match=aml_name_matches(bytes,info.length,&name_position,name);
+            value_position=name_position;
+        } else if(bytes[offset]==0x14) {
+            u64 package_length=0;u8 encoded=0;
+            if(!aml_package_length(bytes+offset+1,info.length-offset-1,&package_length,&encoded))
+                continue;
+            const u64 package_start=offset+1;
+            limit=package_start+package_length;
+            name_position=package_start+encoded;
+            match=aml_name_matches(bytes,limit,&name_position,name);
+            if(name_position>=limit) continue;
+            const u8 flags=bytes[name_position++];
+            if(flags&7U) continue;
+            value_position=name_position;
+            method=true;
+        } else continue;
+        if(!match||value_position>=limit) continue;
+        if(method) {
+            if(bytes[value_position++]!=0xA4) continue;
+        }
+        AmlPackage parsed{};
+        u64 value_cursor=value_position;
+        if(aml_value(bytes,limit,&value_cursor,&parsed)) {
+            *output=parsed;
+            return Status::Success;
+        }
+        AmlScalar scalar{};
+        value_cursor=value_position;
+        if(aml_scalar(bytes,limit,&value_cursor,&scalar)) {
+            parsed={};parsed.count=1;parsed.elements[0]=scalar;*output=parsed;
+            return Status::Success;
+        }
+    }
+    return Status::Unsupported;
+}
+void copy_aml_string(char output[32],const AmlScalar& value) {
+    for(u32 i=0;i<32;++i) output[i]=value.type==AmlScalarType::String?value.string[i]:0;
+}
+}
+Status evaluate_aml_method(const void* table,u64 available,const char name[4],AmlPackage* output) {
+    return find_aml_value(table,available,name,output);
+}
+Status read_thermal_zone_temperature(const void* table,u64 available,u64* tenths_kelvin) {
+    if(!tenths_kelvin) return Status::InvalidArgument;
+    AmlPackage value{};
+    const Status status=find_aml_value(table,available,"_TMP",&value);
+    if(status!=Status::Success) return status;
+    if(value.count!=1||value.elements[0].type!=AmlScalarType::Integer||
+       value.elements[0].integer<2000||value.elements[0].integer>5000)
+        return Status::Malformed;
+    *tenths_kelvin=value.elements[0].integer;
+    return Status::Success;
+}
+Status read_battery_info(const void* table,u64 available,BatteryInfo* output) {
+    if(!output) return Status::InvalidArgument;
+    AmlPackage value{};
+    const Status status=find_aml_value(table,available,"_BIF",&value);
+    if(status!=Status::Success) return status;
+    if(value.count<13) return Status::Malformed;
+    u32* fields[]={&output->power_unit,&output->design_capacity,&output->last_full_charge_capacity,
+        &output->technology,&output->design_voltage,&output->warning_capacity,
+        &output->low_capacity,&output->granularity1,&output->granularity2};
+    for(u32 i=0;i<9;++i) {
+        if(value.elements[i].type!=AmlScalarType::Integer||value.elements[i].integer>0xFFFFFFFFULL)
+            return Status::Malformed;
+        *fields[i]=static_cast<u32>(value.elements[i].integer);
+    }
+    copy_aml_string(output->model_number,value.elements[9]);
+    copy_aml_string(output->serial_number,value.elements[10]);
+    copy_aml_string(output->battery_type,value.elements[11]);
+    copy_aml_string(output->oem_info,value.elements[12]);
+    return Status::Success;
+}
+Status read_battery_status(const void* table,u64 available,BatteryStatus* output) {
+    if(!output) return Status::InvalidArgument;
+    AmlPackage value{};
+    const Status status=find_aml_value(table,available,"_BST",&value);
+    if(status!=Status::Success) return status;
+    if(value.count!=4) return Status::Malformed;
+    u32* fields[]={&output->state,&output->present_rate,&output->remaining_capacity,&output->present_voltage};
+    for(u32 i=0;i<4;++i) {
+        if(value.elements[i].type!=AmlScalarType::Integer||value.elements[i].integer>0xFFFFFFFFULL)
+            return Status::Malformed;
+        *fields[i]=static_cast<u32>(value.elements[i].integer);
+    }
+    return Status::Success;
+}
+
 Status parse_s5_sleep_types(const void* data,u64 available,u8* type_a,u8* type_b) {
     if(!data||!type_a||!type_b) return Status::InvalidArgument;
     SdtInfo info{};
