@@ -237,6 +237,35 @@ int main(){
             power::acpi::Status::Success&&dynamic_battery.state==1&&dynamic_battery.present_rate==2&&
             dynamic_battery.remaining_capacity==3&&dynamic_battery.present_voltage==4,
             "ACPI AML dynamic _BST package reads four OperationRegion fields");
+ u8 aml_bif_dsdt[256]{};aml_bif_dsdt[0]='D';aml_bif_dsdt[1]='S';aml_bif_dsdt[2]='D';aml_bif_dsdt[3]='T';
+ u32 bif_pos=36;
+ const u8 bif_region[]={0x5B,0x80,'B','R','E','G',3,0x0B,0x00,0x20,0x0A,0x30};
+ for(u8 value:bif_region) aml_bif_dsdt[bif_pos++]=value;
+ const u8 bif_field[]={0x5B,0x81,0x33,'B','R','E','G',1,
+     'P','W','R','U',32,'D','C','A','P',32,'L','F','C','C',32,
+     'T','E','C','H',32,'D','V','O','L',32,'W','C','A','P',32,
+     'L','C','A','P',32,'G','R','A','N',32,'G','R','N','2',32};
+ for(u8 value:bif_field) aml_bif_dsdt[bif_pos++]=value;
+ const u8 bif_method_header[]={0x14,0x4D,0x04,'_','B','I','F',0,0xA4,0x12,0x43,0x04,13,
+     'P','W','R','U','D','C','A','P','L','F','C','C','T','E','C','H','D','V','O','L',
+     'W','C','A','P','L','C','A','P','G','R','A','N','G','R','N','2'};
+ for(u8 value:bif_method_header) aml_bif_dsdt[bif_pos++]=value;
+ auto bif_string=[&](const char* value){aml_bif_dsdt[bif_pos++]=0x0D;while(*value)aml_bif_dsdt[bif_pos++]=static_cast<u8>(*value++);aml_bif_dsdt[bif_pos++]=0;};
+ bif_string("Model");bif_string("Serial");bif_string("Li-ion");bif_string("Zenith");
+ aml_bif_dsdt[4]=static_cast<u8>(bif_pos);aml_bif_dsdt[5]=static_cast<u8>(bif_pos>>8);
+ aml_bif_dsdt[6]=static_cast<u8>(bif_pos>>16);aml_bif_dsdt[7]=static_cast<u8>(bif_pos>>24);
+ aml_bif_dsdt[9]=static_cast<u8>(0U-power::acpi::checksum(aml_bif_dsdt,bif_pos));
+ auto bif_region_read=[](void*,u8 space,u64 address,u8 bit_offset,u8 width,u64* value)->bool {
+     if(space!=3||bit_offset||width!=32||!value||address<0x2000||address>=0x2024||((address-0x2000)&3U)) return false;
+     *value=((address-0x2000)/4U)+1U;return true;
+ };
+ power::acpi::AmlIo bif_io{bif_region_read,nullptr};
+ power::acpi::BatteryInfo dynamic_info{};
+ ok&=expect(power::acpi::read_battery_info_with_io(aml_bif_dsdt,bif_pos,&bif_io,&dynamic_info)==
+            power::acpi::Status::Success&&dynamic_info.power_unit==1&&dynamic_info.design_capacity==2&&
+            dynamic_info.last_full_charge_capacity==3&&dynamic_info.granularity2==9&&
+            dynamic_info.model_number[0]=='M'&&dynamic_info.oem_info[0]=='Z',
+            "ACPI AML dynamic _BIF package combines EC fields and string constants");
  u8 aml_malformed[160]{};for(u32 i=0;i<aml_length;++i)aml_malformed[i]=aml_dsdt[i];
  aml_malformed[bif_count_offset]=14;aml_malformed[9]=0;
  aml_malformed[9]=static_cast<u8>(0U-power::acpi::checksum(aml_malformed,aml_length));
