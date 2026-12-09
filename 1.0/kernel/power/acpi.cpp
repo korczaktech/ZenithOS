@@ -280,6 +280,8 @@ Status read_battery_info(const void* table,u64 available,BatteryInfo* output) {
             return Status::Malformed;
         *fields[i]=static_cast<u32>(value.elements[i].integer);
     }
+    for(u32 i=9;i<13;++i) if(value.elements[i].type!=AmlScalarType::String)
+        return Status::Malformed;
     copy_aml_string(output->model_number,value.elements[9]);
     copy_aml_string(output->serial_number,value.elements[10]);
     copy_aml_string(output->battery_type,value.elements[11]);
