@@ -68,6 +68,8 @@ u32 rx_head = 0;
 u32 tx_tail = 0;
 bool initialized = false;
 bool irq_registered=false;
+bool msi_enabled=false;
+u8 msi_vector=0;
 u8 irq_line=0xFF;
 volatile u32 irq_pending=0;
 volatile u64 irq_count=0;
@@ -228,17 +230,25 @@ bool initialize_device(Device& device) {
     initialized = true;
     write_register(kRegImc,0xFFFFFFFFU);
     (void)read_register(kRegIcr);
-    for(u8 i=0;i<device.resource_count;++i) {
-        const Resource& resource=device.resources[i];
-        if(resource.type!=ResourceType::Interrupt||resource.base>=16||
-           resource.base==2||resource.base==0) continue;
-        irq_line=static_cast<u8>(resource.base);
-        if(arch::x86_64::register_irq_handler(irq_line,e1000_irq_handler,nullptr)) {
-            irq_registered=true;
-            write_register(kRegIms,kInterruptMask);
-            break;
+    msi_vector=arch::x86_64::register_msi_handler(e1000_irq_handler,nullptr);
+    if(msi_vector&&arch::x86_64::pci::enable_msi(device.bus_number,device.slot,
+            device.function,msi_vector,arch::x86_64::apic::current_apic_id())) {
+        irq_registered=true;msi_enabled=true;
+    } else {
+        if(msi_vector) (void)arch::x86_64::unregister_msi_handler(msi_vector,e1000_irq_handler,nullptr);
+        msi_vector=0;
+        for(u8 i=0;i<device.resource_count;++i) {
+            const Resource& resource=device.resources[i];
+            if(resource.type!=ResourceType::Interrupt||resource.base>=16||
+               resource.base==2||resource.base==0) continue;
+            irq_line=static_cast<u8>(resource.base);
+            if(arch::x86_64::register_irq_handler(irq_line,e1000_irq_handler,nullptr)) {
+                irq_registered=true;
+                write_register(kRegIms,kInterruptMask);
+                break;
+            }
+            irq_line=0xFF;
         }
-        irq_line=0xFF;
     }
     return true;
 }
@@ -246,8 +256,11 @@ bool probe(Device& device) { return initialize_device(device); }
 void remove(Device&) {
     if(irq_registered) {
         if(registers) write_register(kRegImc,0xFFFFFFFFU);
-        (void)arch::x86_64::unregister_irq_handler(irq_line,e1000_irq_handler,nullptr);
-        irq_registered=false;irq_line=0xFF;
+        if(msi_enabled) {
+            (void)arch::x86_64::pci::disable_msi(device.bus_number,device.slot,device.function);
+            (void)arch::x86_64::unregister_msi_handler(msi_vector,e1000_irq_handler,nullptr);
+        } else if(irq_line<16) (void)arch::x86_64::unregister_irq_handler(irq_line,e1000_irq_handler,nullptr);
+        irq_registered=false;msi_enabled=false;msi_vector=0;irq_line=0xFF;
     }
     zenith::kernel::synchronization::LockGuard guard(device_lock);
     if (initialized) {
