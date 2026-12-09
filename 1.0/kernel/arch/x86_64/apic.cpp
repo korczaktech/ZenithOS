@@ -1,4 +1,5 @@
 #include <zenith/arch/x86_64/apic.hpp>
+#include <zenith/arch/x86_64/interrupts.hpp>
 #include <zenith/arch/x86_64/registers.hpp>
 #include <zenith/mm/virtual.hpp>
 
@@ -25,6 +26,8 @@ volatile u32* registers = nullptr;
 u64 physical_base = 0;
 u32 local_id = 0;
 volatile u64 received_ipis = 0;
+volatile u64 received_msi_self_test=0;
+void msi_self_test_handler(void*) { __atomic_add_fetch(&received_msi_self_test,1ULL,__ATOMIC_RELEASE); }
 u32 online_apic_ids[64]{};
 u32 online_apic_count=0;
 volatile u64 tlb_request_address=0;
@@ -222,7 +225,21 @@ bool self_test() {
         asm volatile("pause");
     }
     if(!(flags&(1ULL<<9))) disable_interrupts();
-    return sent&&received&&received_ipis==before+1;
+    if(!(sent&&received&&received_ipis==before+1)) return false;
+    received_msi_self_test=0;
+    const u8 vector=register_msi_handler(msi_self_test_handler,nullptr);
+    if(!vector) return false;
+    const u64 msi_flags=read_rflags();
+    enable_interrupts();
+    const bool msi_sent=send_self_ipi(vector);
+    bool msi_received=false;
+    for(u32 attempt=0;attempt<1000000;++attempt) {
+        if(__atomic_load_n(&received_msi_self_test,__ATOMIC_ACQUIRE)) { msi_received=true;break; }
+        asm volatile("pause");
+    }
+    if(!(msi_flags&(1ULL<<9))) disable_interrupts();
+    const bool removed=unregister_msi_handler(vector,msi_self_test_handler,nullptr);
+    return msi_sent&&msi_received&&removed;
 }
 }
 
