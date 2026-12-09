@@ -4,7 +4,7 @@
 #include <zenith/process/process.hpp>
 #include <cstdio>
 using namespace zenith;
-namespace { u64 fake_ticks=1234; int failures=0; bool socket_send_seen=false;
+namespace { u64 fake_ticks=1234; int failures=0; bool socket_send_seen=false;u32 socket_receive_calls=0;
 void check(bool v,const char* m){if(!v){std::fprintf(stderr,"FAIL: %s\n",m);++failures;}}
 arch::x86_64::InterruptFrame frame(u64 n){arch::x86_64::InterruptFrame f{};f.vector=syscall::kInterruptVector;f.cs=0x08;f.rax=n;return f;}
 extern "C" void syscall_test_set_process_id(u64 id);
@@ -30,6 +30,7 @@ Status socket_send(u64 owner,u32 handle,const void* payload,u16 size) {
  return socket_send_seen?Status::Success:Status::InvalidArgument;
 }
 Status socket_receive(u64 owner,u32 handle,void* output,u16 capacity,u16* received,SocketAddress* peer) {
+ ++socket_receive_calls;
  if(owner!=1||handle!=77||capacity<2||!output||!received) return Status::InvalidArgument;
  auto* bytes=static_cast<u8*>(output);bytes[0]='o';bytes[1]='k';*received=2;
  if(peer){*peer={};peer->family=SocketFamily::IPv4;peer->ipv4=0x01020304U;peer->port=9000;}
@@ -86,7 +87,14 @@ int main(){
        "socket receive copies peer address to user memory");
  auto close=frame(static_cast<u64>(syscall::Number::SocketClose));close.cs=0x1B;close.rdi=77;
  syscall::dispatch(&close);check(static_cast<i64>(close.rax)==0,"datagram socket close dispatch");
- const auto s=syscall::statistics();check(s.calls==19,"counts syscall attempts");check(s.denied==1,"counts denied calls");check(s.invalid==2,"counts invalid calls");
+ const u32 receives_before_invalid=socket_receive_calls;
+ auto invalid_receive=frame(static_cast<u64>(syscall::Number::SocketReceive));invalid_receive.cs=0x1B;
+ invalid_receive.rdi=77;invalid_receive.rsi=0x20000;invalid_receive.rdx=16;
+ syscall::dispatch(&invalid_receive);
+ check(static_cast<i64>(invalid_receive.rax)==static_cast<i64>(syscall::Error::PermissionDenied)&&
+       socket_receive_calls==receives_before_invalid,
+       "invalid user receive buffer is rejected before consuming socket data");
+ const auto s=syscall::statistics();check(s.calls==20,"counts syscall attempts");check(s.denied==2,"counts denied calls");check(s.invalid==2,"counts invalid calls");
  if(failures){std::fprintf(stderr,"%d syscall test(s) failed\n",failures);return 1;}
  std::puts("PASS: Zenith syscall ABI tests");return 0;
 }
