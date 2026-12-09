@@ -1313,6 +1313,8 @@ bool lookup_ipv4_route(u32 destination,u32* next_hop) {
     *next_hop=best&&best->gateway?best->gateway:destination;
     return true;
 }
+Status add_ipv6_route_expiring(const u8 prefix[16],u8 prefix_length,const u8 gateway[16],
+                               u16 metric,u64 expires_at);
 Status add_ipv6_route(const u8 prefix[16],u8 prefix_length,const u8 gateway[16],u16 metric) {
     return add_ipv6_route_expiring(prefix,prefix_length,gateway,metric,0);
 }
@@ -1336,6 +1338,17 @@ Status add_ipv6_route_expiring(const u8 prefix[16],u8 prefix_length,const u8 gat
         return Status::Success;
     }
     return Status::DeviceError;
+}
+void remove_ipv6_route(const u8 prefix[16],u8 prefix_length,const u8 gateway[16]) {
+    if(!prefix||!gateway) return;
+    u8 normalized[16]{};for(u32 i=0;i<16;++i) normalized[i]=prefix[i];
+    const u32 full=prefix_length/8U;const u8 remaining=prefix_length%8U;
+    if(remaining) normalized[full]&=static_cast<u8>(0xFFU<<(8U-remaining));
+    for(u32 i=full+(remaining?1U:0U);i<16;++i) normalized[i]=0;
+    for(auto& route:ipv6_routes)
+        if(route.valid&&route.prefix_length==prefix_length&&
+           equal_ipv6(route.prefix,normalized)&&equal_ipv6(route.gateway,gateway))
+            route.valid=false;
 }
 bool lookup_ipv6_route(const u8 destination[16],u8 next_hop[16]) {
     if(!destination||!next_hop) return false;
