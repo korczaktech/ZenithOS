@@ -11,6 +11,7 @@ Status create(const void* elf_image, u64 image_size, u64* process_id);
 bool get_info(u64 process_id, Info* output);
 u64 current_process_id();
 u64 current_principal_id();
+bool validate_user_buffer(u64 process_id,u64 address,u64 size,bool writable);
 bool copy_from_user(u64 process_id,u64 source,void* destination,u64 size);
 bool copy_to_user(u64 process_id,u64 destination,const void* source,u64 size);
 bool validate();
