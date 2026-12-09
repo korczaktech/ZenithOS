@@ -290,7 +290,7 @@ bool aml_collect_namespace(const u8* bytes,u64 length,AmlNamespace* space) {
             AmlScalar base{},region_length{};
             if(!aml_scalar(bytes,length,&pos,&base)||!aml_scalar(bytes,length,&pos,&region_length)||
                base.type!=AmlScalarType::Integer||region_length.type!=AmlScalarType::Integer||
-               !region_length.integer||space->region_count>=32) continue;
+               !region_length.integer||region_length.integer>0x1FFFFFFFFFFFFFFFULL||space->region_count>=32) continue;
             AmlRegion& region=space->regions[space->region_count++];
             for(u32 n=0;n<4;++n) region.name[n]=name[n];
             region.space=address_space;region.base=base.integer;region.length=region_length.integer;
@@ -438,14 +438,15 @@ bool platform_aml_read(void*,u8 address_space,u64 address,u8 bit_offset,u8 bit_w
         else if(byte_count<=2) { u16 value=0;asm volatile("inw %1,%0":"=a"(value):"Nd"(static_cast<u16>(address)));raw=value; }
         else { u32 value=0;asm volatile("inl %1,%0":"=a"(value):"Nd"(static_cast<u16>(address)));raw=value; }
     } else if(address_space==0) {
-        if(address>mm::virtual_memory::kPhysicalAddressMask) return false;
         constexpr u64 virtual_base=0xFFFFC00000090000ULL;
         const u64 page=address&~(mm::virtual_memory::kPageSize-1);
+        if(page>mm::virtual_memory::kPhysicalAddressMask) return false;
         const u64 offset=address&(mm::virtual_memory::kPageSize-1);
         const bool two=offset+byte_count>mm::virtual_memory::kPageSize;
         if(!mm::virtual_memory::map_kernel_mmio_page(virtual_base,page)) return false;
-        if(two&&!mm::virtual_memory::map_kernel_mmio_page(virtual_base+mm::virtual_memory::kPageSize,
-              page+mm::virtual_memory::kPageSize)) {
+        if(two&&(page+mm::virtual_memory::kPageSize>mm::virtual_memory::kPhysicalAddressMask||
+            !mm::virtual_memory::map_kernel_mmio_page(virtual_base+mm::virtual_memory::kPageSize,
+              page+mm::virtual_memory::kPageSize))) {
             (void)mm::virtual_memory::unmap_kernel_mmio_page(virtual_base);return false;
         }
         auto* source=reinterpret_cast<volatile u8*>(virtual_base+offset);
