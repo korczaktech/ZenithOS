@@ -2164,7 +2164,7 @@ Status socket_connect(u64 process_id,u32 handle,const SocketAddress* peer) {
                     socket_tcp_client_connected4,socket):
         connect_tcp_ipv6(socket->local_port,peer->ipv6,peer->port,socket_tcp_client_data6,
                          socket_tcp_client_connected6,socket);
-    if(result==Status::Success||result==Status::Pending) { TcpConnection* connection=peer->family==SocketFamily::IPv4?find_tcp_connection(peer->ipv4,socket->local_port,peer->port):find_tcp_connection_ipv6(peer->ipv6,socket->local_port,peer->port); if(connection) { connection->window_handler=socket_tcp_receive_window;connection->close_handler=socket_tcp_peer_closed;connection->window_context=socket;connection->last_advertised_window=current_tcp_receive_window(*connection); } if(result==Status::Success) socket->state=SocketState::Connected; }
+    if(result==Status::Success||result==Status::Pending) { TcpConnection* connection=peer->family==SocketFamily::IPv4?find_tcp_connection(peer->ipv4,socket->local_port,peer->port):find_tcp_connection_ipv6(peer->ipv6,socket->local_port,peer->port); if(connection) { connection->window_handler=socket_tcp_receive_window;connection->close_handler=socket_tcp_peer_closed;connection->window_context=socket;connection->last_advertised_window=static_cast<u16>(kTcpReceiveWindow); } if(result==Status::Success) socket->state=SocketState::Connected; }
     else socket->state=SocketState::Bound;
     return result;
 }
@@ -2278,10 +2278,22 @@ Status socket_close(u64 process_id,u32 handle) {
         else (void)unlisten_tcp_ipv6(local_port,socket);
         for(auto& child:sockets) {
             if(child.state!=SocketState::Free&&child.parent_handle==handle) {
-                if(child.family==SocketFamily::IPv4)
-                    (void)close_tcp(child.local_port,child.peer.ipv4,child.peer.port);
-                else
-                    (void)close_tcp_ipv6(child.local_port,child.peer.ipv6,child.peer.port);
+                TcpConnection* connection=child.family==SocketFamily::IPv4?
+                    find_tcp_connection(child.peer.ipv4,child.local_port,child.peer.port):
+                    find_tcp_connection_ipv6(child.peer.ipv6,child.local_port,child.peer.port);
+                if(connection) {
+                    connection->handler=nullptr;connection->handler6=nullptr;
+                    connection->connect_handler=nullptr;connection->connect_handler6=nullptr;
+                    connection->accept_handler=nullptr;connection->accept_handler6=nullptr;
+                    connection->window_handler=nullptr;connection->close_handler=nullptr;
+                    connection->window_context=nullptr;connection->context=nullptr;
+                }
+                if(!child.local_write_closed) {
+                    if(child.family==SocketFamily::IPv4)
+                        (void)close_tcp(child.local_port,child.peer.ipv4,child.peer.port);
+                    else
+                        (void)close_tcp_ipv6(child.local_port,child.peer.ipv6,child.peer.port);
+                }
                 child={};
             }
         }
