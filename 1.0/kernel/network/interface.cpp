@@ -24,6 +24,9 @@ zenith::kernel::synchronization::Spinlock arp_lock;
 u16 ip_identification = 1;
 u8 local_ipv6[16]{};
 bool ipv6_configured=false;
+u8 slaac_ipv6[16]{};
+bool slaac_pending=false,slaac_configured=false,slaac_duplicate=false,slaac_deprecated=false;
+u64 slaac_dad_deadline=0,slaac_valid_until=0,slaac_preferred_until=0;
 struct UdpIpv6Binding { u16 port; UdpIpv6Handler handler; void* context; };
 UdpIpv6Binding udp6_bindings[32]{};
 enum class NeighborState : u8 { Invalid, Reachable, Stale, Probe };
@@ -189,6 +192,18 @@ bool zero_ipv6(const u8* address) {
     return true;
 }
 bool multicast_ipv6(const u8* address) { return address && address[0]==0xFF; }
+bool link_local_ipv6(const u8* address) {
+    return address&&address[0]==0xFE&&(address[1]&0xC0U)==0x80U;
+}
+bool is_local_ipv6(const u8* address) {
+    return address&&(equal_ipv6(address,local_ipv6)||
+        (slaac_configured&&equal_ipv6(address,slaac_ipv6)));
+}
+const u8* select_ipv6_source(const u8* destination) {
+    if(slaac_configured&&destination&&!link_local_ipv6(destination)&&
+       !(multicast_ipv6(destination)&&destination[1]==0x02)) return slaac_ipv6;
+    return local_ipv6;
+}
 
 bool solicited_node_multicast(const u8* address,const u8* target) {
     if(!address||!target||address[0]!=0xFF||address[1]!=0x02) return false;
@@ -233,24 +248,25 @@ u16 checksum_ipv6_transport(const u8 source[16],const u8 destination[16],
     for(u32 i=0;i<length;++i) pseudo[40+i]=payload[i];
     return checksum(pseudo,40+length);
 }
-Status transmit_ipv6(const u8 destination_ip[16],const MacAddress& destination_mac,
-                     u8 next_header,const void* payload,u16 payload_size,u8 hop_limit=64) {
-    if(!destination_ip||(!payload&&payload_size)||payload_size>1452) return Status::InvalidArgument;
+Status transmit_ipv6_from(const u8 source_ip[16],const u8 destination_ip[16],
+                          const MacAddress& destination_mac,u8 next_header,
+                          const void* payload,u16 payload_size,u8 hop_limit=64) {
+    if(!source_ip||!destination_ip||(!payload&&payload_size)||payload_size>1452) return Status::InvalidArgument;
     u8 frame[14+40+1452]{};
     for(u32 i=0;i<6;++i) { frame[i]=destination_mac.bytes[i]; frame[6+i]=local_mac.bytes[i]; }
     put16(frame+12,0x86DD);
-    u8* ip=frame+14;
-    ip[0]=0x60;
-    put16(ip+4,payload_size);
-    ip[6]=next_header;
-    ip[7]=hop_limit;
-    for(u32 i=0;i<16;++i) { ip[8+i]=local_ipv6[i]; ip[24+i]=destination_ip[i]; }
+    u8* ip=frame+14;ip[0]=0x60;put16(ip+4,payload_size);ip[6]=next_header;ip[7]=hop_limit;
+    for(u32 i=0;i<16;++i) { ip[8+i]=source_ip[i]; ip[24+i]=destination_ip[i]; }
     const auto* bytes=static_cast<const u8*>(payload);
     for(u32 i=0;i<payload_size;++i) ip[40+i]=bytes[i];
     if(drivers::network::e1000::send(frame,static_cast<u16>(14+40+payload_size))!=
        drivers::network::e1000::Status::Success) return Status::DeviceError;
-    ++counters.frames_sent;
-    return Status::Success;
+    ++counters.frames_sent;return Status::Success;
+}
+Status transmit_ipv6(const u8 destination_ip[16],const MacAddress& destination_mac,
+                     u8 next_header,const void* payload,u16 payload_size,u8 hop_limit=64) {
+    return transmit_ipv6_from(select_ipv6_source(destination_ip),destination_ip,destination_mac,
+                              next_header,payload,payload_size,hop_limit);
 }
 Status transmit_neighbor_advertisement(const EthernetFrame& ethernet,const Ipv6Packet& ip,
                                        const u8* request) {
