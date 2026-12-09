@@ -258,6 +258,17 @@ int main(){
  ok&=expect(network::interface::send_tcp(4242,peer_ip,50001,large_payload,1460)==
             network::interface::Status::Success,"send first TCP MSS window");
  ok&=expect(read_be32(transmitted_frame+38)==large_sequence,"first TCP window sequence");
+ u8 partial_sack[12]={5,10,0,0,0,0,0,0,0,0,1,1};
+ put32(partial_sack+2,large_sequence+100);put32(partial_sack+6,large_sequence+200);
+ for(u32 duplicate=0;duplicate<3;++duplicate) {
+     u8 duplicate_ack[66]{};
+     const u16 duplicate_size=build_tcp_frame(duplicate_ack,peer_ip,local_ip,50001,4242,
+         0x2007,large_sequence,0x10,4096,partial_sack,sizeof(partial_sack));
+     queue_frame(duplicate_ack,duplicate_size);processed=0;(void)network::interface::poll(4,&processed);
+ }
+ ok&=expect(read_be32(transmitted_frame+38)==large_sequence&&
+            read_be16(transmitted_frame+16)==140,
+            "TCP fast retransmit sends only the unsacked prefix of a partially SACKed segment");
  u8 large_ack[54]{};build_tcp_frame(large_ack,peer_ip,local_ip,50001,4242,0x2007,
                                      large_sequence+1460,0x10);
  queue_frame(large_ack,sizeof(large_ack));processed=0;(void)network::interface::poll(4,&processed);
