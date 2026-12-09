@@ -300,9 +300,12 @@ bool probe(Device& device) {
             arch::x86_64::register_irq_handler(interrupt_line,ac97_irq_handler,nullptr);
     }
     if (!start_playback()) {
-        if(irq_registered) (void)arch::x86_64::unregister_irq_handler(
-            interrupt_line,ac97_irq_handler,nullptr);
-        irq_registered=false;
+        if(msi_enabled) {
+            (void)arch::x86_64::pci::disable_msi(pci_bus,pci_slot,pci_function);
+            (void)arch::x86_64::unregister_msi_handler(msi_vector,ac97_irq_handler,nullptr);
+        } else if(irq_registered&&interrupt_line<16)
+            (void)arch::x86_64::unregister_irq_handler(interrupt_line,ac97_irq_handler,nullptr);
+        irq_registered=false;msi_enabled=false;msi_vector=0;
         return false;
     }
     info.sample_rate=kSampleRate;
