@@ -108,10 +108,10 @@ struct TcpConnection {
     TcpFlight flights[kTcpMaximumOutstanding];
     TcpReorderedSegment reordered[kTcpMaximumReordered];
 };
-TcpListener tcp_listeners[4]{};
+TcpListener tcp_listeners[32]{};
 struct TcpListener6 { u16 port; TcpIpv6Handler handler; void* context; TcpAcceptIpv6Handler accept_handler; };
-TcpListener6 tcp6_listeners[4]{};
-TcpConnection tcp_connections[8]{};
+TcpListener6 tcp6_listeners[32]{};
+TcpConnection tcp_connections[32]{};
 enum class SocketState:u8 { Free,Created,Bound,Listening,Connecting,Connected };
 constexpr u32 kMaximumSockets=32,kSocketStreamBytes=16384,kSocketDatagrams=8;
 struct SocketDatagram {
@@ -277,7 +277,7 @@ Status handle_ipv6(const EthernetFrame& ethernet) {
            !verify_udp_ipv6_checksum(ip.source,ip.destination,ip.payload,ip.payload_size)) {
             ++counters.frames_dropped; return Status::Unsupported;
         }
-        for(u32 i=0;i<8;++i) if(udp6_bindings[i].handler&&udp6_bindings[i].port==udp.destination_port) {
+        for(u32 i=0;i<32;++i) if(udp6_bindings[i].handler&&udp6_bindings[i].port==udp.destination_port) {
             udp6_bindings[i].handler(ip.source,udp.source_port,udp.payload,
                                      static_cast<u16>(udp.payload_size),udp6_bindings[i].context);
             return Status::Success;
@@ -1481,7 +1481,7 @@ Status bind_udp_ipv6(u16 port,UdpIpv6Handler handler,void* context) {
     if(!port||!handler) return Status::InvalidArgument;
     for(u32 i=0;i<8;++i)
         if(udp6_bindings[i].handler&&udp6_bindings[i].port==port) return Status::InvalidArgument;
-    for(u32 i=0;i<8;++i) if(!udp6_bindings[i].handler) {
+    for(u32 i=0;i<32;++i) if(!udp6_bindings[i].handler) {
         udp6_bindings[i]={port,handler,context}; return Status::Success;
     }
     return Status::DeviceError;
@@ -1590,8 +1590,8 @@ Statistics statistics() { return counters; }
 Status bind_udp(u16 port,UdpHandler handler,void* context) {
     if(!active) return Status::NotInitialized;
     if(!port||!handler) return Status::InvalidArgument;
-    for(u32 i=0;i<8;++i) if(udp_bindings[i].handler&&udp_bindings[i].port==port) return Status::InvalidArgument;
-    for(u32 i=0;i<8;++i) if(!udp_bindings[i].handler) { udp_bindings[i]={port,handler,context}; return Status::Success; }
+    for(u32 i=0;i<32;++i) if(udp_bindings[i].handler&&udp_bindings[i].port==port) return Status::InvalidArgument;
+    for(u32 i=0;i<32;++i) if(!udp_bindings[i].handler) { udp_bindings[i]={port,handler,context}; return Status::Success; }
     return Status::DeviceError;
 }
 Status unbind_udp(u16 port,void* context) {
