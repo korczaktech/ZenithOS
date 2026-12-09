@@ -3,6 +3,7 @@
 #include <zenith/kernel/spinlock.hpp>
 #include <zenith/arch/x86_64/pci.hpp>
 #include <zenith/arch/x86_64/interrupts.hpp>
+#include <zenith/arch/x86_64/apic.hpp>
 #include <zenith/mm/physical.hpp>
 
 namespace zenith::drivers::audio::ac97 {
