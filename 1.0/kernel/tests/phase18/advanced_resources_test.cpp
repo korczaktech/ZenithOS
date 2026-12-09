@@ -168,7 +168,7 @@ int main(){
  aml_dsdt[aml_pos++]=0xB8;aml_dsdt[aml_pos++]=0x0B;
  aml_dsdt[aml_pos++]=0x08;aml_dsdt[aml_pos++]='_';aml_dsdt[aml_pos++]='B';
  aml_dsdt[aml_pos++]='I';aml_dsdt[aml_pos++]='F';aml_dsdt[aml_pos++]=0x12;
- const u32 bif_length_offset=aml_pos;aml_dsdt[aml_pos++]=51;const u32 bif_count_offset=aml_pos;
+ aml_dsdt[aml_pos++]=51;const u32 bif_count_offset=aml_pos;
  aml_dsdt[aml_pos++]=13;
  auto aml_integer=[&](u8 value){aml_dsdt[aml_pos++]=0x0A;aml_dsdt[aml_pos++]=value;};
  auto aml_string=[&](const char* value){aml_dsdt[aml_pos++]=0x0D;while(*value)aml_dsdt[aml_pos++]=static_cast<u8>(*value++);aml_dsdt[aml_pos++]=0;};
@@ -182,7 +182,7 @@ int main(){
  aml_dsdt[4]=static_cast<u8>(aml_length);aml_dsdt[5]=static_cast<u8>(aml_length>>8);
  aml_dsdt[6]=static_cast<u8>(aml_length>>16);aml_dsdt[7]=static_cast<u8>(aml_length>>24);
  aml_dsdt[9]=static_cast<u8>(0U-power::acpi::checksum(aml_dsdt,aml_length));
- u64 thermal_tenths=0;power::acpi::AmlPackage aml_package{};
+ u64 thermal_tenths=0;
  ok&=expect(power::acpi::read_thermal_zone_temperature(aml_dsdt,aml_length,&thermal_tenths)==
             power::acpi::Status::Success&&thermal_tenths==3000,
             "ACPI AML constant _TMP thermal method evaluation");
