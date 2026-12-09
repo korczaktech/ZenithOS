@@ -410,8 +410,8 @@ int main(){
  u8 full_segment[1460]{};
  u8 fill_frame[14+20+20+1460]{};
  u32 receive_sequence=0x5004;
- for(u32 chunk=0;chunk<3;++chunk) {
-     const u16 chunk_size=chunk<2?1460:1176;
+ for(u32 chunk=0;chunk<12;++chunk) {
+     const u16 chunk_size=chunk<11?1460:324;
      const u16 frame_size=build_tcp_payload_frame(fill_frame,peer_ip,local_ip,50002,4243,
          receive_sequence,socket_synack+3,0x18,full_segment,chunk_size);
      queue_frame(fill_frame,frame_size);processed=0;(void)network::interface::poll(4,&processed);
@@ -419,9 +419,9 @@ int main(){
  }
  ok&=expect(read_be16(transmitted_frame+48)==0,
       "TCP socket advertises zero receive window when its stream buffer is full");
- u8 drained[4096]{};u16 drained_size=0;
+ u8 drained[16384]{};u16 drained_size=0;
  ok&=expect(network::interface::socket_receive(99,accepted_socket,drained,sizeof(drained),
-      &drained_size,nullptr)==network::interface::Status::Success&&drained_size==4096,
+      &drained_size,nullptr)==network::interface::Status::Success&&drained_size==16384,
       "TCP socket drains the full receive queue");
  test_ticks++;processed=0;(void)network::interface::poll(4,&processed);
  ok&=expect(read_be16(transmitted_frame+48)==4096,
