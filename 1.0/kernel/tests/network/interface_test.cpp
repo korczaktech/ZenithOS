@@ -410,5 +410,38 @@ int main(){
  ok&=expect(network::interface::socket_close(99,accepted_socket)==network::interface::Status::Success&&
       network::interface::socket_close(99,tcp_listener)==network::interface::Status::Success,
       "TCP accepted socket and listener close cleanly");
+ u32 tcp_client=0;
+ ok&=expect(network::interface::socket_open(99,network::interface::SocketFamily::IPv4,
+      network::interface::SocketType::Stream,&tcp_client)==network::interface::Status::Success&&
+      network::interface::socket_bind(99,tcp_client,4244)==network::interface::Status::Success,
+      "outbound TCP client socket creation");
+ network::interface::SocketAddress tcp_server{};tcp_server.family=network::interface::SocketFamily::IPv4;
+ tcp_server.ipv4=peer_ip;tcp_server.port=9001;
+ ok&=expect(network::interface::socket_connect(99,tcp_client,&tcp_server)==
+      network::interface::Status::Pending&&transmitted_frame[47]==0x02,
+      "outbound TCP socket starts SYN handshake");
+ const u32 client_syn_sequence=read_be32(transmitted_frame+38);
+ u8 client_synack[54]{};build_tcp_frame(client_synack,peer_ip,local_ip,9001,4244,
+      0x7000,client_syn_sequence+1,0x12);
+ queue_frame(client_synack,sizeof(client_synack));processed=0;(void)network::interface::poll(4,&processed);
+ const u8 client_payload[3]={'c','l','i'};
+ ok&=expect(network::interface::socket_send(99,tcp_client,client_payload,sizeof(client_payload))==
+      network::interface::Status::Success&&transmitted_frame[47]==0x18,
+      "outbound TCP socket sends after SYN-ACK");
+ u8 client_ack[54]{};build_tcp_frame(client_ack,peer_ip,local_ip,9001,4244,
+      0x7001,client_syn_sequence+4,0x10);
+ queue_frame(client_ack,sizeof(client_ack));processed=0;(void)network::interface::poll(4,&processed);
+ const u8 server_payload[3]={'s','r','v'};
+ u8 client_data[14+20+20+3]{};
+ const u16 client_data_size=build_tcp_payload_frame(client_data,peer_ip,local_ip,9001,4244,
+      0x7001,client_syn_sequence+4,0x18,server_payload,sizeof(server_payload));
+ queue_frame(client_data,client_data_size);processed=0;(void)network::interface::poll(4,&processed);
+ u8 client_received[8]{};u16 client_received_size=0;
+ ok&=expect(network::interface::socket_receive(99,tcp_client,client_received,
+      sizeof(client_received),&client_received_size,nullptr)==network::interface::Status::Success&&
+      client_received_size==3&&client_received[0]=='s'&&client_received[2]=='v',
+      "outbound TCP socket receives stream data");
+ ok&=expect(network::interface::socket_close(99,tcp_client)==network::interface::Status::Success,
+      "outbound TCP socket closes cleanly");
  return ok?0:1;
 }
