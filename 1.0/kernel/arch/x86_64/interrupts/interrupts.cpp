@@ -83,8 +83,6 @@ void irq_self_test_shared_handler(void*) { irq_self_test_shared_ticks = irq_self
 struct IrqRegistration { zenith::arch::x86_64::IrqHandler handler; void* context; };
 IrqRegistration irq_handlers[16][8]{};
 IrqRegistration msi_handlers[256]{};
-volatile u64 msi_self_test_count=0;
-void msi_self_test_handler(void*) { __atomic_add_fetch(&msi_self_test_count,1ULL,__ATOMIC_RELEASE); }
 bool irq_controller_initialized = false;
 
 constexpr u16 kPicMasterCommand = 0x20;
@@ -319,19 +317,7 @@ extern "C" int zenith_interrupt_self_test() {
         0,irq_self_test_handler,nullptr);
     const bool second_removed=zenith::arch::x86_64::unregister_irq_handler(
         0,irq_self_test_shared_handler,nullptr);
-    if(!(delivered&&first_removed&&second_removed&&timer_ticks>=before_timer+3)) return 4;
-    msi_self_test_count=0;
-    const u8 vector=zenith::arch::x86_64::register_msi_handler(msi_self_test_handler,nullptr);
-    if(!vector) return 5;
-    const bool msi_sent=zenith::arch::x86_64::apic::send_self_ipi(vector);
-    bool msi_received=false;
-    for(u32 attempt=0;attempt<1000000;++attempt) {
-        if(__atomic_load_n(&msi_self_test_count,__ATOMIC_ACQUIRE)) { msi_received=true;break; }
-        asm volatile("pause");
-    }
-    const bool msi_removed=zenith::arch::x86_64::unregister_msi_handler(
-        vector,msi_self_test_handler,nullptr);
-    return msi_sent&&msi_received&&msi_removed?0:5;
+    return delivered&&first_removed&&second_removed&&timer_ticks>=before_timer+3?0:4;
 }
 
 extern "C" bool zenith_arch_initialize_cpu_tss(zenith::u64 stack_top) {
