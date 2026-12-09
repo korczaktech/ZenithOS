@@ -1671,7 +1671,8 @@ Status close_tcp(u16 local_port,u32 remote_ipv4,u16 remote_port) {
     TcpConnection* connection=find_tcp_connection(remote_ipv4,local_port,remote_port);
     if(!connection) return Status::Unsupported;
     (void)transmit_tcp_connection(*connection,connection->local_sequence,
-                                  connection->remote_sequence,0x11,nullptr,0);
+                                  connection->remote_sequence,
+                                  connection->state==TcpConnectionState::Established?0x11:0x14,nullptr,0);
     *connection={};
     return Status::Success;
 }
