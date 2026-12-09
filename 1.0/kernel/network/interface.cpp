@@ -1643,11 +1643,11 @@ Status send_tcp(u16 local_port,u32 remote_ip,u16 remote_port,const void* payload
     const auto* bytes=static_cast<const u8*>(payload);
     u32 offset=0;
     while(offset<size) {
-        const u16 chunk=static_cast<u16>((static_cast<u32>(size)-offset)>1460U?
-                                         1460U:(static_cast<u32>(size)-offset));
+        const u16 chunk=static_cast<u16>((static_cast<u32>(size)-offset)>mss?
+                                         mss:(static_cast<u32>(size)-offset));
         const u32 sequence=connection->local_sequence;
-        const Status result=transmit_tcp(remote_ip,connection->remote_mac,local_port,remote_port,
-                                         sequence,connection->remote_sequence,0x18,bytes+offset,chunk);
+        const Status result=transmit_tcp_connection(*connection,sequence,connection->remote_sequence,
+                                                      0x18,bytes+offset,chunk);
         if(result!=Status::Success) return result;
         if(!remember_tcp_transmission(*connection,sequence,chunk,0x18,bytes+offset,chunk))
             return Status::DeviceError;
