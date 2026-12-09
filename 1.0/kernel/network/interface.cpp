@@ -321,7 +321,7 @@ Status handle_ipv6(const EthernetFrame& ethernet) {
                 if(flags&0x80U) {
                     if(valid_lifetime)
                         (void)add_ipv6_route_expiring(prefix,prefix_length,zero_gateway,10,
-                            now+static_cast<u64>(valid_lifetime)*1000U);
+                            now+static_cast<u64>(valid_lifetime)*100U);
                     else remove_ipv6_route(prefix,prefix_length,zero_gateway);
                 }
             }
@@ -330,7 +330,7 @@ Status handle_ipv6(const EthernetFrame& ethernet) {
         const u8 default_prefix[16]{};
         if(router_lifetime) {
             (void)add_ipv6_route_expiring(default_prefix,0,ip.source,100,
-                now+static_cast<u64>(router_lifetime)*1000U);
+                now+static_cast<u64>(router_lifetime)*100U);
             if(has_router_mac) remember_neighbor(ip.source,router_mac.bytes,true);
         } else {
             remove_ipv6_route(default_prefix,0,ip.source);
