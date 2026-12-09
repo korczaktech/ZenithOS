@@ -9,6 +9,8 @@ struct IoApic { u8 id; u32 address; u32 global_interrupt_base; };
 enum class AmlScalarType:u8 { Integer,String };
 struct AmlScalar { AmlScalarType type;u64 integer;char string[32]; };
 struct AmlPackage { u8 count;AmlScalar elements[16]; };
+using AmlRegionReadCallback=bool(*)(void*,u8 address_space,u64 address,u8 bit_offset,u8 bit_width,u64* value);
+struct AmlIo { AmlRegionReadCallback read;void* context; };
 struct BatteryInfo {
     u32 power_unit,design_capacity,last_full_charge_capacity,technology,design_voltage;
     u32 warning_capacity,low_capacity,granularity1,granularity2;
@@ -28,9 +30,14 @@ Status parse_madt(const void* data, u64 available, ProcessorCallback processor_c
 Status parse_fadt(const void* data, u64 available, FadtInfo* output);
 Status parse_s5_sleep_types(const void* dsdt, u64 available, u8* type_a, u8* type_b);
 Status evaluate_aml_method(const void* table,u64 available,const char name[4],AmlPackage* output);
+Status evaluate_aml_method_with_io(const void* table,u64 available,const char name[4],const AmlIo* io,AmlPackage* output);
+Status initialize_platform_aml_io(AmlIo* output);
 Status read_thermal_zone_temperature(const void* table,u64 available,u64* tenths_kelvin);
+Status read_thermal_zone_temperature_with_io(const void* table,u64 available,const AmlIo* io,u64* tenths_kelvin);
 Status read_battery_info(const void* table,u64 available,BatteryInfo* output);
+Status read_battery_info_with_io(const void* table,u64 available,const AmlIo* io,BatteryInfo* output);
 Status read_battery_status(const void* table,u64 available,BatteryStatus* output);
+Status read_battery_status_with_io(const void* table,u64 available,const AmlIo* io,BatteryStatus* output);
 Status request_reset(const FadtInfo& fadt, RegisterWriteCallback write_register, void* context);
 Status execute_platform_reset(const FadtInfo& fadt);
 Status request_shutdown(const FadtInfo& fadt, u8 sleep_type_a, u8 sleep_type_b,
