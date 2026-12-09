@@ -475,16 +475,16 @@ int main(){
  (void)network::interface::poll(4,&processed);
  u8 route6_next_hop[16]{};
  const u8 outside6[16]={0x20,0x01,0x0D,0xB8,0,3,0,0,0,0,0,0,0,0,0,1};
- ok&=expect(network::interface::lookup_ipv6_route(outside6,route6_next_hop)&&
-      network::interface::equal_ipv6(route6_next_hop,router6),
-      "IPv6 router advertisement installs expiring default route");
+ bool route6_default_matches=network::interface::lookup_ipv6_route(outside6,route6_next_hop);
+ for(u32 i=0;i<16;++i) if(route6_next_hop[i]!=router6[i]) route6_default_matches=false;
+ ok&=expect(route6_default_matches,"IPv6 router advertisement installs expiring default route");
  const u8 onlink6[16]={0x20,0x01,0x0D,0xB8,0,2,0,0,0,0,0,0,0,0,0x12,0x34};
- ok&=expect(network::interface::lookup_ipv6_route(onlink6,route6_next_hop)&&
-      network::interface::equal_ipv6(route6_next_hop,onlink6),
-      "IPv6 router advertisement installs on-link prefix route");
+ bool route6_onlink_matches=network::interface::lookup_ipv6_route(onlink6,route6_next_hop);
+ for(u32 i=0;i<16;++i) if(route6_next_hop[i]!=onlink6[i]) route6_onlink_matches=false;
+ ok&=expect(route6_onlink_matches,"IPv6 router advertisement installs on-link prefix route");
  MacAddress router_mac{};
- ok&=expect(network::interface::ipv6_neighbor_mac(router6,&router_mac)&&
-      network::interface::same_mac(router_mac,peer_mac),
-      "IPv6 router advertisement populates neighbor link-layer cache");
+ bool router_mac_matches=network::interface::ipv6_neighbor_mac(router6,&router_mac);
+ for(u32 i=0;i<6;++i) if(router_mac.bytes[i]!=peer_mac.bytes[i]) router_mac_matches=false;
+ ok&=expect(router_mac_matches,"IPv6 router advertisement populates neighbor link-layer cache");
  return ok?0:1;
 }
