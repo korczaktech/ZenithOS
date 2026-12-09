@@ -290,7 +290,8 @@ bool aml_collect_namespace(const u8* bytes,u64 length,AmlNamespace* space) {
             AmlScalar base{},region_length{};
             if(!aml_scalar(bytes,length,&pos,&base)||!aml_scalar(bytes,length,&pos,&region_length)||
                base.type!=AmlScalarType::Integer||region_length.type!=AmlScalarType::Integer||
-               !region_length.integer||region_length.integer>0x1FFFFFFFFFFFFFFFULL||space->region_count>=32) continue;
+               !region_length.integer||region_length.integer>0x1FFFFFFFFFFFFFFFULL) continue;
+            if(space->region_count>=32) return false;
             AmlRegion& region=space->regions[space->region_count++];
             for(u32 n=0;n<4;++n) region.name[n]=name[n];
             region.space=address_space;region.base=base.integer;region.length=region_length.integer;
@@ -326,7 +327,8 @@ bool aml_collect_namespace(const u8* bytes,u64 length,AmlNamespace* space) {
             if(!aml_decode_field_length(bytes+pos,package_end-pos,&bits,&count)) break;
             pos+=count;
             if(region&&bits&&bits<=64&&bit_offset<=region->length*8U&&
-               bits<=region->length*8U-bit_offset&&space->field_count<64) {
+               bits<=region->length*8U-bit_offset&&space->field_count<64&&
+               region->base<=0xFFFFFFFFFFFFFFFFULL-(bit_offset>>3)) {
                 AmlField& field=space->fields[space->field_count++];
                 for(u32 n=0;n<4;++n) field.name[n]=field_name[n];
                 field.space=region->space;
@@ -334,6 +336,7 @@ bool aml_collect_namespace(const u8* bytes,u64 length,AmlNamespace* space) {
                 field.bit_offset=static_cast<u8>(bit_offset&7U);
                 field.bit_width=static_cast<u8>(bits);
             }
+            if(region&&bits&&bits<=64&&space->field_count>=64) return false;
             if(bits>0xFFFFFFFFULL-bit_offset) break;
             bit_offset+=bits;
         }
