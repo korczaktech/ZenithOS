@@ -36,6 +36,7 @@ Status socket_receive(u64 owner,u32 handle,void* output,u16 capacity,u16* receiv
  if(peer){*peer={};peer->family=SocketFamily::IPv4;peer->ipv4=0x01020304U;peer->port=9000;}
  return Status::Success;
 }
+Status socket_shutdown_write(u64 owner,u32 handle) { return owner==1&&handle==88?Status::Success:Status::InvalidArgument; }
 Status socket_close(u64 owner,u32 handle) { return owner==1&&(handle==77||handle==78||handle==88)?Status::Success:Status::InvalidArgument; }
 }
 extern "C" u64 zenith_interrupt_timer_ticks(){return fake_ticks;}
@@ -64,6 +65,8 @@ int main(){
  syscall::dispatch(&accept);check(accept.rax==88,"stream socket accept returns child handle");
  auto stream_close=frame(static_cast<u64>(syscall::Number::SocketClose));stream_close.cs=0x1B;stream_close.rdi=78;
  syscall::dispatch(&stream_close);check(static_cast<i64>(stream_close.rax)==0,"stream listener close dispatch");
+ auto shutdown=frame(static_cast<u64>(syscall::Number::SocketShutdownWrite));shutdown.cs=0x1B;shutdown.rdi=88;
+ syscall::dispatch(&shutdown);check(static_cast<i64>(shutdown.rax)==0,"TCP write-half shutdown dispatch");
  auto open=frame(static_cast<u64>(syscall::Number::SocketOpen));open.cs=0x1B;open.rdi=0;open.rsi=0;
  syscall::dispatch(&open);check(open.rax==77,"datagram socket open returns process-owned handle");
  auto bind=frame(static_cast<u64>(syscall::Number::SocketBind));bind.cs=0x1B;bind.rdi=77;bind.rsi=5353;
@@ -94,7 +97,7 @@ int main(){
  check(static_cast<i64>(invalid_receive.rax)==static_cast<i64>(syscall::Error::PermissionDenied)&&
        socket_receive_calls==receives_before_invalid,
        "invalid user receive buffer is rejected before consuming socket data");
- const auto s=syscall::statistics();check(s.calls==20,"counts syscall attempts");check(s.denied==2,"counts denied calls");check(s.invalid==2,"counts invalid calls");
+ const auto s=syscall::statistics();check(s.calls==21,"counts syscall attempts");check(s.denied==2,"counts denied calls");check(s.invalid==2,"counts invalid calls");
  if(failures){std::fprintf(stderr,"%d syscall test(s) failed\n",failures);return 1;}
  std::puts("PASS: Zenith syscall ABI tests");return 0;
 }
