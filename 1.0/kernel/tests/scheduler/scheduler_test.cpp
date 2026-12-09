@@ -19,12 +19,15 @@ int main() {
     set_test_cpu_id(1);
     const auto third_id = create_thread(empty_thread);
     const auto fourth_id = create_thread(empty_thread);
+    const auto user_id = create_user_thread(0x400000,0x800000,0x1000);
+    ok &= expect(user_id!=0&&set_thread_affinity(user_id,1),
+                 "ready user process thread can be assigned to another CPU");
     set_test_cpu_id(0);
     ok &= expect(first_id != 0 && second_id != 0 && third_id != 0 && fourth_id != 0 &&
                  first_id != second_id && second_id != third_id && third_id != fourth_id,
                  "thread IDs are unique");
     ok &= expect(create_thread(nullptr) == 0, "null entry is rejected");
-    ok &= expect(created_threads() == 4, "created thread count");
+    ok &= expect(created_threads() == 5, "created thread count");
     ok &= expect(start(), "scheduler host test starts");
     ok &= expect(create_thread(empty_thread) == 0, "thread creation is rejected after scheduling starts");
     ok &= expect(created_threads() == 4, "thread count remains stable after start");
@@ -62,9 +65,12 @@ int main() {
     ok &= expect(fourth_frame && fourth_frame != third_frame &&
                  current_thread().id == fourth_id,
                  "secondary CPU round robin uses its own current index");
-    auto* migrated_second = on_interrupt(fourth_frame);
+    auto* user_frame = on_interrupt(fourth_frame);
+    ok &= expect(user_frame&&current_thread().id==user_id&&user_frame->cs==0x1B&&user_frame->ss==0x23,
+                 "user process context is scheduled on its selected secondary CPU");
+    auto* migrated_second = on_interrupt(user_frame);
     ok &= expect(migrated_second && current_thread().id == second_id,
-                 "migrated ready thread is dispatched on its target CPU");
+                 "migrated ready kernel thread is dispatched after user context");
     auto* resumed_third = on_interrupt(migrated_second);
     ok &= expect(resumed_third && current_thread().id == third_id,
                  "secondary CPU preserves its existing queue after migration");
