@@ -246,7 +246,7 @@ int main(){
      'T','E','C','H',32,'D','V','O','L',32,'W','C','A','P',32,
      'L','C','A','P',32,'G','R','A','N',32,'G','R','N','2',32};
  for(u8 value:bif_field) aml_bif_dsdt[bif_pos++]=value;
- const u8 bif_method_header[]={0x14,0x4D,0x04,'_','B','I','F',0,0xA4,0x12,0x43,0x04,13,
+ const u8 bif_method_header[]={0x14,0x4F,0x04,'_','B','I','F',0,0xA4,0x12,0x46,0x04,13,
      'P','W','R','U','D','C','A','P','L','F','C','C','T','E','C','H','D','V','O','L',
      'W','C','A','P','L','C','A','P','G','R','A','N','G','R','N','2'};
  for(u8 value:bif_method_header) aml_bif_dsdt[bif_pos++]=value;
