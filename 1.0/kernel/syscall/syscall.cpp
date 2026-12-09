@@ -111,6 +111,12 @@ void dispatch(arch::x86_64::InterruptFrame* frame){
   frame->rax=static_cast<u64>(socket_error(network::interface::socket_close(
       process::current_process_id(),static_cast<u32>(frame->rdi))));return;
  }
+ case Number::SocketShutdownWrite:{
+  if(!from_user){++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;}
+  if(frame->rdi>0xFFFFFFFFULL){frame->rax=static_cast<u64>(Error::InvalidArgument);return;}
+  frame->rax=static_cast<u64>(socket_error(network::interface::socket_shutdown_write(
+      process::current_process_id(),static_cast<u32>(frame->rdi))));return;
+ }
  case Number::Exit:if(!from_user){++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;}process::exit_current(static_cast<i64>(frame->rdi));
  default:++invalid_count;frame->rax=static_cast<u64>(Error::InvalidNumber);return;
  }
