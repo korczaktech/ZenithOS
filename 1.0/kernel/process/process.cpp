@@ -1,4 +1,5 @@
 #include <zenith/process/process.hpp>
+#include <zenith/network/interface.hpp>
 #include <zenith/arch/x86_64/registers.hpp>
 #include <zenith/process/elf.hpp>
 #include <zenith/mm/physical.hpp>
@@ -243,6 +244,7 @@ bool reap_terminated() {
 [[noreturn]] void exit_current(i64 status) {
     Record* record = find_thread(kernel::scheduler::current_thread().id);
     if (!record) zenith::arch::x86_64::halt_forever();
+    (void)network::interface::close_process_sockets(record->info.process_id);
     record->info.state = State::Exited;
     record->info.exit_code = status;
     kernel::scheduler::exit_current();
@@ -250,6 +252,7 @@ bool reap_terminated() {
 [[noreturn]] void fault_current(u64 vector, u64, u64 address) {
     Record* record = find_thread(kernel::scheduler::current_thread().id);
     if (!record) zenith::arch::x86_64::halt_forever();
+    (void)network::interface::close_process_sockets(record->info.process_id);
     record->info.state = State::Faulted;
     record->info.exit_code = -1;
     record->info.fault_vector = vector;
