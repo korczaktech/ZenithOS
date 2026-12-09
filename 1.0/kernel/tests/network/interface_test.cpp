@@ -332,6 +332,10 @@ int main(){
             network::parse_ipv6(ethernet.payload,ethernet.payload_size,&out6)==network::Status::Success&&
             out6.next_header==6&&network::verify_tcp_ipv6_checksum(out6.source,out6.destination,
             out6.payload,out6.payload_size),"outgoing TCPv6 checksum");
+ u8 tcp6_data_ack[74]{};
+ const u16 tcp6_data_ack_size=build_tcp6_frame(tcp6_data_ack,device_mac,peer_mac,peer6,local6,
+     50002,4243,0x3004,tcp6_synack.sequence+4,0x10,nullptr,0);
+ queue_frame(tcp6_data_ack,tcp6_data_ack_size);processed=0;(void)network::interface::poll(4,&processed);
  ok&=expect(first_synack_sequence!=second_synack_sequence,"TCP connection sequence numbers vary");
 
  test_ticks=3000;
