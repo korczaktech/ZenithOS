@@ -565,6 +565,43 @@ int main(){
  bool prefix6_expired=network::interface::lookup_ipv6_route(onlink6,route6_next_hop);
  for(u32 i=0;i<16;++i) if(route6_next_hop[i]!=onlink6[i]) prefix6_expired=false;
  ok&=expect(prefix6_expired,"IPv6 on-link prefix route expires with PIO valid lifetime");
+ const u8 duplicate_prefix6[16]={0x20,0x01,0x0D,0xB8,0,3,0,0,0,0,0,0,0,0,0,0};
+ u8 duplicate_ra_frame[14+40+56]{};
+ for(u32 i=0;i<6;++i){duplicate_ra_frame[i]=all_nodes_mac[i];duplicate_ra_frame[6+i]=peer_mac.bytes[i];}
+ put16(duplicate_ra_frame+12,0x86DD);
+ u8* duplicate_ra_ip=duplicate_ra_frame+14;duplicate_ra_ip[0]=0x60;put16(duplicate_ra_ip+4,56);
+ duplicate_ra_ip[6]=58;duplicate_ra_ip[7]=255;
+ for(u32 i=0;i<16;++i){duplicate_ra_ip[8+i]=router6[i];duplicate_ra_ip[24+i]=all_nodes6[i];}
+ u8* duplicate_ra=duplicate_ra_ip+40;duplicate_ra[0]=134;duplicate_ra[4]=64;put16(duplicate_ra+6,1);
+ duplicate_ra[16]=1;duplicate_ra[17]=1;for(u32 i=0;i<6;++i)duplicate_ra[18+i]=peer_mac.bytes[i];
+ duplicate_ra[24]=3;duplicate_ra[25]=4;duplicate_ra[26]=64;duplicate_ra[27]=0xC0;
+ put32(duplicate_ra+28,60);put32(duplicate_ra+32,30);
+ for(u32 i=0;i<16;++i)duplicate_ra[40+i]=duplicate_prefix6[i];
+ put16(duplicate_ra+2,ipv6_checksum(router6,all_nodes6,duplicate_ra,56,58));
+ queue_frame(duplicate_ra_frame,sizeof(duplicate_ra_frame));processed=0;(void)network::interface::poll(4,&processed);
+ u8 duplicate_candidate[16]{};
+ for(u32 i=0;i<8;++i)duplicate_candidate[i]=duplicate_prefix6[i];
+ duplicate_candidate[8]=static_cast<u8>(device_mac.bytes[0]^0x02U);
+ duplicate_candidate[9]=device_mac.bytes[1];duplicate_candidate[10]=device_mac.bytes[2];
+ duplicate_candidate[11]=0xFF;duplicate_candidate[12]=0xFE;
+ duplicate_candidate[13]=device_mac.bytes[3];duplicate_candidate[14]=device_mac.bytes[4];duplicate_candidate[15]=device_mac.bytes[5];
+ u8 duplicate_na[32]{};duplicate_na[0]=136;duplicate_na[4]=0x20;
+ for(u32 i=0;i<16;++i)duplicate_na[8+i]=duplicate_candidate[i];
+ duplicate_na[24]=2;duplicate_na[25]=1;for(u32 i=0;i<6;++i)duplicate_na[26+i]=peer_mac.bytes[i];
+ put16(duplicate_na+2,ipv6_checksum(router6,all_nodes6,duplicate_na,sizeof(duplicate_na),58));
+ u8 duplicate_na_frame[14+40+32]{};
+ const u16 duplicate_na_size=build_ipv6_frame(duplicate_na_frame,device_mac,peer_mac,
+       router6,all_nodes6,58,duplicate_na,sizeof(duplicate_na));
+ queue_frame(duplicate_na_frame,duplicate_na_size);processed=0;(void)network::interface::poll(4,&processed);
+ test_ticks+=101;processed=0;(void)network::interface::poll(4,&processed);
+ ok&=expect(network::interface::send_udp_ipv6(outside6,peer_mac,5353,5353,slaac_payload,1)==
+       network::interface::Status::Success&&
+       network::parse_ethernet(transmitted_frame,transmitted_length,&ethernet)==network::Status::Success&&
+       network::parse_ipv6(ethernet.payload,ethernet.payload_size,&out6)==network::Status::Success,
+       "duplicate IPv6 address is not installed after failed DAD");
+ bool fallback_ipv6_source=true;
+ for(u32 i=0;i<16;++i) if(out6.source[i]!=local6[i]) fallback_ipv6_source=false;
+ ok&=expect(fallback_ipv6_source,"IPv6 source selection falls back after DAD detects a duplicate");
  u32 orphan_socket=0;
  ok&=expect(network::interface::socket_open(100,network::interface::SocketFamily::IPv4,
       network::interface::SocketType::Datagram,&orphan_socket)==network::interface::Status::Success&&
