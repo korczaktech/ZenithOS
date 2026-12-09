@@ -316,27 +316,38 @@ void poll_slaac() {
 Status configure_slaac_prefix(const u8 prefix[16],u32 valid_lifetime,u32 preferred_lifetime) {
     if(!prefix||preferred_lifetime>valid_lifetime||prefix[0]==0xFF||link_local_ipv6(prefix))
         return Status::InvalidArgument;
-    if(!valid_lifetime) {
-        slaac_pending=false;slaac_configured=false;slaac_deprecated=false;
-        slaac_valid_until=slaac_preferred_until=0;
-        for(u32 i=0;i<16;++i) slaac_ipv6[i]=0;
-        return Status::Success;
-    }
     u8 candidate[16]{};for(u32 i=0;i<8;++i) candidate[i]=prefix[i];
     candidate[8]=static_cast<u8>(local_mac.bytes[0]^0x02U);
     candidate[9]=local_mac.bytes[1];candidate[10]=local_mac.bytes[2];
     candidate[11]=0xFF;candidate[12]=0xFE;
     candidate[13]=local_mac.bytes[3];candidate[14]=local_mac.bytes[4];candidate[15]=local_mac.bytes[5];
     const u64 now=zenith_interrupt_timer_ticks();
+    if(!valid_lifetime) {
+        const u64 remaining=slaac_valid_until>now?slaac_valid_until-now:0;
+        if(slaac_configured&&equal_ipv6(candidate,slaac_ipv6)&&remaining>720000U) {
+            slaac_valid_until=now+720000U;slaac_preferred_until=now;slaac_deprecated=true;
+            return Status::Success;
+        }
+        if(slaac_pending&&equal_ipv6(candidate,slaac_ipv6)) slaac_pending=false;
+        if(equal_ipv6(candidate,slaac_ipv6)) {
+            slaac_configured=false;slaac_deprecated=false;slaac_valid_until=slaac_preferred_until=0;
+            for(u32 i=0;i<16;++i) slaac_ipv6[i]=0;
+        }
+        return Status::Success;
+    }
     const u64 valid_ticks=static_cast<u64>(valid_lifetime)*100U;
     const u64 preferred_ticks=static_cast<u64>(preferred_lifetime)*100U;
     if(slaac_configured&&equal_ipv6(candidate,slaac_ipv6)) {
         const u64 remaining=slaac_valid_until>now?slaac_valid_until-now:0;
         slaac_valid_until=now+((valid_ticks<720000U&&remaining>720000U)?720000U:valid_ticks);
-        slaac_preferred_until=now+preferred_ticks;
-        slaac_deprecated=preferred_lifetime==0;
+        slaac_preferred_until=now+preferred_ticks;slaac_deprecated=preferred_lifetime==0;
         return Status::Success;
     }
+    if(slaac_pending&&equal_ipv6(candidate,slaac_ipv6)) {
+        slaac_valid_until=now+valid_ticks;slaac_preferred_until=now+preferred_ticks;
+        return Status::Pending;
+    }
+    if(slaac_duplicate&&equal_ipv6(candidate,slaac_ipv6)) return Status::DeviceError;
     for(u32 i=0;i<16;++i) slaac_ipv6[i]=candidate[i];
     slaac_pending=true;slaac_configured=false;slaac_duplicate=false;slaac_deprecated=false;
     slaac_valid_until=now+valid_ticks;slaac_preferred_until=now+preferred_ticks;
