@@ -62,6 +62,8 @@ struct TcpFlight {
     u16 payload_size;
     u8 retries;
     bool sacked;
+    u16 sacked_count;
+    u8 sacked_map[183];
     u64 last_tick;
     u8 payload[1460];
 };
@@ -589,17 +591,43 @@ Status transmit_tcp_connection(const TcpConnection& connection,u32 sequence,u32 
 void apply_tcp_sack(TcpConnection& connection,const TcpOptions& options) {
     if(!connection.sack_negotiated) return;
     for(auto& flight:connection.flights) {
-        if(!flight.active) continue;
-        const u32 end=flight.sequence+flight.sequence_length;
+        if(!flight.active||!flight.payload_size) continue;
         for(u8 block=0;block<options.sack_block_count;++block) {
             const u32 left=options.sack_left[block],right=options.sack_right[block];
-            if(static_cast<i32>(flight.sequence-left)>=0&&
-               static_cast<i32>(right-end)>=0) {
-                flight.sacked=true;
-                break;
+            for(u16 offset=0;offset<flight.payload_size;++offset) {
+                const u32 sequence=flight.sequence+offset;
+                if(static_cast<i32>(sequence-left)<0||static_cast<i32>(right-sequence)<=0) continue;
+                const u32 byte=offset>>3,bit=1U<<(offset&7U);
+                if(!(flight.sacked_map[byte]&bit)) {
+                    flight.sacked_map[byte]=static_cast<u8>(flight.sacked_map[byte]|bit);
+                    ++flight.sacked_count;
+                }
             }
         }
+        flight.sacked=flight.sacked_count>=flight.payload_size;
     }
+}
+bool retransmit_tcp_flight(TcpConnection& connection,TcpFlight& flight) {
+    if(!flight.active||flight.sacked) return true;
+    if(!flight.payload_size)
+        return transmit_tcp_connection(connection,flight.sequence,connection.remote_sequence,
+                                       flight.flags,nullptr,0)==Status::Success;
+    u16 offset=0;
+    bool sent=false;
+    while(offset<flight.payload_size) {
+        while(offset<flight.payload_size&&
+              (flight.sacked_map[offset>>3]&(1U<<(offset&7U)))) ++offset;
+        if(offset>=flight.payload_size) break;
+        const u16 start=offset;
+        while(offset<flight.payload_size&&
+              !(flight.sacked_map[offset>>3]&(1U<<(offset&7U)))) ++offset;
+        const u16 length=static_cast<u16>(offset-start);
+        if(transmit_tcp_connection(connection,flight.sequence+start,connection.remote_sequence,
+                                   flight.flags,flight.payload+start,length)!=Status::Success)
+            return false;
+        sent=true;
+    }
+    return sent;
 }
 Status transmit_tcp_connection_ack(TcpConnection& connection) {
     u8 options[40]{}; u8 option_size=0;
@@ -664,7 +692,29 @@ u32 acknowledge_tcp_transmissions(TcpConnection& connection,u32 acknowledgement)
             acknowledged_bytes+=flight.sequence_length;
             if(flight.flags&0x01U) connection.local_fin_acked=true;
             flight.active=false;
+            continue;
         }
+        if(!flight.payload_size||static_cast<i32>(acknowledgement-flight.sequence)<=0||
+           static_cast<i32>(end-acknowledgement)<=0||
+           static_cast<i32>(connection.local_sequence-acknowledgement)<0) continue;
+        const u32 consumed=acknowledgement-flight.sequence;
+        if(consumed>=flight.payload_size) continue;
+        for(u16 i=0;i<flight.payload_size-consumed;++i)
+            flight.payload[i]=flight.payload[i+consumed];
+        const u16 remaining=static_cast<u16>(flight.payload_size-consumed);
+        u8 shifted[183]{};
+        for(u16 i=0;i<remaining;++i)
+            if(flight.sacked_map[(i+consumed)>>3]&(1U<<((i+consumed)&7U)))
+                shifted[i>>3]=static_cast<u8>(shifted[i>>3]|(1U<<(i&7U)));
+        for(u32 i=0;i<sizeof(flight.sacked_map);++i) flight.sacked_map[i]=shifted[i];
+        flight.sacked_count=0;
+        for(u16 i=0;i<remaining;++i)
+            if(flight.sacked_map[i>>3]&(1U<<(i&7U))) ++flight.sacked_count;
+        flight.sequence+=consumed;
+        flight.sequence_length-=consumed;
+        flight.payload_size=remaining;
+        flight.sacked=flight.sacked_count>=remaining;
+        acknowledged_bytes+=consumed;
     }
     return acknowledged_bytes;
 }
@@ -733,9 +783,7 @@ void poll_tcp_persist(TcpConnection& connection,u64 now) {
 void fast_retransmit(TcpConnection& connection) {
     for(auto& flight:connection.flights) {
         if(!flight.active||flight.sacked) continue;
-        if(transmit_tcp_connection(connection,flight.sequence,connection.remote_sequence,
-                        flight.flags,flight.payload_size?flight.payload:nullptr,
-                        flight.payload_size)==Status::Success) {
+        if(retransmit_tcp_flight(connection,flight)) {
             flight.last_tick=zenith_interrupt_timer_ticks();
             ++flight.retries;
             ++counters.tcp_retransmissions;
@@ -764,10 +812,8 @@ void poll_tcp_retransmissions() {
             connection.congestion_window=1460U;
             connection.retransmission_timeout=connection.retransmission_timeout<200U?
                 connection.retransmission_timeout*2U:400U;
-            const Status result=transmit_tcp_connection(connection,flight.sequence,
-                connection.remote_sequence,flight.flags,
-                flight.payload_size?flight.payload:nullptr,flight.payload_size);
-            if(result==Status::Success) {
+            const bool result=retransmit_tcp_flight(connection,flight);
+            if(result) {
                 ++flight.retries;
                 flight.last_tick=now;
                 ++counters.tcp_retransmissions;
