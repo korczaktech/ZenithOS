@@ -1426,13 +1426,15 @@ Status resolve_ipv6_neighbor(const u8 destination[16]) {
     if(!active) return Status::NotInitialized;
     if(!ipv6_configured) return Status::Unsupported;
     if(!destination||zero_ipv6(destination)||multicast_ipv6(destination)) return Status::InvalidArgument;
+    u8 next_hop[16]{};
+    (void)lookup_ipv6_route(destination,next_hop);
     const u64 now=zenith_interrupt_timer_ticks();
     bool send_probe=false;
     bool probe_exhausted=false;
     {
         zenith::kernel::synchronization::LockGuard guard(neighbor_lock);
         for(auto& entry:neighbor_cache) {
-            if(!entry.valid||!equal_ipv6(entry.address,destination)) continue;
+            if(!entry.valid||!equal_ipv6(entry.address,next_hop)) continue;
             const u64 age=now-entry.updated_at;
             if(age>=kNeighborCacheLifetimeTicks) {
                 entry.valid=false;
@@ -1459,11 +1461,11 @@ Status resolve_ipv6_neighbor(const u8 destination[16]) {
     }
     if(probe_exhausted) return Status::DeviceError;
     u8 solicited[16]={0xFF,0x02,0,0,0,0,0,0,0,0,0,1,0xFF,
-                      destination[13],destination[14],destination[15]};
+                      next_hop[13],next_hop[14],next_hop[15]};
     MacAddress multicast_mac{{0x33,0x33,0xFF,destination[13],destination[14],destination[15]}};
     u8 solicitation[32]{};
     solicitation[0]=135;
-    for(u32 i=0;i<16;++i) solicitation[8+i]=destination[i];
+    for(u32 i=0;i<16;++i) solicitation[8+i]=next_hop[i];
     solicitation[24]=1; solicitation[25]=1;
     for(u32 i=0;i<6;++i) solicitation[26+i]=local_mac.bytes[i];
     put16(solicitation+2,checksum_ipv6_transport(local_ipv6,solicited,
@@ -1493,9 +1495,10 @@ Status send_udp_ipv6_auto(const u8 destination[16],u16 source_port,u16 destinati
         for(u32 i=0;i<4;++i) mac.bytes[2+i]=destination[12+i];
         return send_udp_ipv6(destination,mac,source_port,destination_port,payload,size);
     }
+    u8 next_hop[16]{};(void)lookup_ipv6_route(destination,next_hop);
     const Status neighbor=resolve_ipv6_neighbor(destination);
     if(neighbor!=Status::Success) return neighbor;
-    if(!ipv6_neighbor_mac(destination,&mac)) return Status::Pending;
+    if(!ipv6_neighbor_mac(next_hop,&mac)) return Status::Pending;
     return send_udp_ipv6(destination,mac,source_port,destination_port,payload,size);
 }
 u32 ipv4_address() { return local_ipv4; }
@@ -1530,8 +1533,10 @@ Status send_udp(u32 destination,const MacAddress& mac,u16 source_port,u16 destin
 Status resolve_ipv4_neighbor(u32 destination,MacAddress* output) {
     if(!active) return Status::NotInitialized;
     if(!destination||!output) return Status::InvalidArgument;
-    if(arp_lookup(destination,output)) return Status::Success;
-    const Status sent=transmit_arp_request(destination);
+    u32 next_hop=destination;
+    (void)lookup_ipv4_route(destination,&next_hop);
+    if(arp_lookup(next_hop,output)) return Status::Success;
+    const Status sent=transmit_arp_request(next_hop);
     return sent==Status::Success?Status::Pending:sent;
 }
 Status send_udp_auto(u32 destination,u16 source_port,u16 destination_port,
@@ -1593,10 +1598,11 @@ Status connect_tcp_ipv6(u16 local_port,const u8 remote_ipv6[16],u16 remote_port,
         if(existing->state==TcpConnectionState::Established) return Status::Success;
         return existing->state==TcpConnectionState::SynSent?Status::Pending:Status::Unsupported;
     }
+    u8 next_hop[16]{};(void)lookup_ipv6_route(remote_ipv6,next_hop);
     const Status resolved=resolve_ipv6_neighbor(remote_ipv6);
     if(resolved!=Status::Success) return resolved;
     MacAddress mac{};
-    if(!ipv6_neighbor_mac(remote_ipv6,&mac)) return Status::Pending;
+    if(!ipv6_neighbor_mac(next_hop,&mac)) return Status::Pending;
     TcpConnection* connection=nullptr;
     for(auto& item:tcp_connections) if(item.state==TcpConnectionState::Closed) { connection=&item;break; }
     if(!connection) return Status::DeviceError;
