@@ -101,10 +101,10 @@ bool enable_msix(u8 bus,u8 slot,u8 fn,const Bar* bars,u8 bar_count,u8 vector,u32
  const u8 bir=static_cast<u8>(table&7U);
  const u64 table_offset=table&~7ULL;
  if(!table_entries||bir>=bar_count||!bars[bir].valid||bars[bir].io_space||
-    table_offset>0xFFFFFFFFULL-bars[bir].base) return false;
+    table_offset>0xFFFFFFFFFFFFFFFFULL-bars[bir].base) return false;
  const u64 table_physical=bars[bir].base+table_offset;
- if(table_physical>mm::virtual_memory::kPhysicalAddressMask) return false;
  const u64 page=table_physical&~(mm::virtual_memory::kPageSize-1);
+ if(page>mm::virtual_memory::kPhysicalAddressMask) return false;
  const u64 offset=table_physical&(mm::virtual_memory::kPageSize-1);
  constexpr u64 virtual_base=0xFFFFC00000080000ULL;
  const bool two_pages=offset+16U>mm::virtual_memory::kPageSize;
@@ -113,8 +113,9 @@ bool enable_msix(u8 bus,u8 slot,u8 fn,const Bar* bars,u8 bar_count,u8 vector,u32
  if(control_dword==0xFFFFFFFFU||!write_config32(bus,slot,fn,cap&0xFCU,
       (control_dword&0x0000FFFFU)|(static_cast<u32>(control)<<16))) return false;
  if(!mm::virtual_memory::map_kernel_mmio_page(virtual_base,page)) return false;
- if(two_pages&&!mm::virtual_memory::map_kernel_mmio_page(virtual_base+mm::virtual_memory::kPageSize,
-       page+mm::virtual_memory::kPageSize)) {
+ if(two_pages&&(page+mm::virtual_memory::kPageSize>mm::virtual_memory::kPhysicalAddressMask||
+    !mm::virtual_memory::map_kernel_mmio_page(virtual_base+mm::virtual_memory::kPageSize,
+       page+mm::virtual_memory::kPageSize))) {
   (void)mm::virtual_memory::unmap_kernel_mmio_page(virtual_base);return false;
  }
  auto* entry=reinterpret_cast<volatile u32*>(virtual_base+offset);
@@ -127,7 +128,7 @@ bool enable_msix(u8 bus,u8 slot,u8 fn,const Bar* bars,u8 bar_count,u8 vector,u32
  (void)mm::virtual_memory::unmap_kernel_mmio_page(virtual_base);
  if(two_pages) (void)mm::virtual_memory::unmap_kernel_mmio_page(virtual_base+mm::virtual_memory::kPageSize);
  u32 command=read_config32(bus,slot,fn,4);
- if(command==0xFFFFFFFFU||!write_config32(bus,slot,fn,4,(command&0xFFFF0000U)|((command&0xFFFFU)|2U))) return false;
+ if(command==0xFFFFFFFFU||!write_config32(bus,slot,fn,4,((command&0xFFFFU)|2U))) return false;
  control=static_cast<u16>((control|(1U<<15))&~(1U<<14));
  const u32 current=read_config32(bus,slot,fn,cap&0xFCU);
  return current!=0xFFFFFFFFU&&write_config32(bus,slot,fn,cap&0xFCU,
