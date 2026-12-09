@@ -294,9 +294,9 @@ Status send_slaac_dad_probe(const u8 candidate[16]) {
     MacAddress mac{{0x33,0x33,0xFF,candidate[13],candidate[14],candidate[15]}};
     u8 solicitation[24]{};solicitation[0]=135;
     for(u32 i=0;i<16;++i) solicitation[8+i]=candidate[i];
-    put16(solicitation+2,checksum_ipv6_transport((const u8[16]){},destination,
-        solicitation,sizeof(solicitation),58));
     const u8 unspecified[16]{};
+    put16(solicitation+2,checksum_ipv6_transport(unspecified,destination,
+        solicitation,sizeof(solicitation),58));
     return transmit_ipv6_from(unspecified,destination,mac,58,solicitation,sizeof(solicitation),255);
 }
 void poll_slaac() {
@@ -399,6 +399,7 @@ Status handle_ipv6(const EthernetFrame& ethernet) {
                 const u8 prefix_length=icmp[option+2];
                 const u8 flags=icmp[option+3];
                 const u32 valid_lifetime=read_be32(icmp+option+4);
+                const u32 preferred_lifetime=read_be32(icmp+option+8);
                 u8 prefix[16]{};for(u32 i=0;i<16;++i) prefix[i]=icmp[option+16+i];
                 const u8 zero_gateway[16]{};
                 if(flags&0x80U) {
@@ -407,6 +408,8 @@ Status handle_ipv6(const EthernetFrame& ethernet) {
                             now+static_cast<u64>(valid_lifetime)*100U);
                     else remove_ipv6_route(prefix,prefix_length,zero_gateway);
                 }
+                if((flags&0x40U)&&prefix_length==64&&preferred_lifetime<=valid_lifetime)
+                    (void)configure_slaac_prefix(prefix,valid_lifetime,preferred_lifetime);
             }
             option+=option_size;
         }
@@ -421,10 +424,10 @@ Status handle_ipv6(const EthernetFrame& ethernet) {
         return Status::Success;
     }
     if(icmp[0]==135) {
-        if(ip.hop_limit!=255||ip.payload_size<24||!equal_ipv6(icmp+8,local_ipv6)||
-           multicast_ipv6(ip.source)||
-           (!equal_ipv6(ip.destination,local_ipv6)&&
-            !solicited_node_multicast(ip.destination,local_ipv6))) return Status::Unsupported;
+        if(ip.hop_limit!=255||ip.payload_size<24||multicast_ipv6(ip.source)) return Status::Unsupported;
+        if(slaac_pending&&equal_ipv6(icmp+8,slaac_ipv6)) { slaac_duplicate=true;return Status::Success; }
+        if(!is_local_ipv6(icmp+8)||(!equal_ipv6(ip.destination,icmp+8)&&
+           !solicited_node_multicast(ip.destination,icmp+8))) return Status::Unsupported;
         u64 option=24;
         bool source_option=false;
         while(option<ip.payload_size) {
@@ -445,6 +448,7 @@ Status handle_ipv6(const EthernetFrame& ethernet) {
     if(icmp[0]==136) {
         if(ip.hop_limit!=255||ip.payload_size<24||zero_ipv6(ip.source)||
            multicast_ipv6(ip.source)||multicast_ipv6(icmp+8)) return Status::Unsupported;
+        if(slaac_pending&&equal_ipv6(icmp+8,slaac_ipv6)) { slaac_duplicate=true;return Status::Success; }
         u64 option=24;
         bool target_option=false;
         u8 target_mac[6]{};
@@ -470,11 +474,11 @@ Status handle_ipv6(const EthernetFrame& ethernet) {
         if(ip.payload_size>sizeof(reply)) return Status::Unsupported;
         for(u32 i=0;i<ip.payload_size;++i) reply[i]=icmp[i];
         reply[0]=129; reply[2]=reply[3]=0;
-        const u16 sum=checksum_ipv6_transport(local_ipv6,ip.source,reply,
+        const u16 sum=checksum_ipv6_transport(ip.destination,ip.source,reply,
                                                static_cast<u32>(ip.payload_size),58);
         put16(reply+2,sum);
         MacAddress peer{}; for(u32 i=0;i<6;++i) peer.bytes[i]=ethernet.source[i];
-        return transmit_ipv6(ip.source,peer,58,reply,static_cast<u16>(ip.payload_size));
+        return transmit_ipv6_from(ip.destination,ip.source,peer,58,reply,static_cast<u16>(ip.payload_size));
     }
     return Status::Unsupported;
 }
@@ -1621,6 +1625,9 @@ bool initialize(u32 ipv4) {
     local_ipv6[13]=local_mac.bytes[3]; local_ipv6[14]=local_mac.bytes[4];
     local_ipv6[15]=local_mac.bytes[5];
     ipv6_configured=true;
+    slaac_pending=false;slaac_configured=false;slaac_duplicate=false;slaac_deprecated=false;
+    slaac_dad_deadline=slaac_valid_until=slaac_preferred_until=0;
+    for(u32 i=0;i<16;++i) slaac_ipv6[i]=0;
     for(auto& item:tcp_listeners) item={};
     for(auto& item:tcp6_listeners) item={};
     for(auto& item:tcp_connections) item={};
@@ -1668,10 +1675,11 @@ Status send_udp_ipv6(const u8 destination[16],const MacAddress& destination_mac,
     put16(datagram+4,static_cast<u16>(8+size));
     const auto* input=static_cast<const u8*>(payload);
     for(u16 i=0;i<size;++i) datagram[8+i]=input[i];
-    u16 sum=checksum_ipv6_transport(local_ipv6,destination,datagram,8U+size,17);
+    const u8* source_ipv6=select_ipv6_source(destination);
+    u16 sum=checksum_ipv6_transport(source_ipv6,destination,datagram,8U+size,17);
     if(!sum) sum=0xFFFF;
     put16(datagram+6,sum);
-    const Status result=transmit_ipv6(destination,destination_mac,17,datagram,static_cast<u16>(8+size));
+    const Status result=transmit_ipv6_from(source_ipv6,destination,destination_mac,17,datagram,static_cast<u16>(8+size));
     if(result==Status::Success) ++counters.udp_datagrams_sent;
     return result;
 }
@@ -2458,6 +2466,7 @@ Status poll(u32 budget, u32* processed) {
     if (!active) return Status::NotInitialized;
     if (!processed || !budget) return Status::InvalidArgument;
     *processed = 0;
+    poll_slaac();
     poll_tcp_retransmissions();
     u8 frame[2048]{};
     while (*processed < budget) {
@@ -2473,6 +2482,7 @@ Status poll(u32 budget, u32* processed) {
         ++counters.frames_received;
         (void)handle_frame(frame, length);
     }
+    poll_slaac();
     poll_tcp_retransmissions();
     return *processed ? Status::Success : Status::NoFrame;
 }
