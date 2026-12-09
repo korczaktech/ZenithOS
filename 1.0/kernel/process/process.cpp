@@ -180,14 +180,30 @@ u64 current_principal_id() {
     Record* record = find_thread(kernel::scheduler::current_thread().id);
     return record ? record->info.principal_id : 0;
 }
-namespace {
-bool copy_user_memory(u64 process_id,u64 user_address,void* kernel_buffer,u64 size,bool to_user) {
-    if(!ready||!process_id||(!kernel_buffer&&size)||size>65536U||
-       user_address>=0x0000800000000000ULL||
-       size>0x0000800000000000ULL-user_address) return false;
+bool validate_user_buffer(u64 process_id,u64 address,u64 size,bool writable) {
+    if(!ready||!process_id||size>65536U||address>=0x0000800000000000ULL||
+       size>0x0000800000000000ULL-address) return false;
     Record* record=find(process_id);
     if(!record||record->info.state==State::Exited||record->info.state==State::Faulted||
        record->info.state==State::Reaped) return false;
+    u64 checked=0;
+    while(checked<size) {
+        const u64 current=address+checked,page=current&~4095ULL;
+        u32 index=0;
+        while(index<record->page_count&&record->virtual_pages[index]!=page) ++index;
+        if(index==record->page_count||(writable&&(record->page_permissions[index]&1U)==0))
+            return false;
+        const u64 offset=current&4095ULL;
+        const u64 chunk=(size-checked)<(4096U-offset)?(size-checked):(4096U-offset);
+        checked+=chunk;
+    }
+    return true;
+}
+namespace {
+bool copy_user_memory(u64 process_id,u64 user_address,void* kernel_buffer,u64 size,bool to_user) {
+    if((!kernel_buffer&&size)||!validate_user_buffer(process_id,user_address,size,to_user)) return false;
+    Record* record=find(process_id);
+    if(!record) return false;
     auto* bytes=static_cast<u8*>(kernel_buffer);
     u64 copied=0;
     while(copied<size) {
