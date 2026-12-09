@@ -407,6 +407,38 @@ int main(){
  const u8 socket_reply[2]={'o','k'};
  ok&=expect(network::interface::socket_send(99,accepted_socket,socket_reply,sizeof(socket_reply))==
       network::interface::Status::Success,"accepted TCP socket transmits stream data");
+ u8 full_segment[1460]{};
+ u8 fill_frame[14+20+20+1460]{};
+ u32 receive_sequence=0x5004;
+ for(u32 chunk=0;chunk<3;++chunk) {
+     const u16 chunk_size=chunk<2?1460:1176;
+     const u16 frame_size=build_tcp_payload_frame(fill_frame,peer_ip,local_ip,50002,4243,
+         receive_sequence,socket_synack+3,0x18,full_segment,chunk_size);
+     queue_frame(fill_frame,frame_size);processed=0;(void)network::interface::poll(4,&processed);
+     receive_sequence+=chunk_size;
+ }
+ ok&=expect(read_be16(transmitted_frame+48)==0,
+      "TCP socket advertises zero receive window when its stream buffer is full");
+ u8 drained[4096]{};u16 drained_size=0;
+ ok&=expect(network::interface::socket_receive(99,accepted_socket,drained,sizeof(drained),
+      &drained_size,nullptr)==network::interface::Status::Success&&drained_size==4096,
+      "TCP socket drains the full receive queue");
+ test_ticks++;processed=0;(void)network::interface::poll(4,&processed);
+ ok&=expect(read_be16(transmitted_frame+48)==4096,
+      "TCP socket advertises reopened receive window after application read");
+ u8 peer_fin[54]{};
+ build_tcp_frame(peer_fin,peer_ip,local_ip,50002,4243,receive_sequence,socket_synack+3,0x11);
+ queue_frame(peer_fin,sizeof(peer_fin));processed=0;(void)network::interface::poll(4,&processed);
+ u16 eof_size=99;
+ ok&=expect(network::interface::socket_receive(99,accepted_socket,drained,sizeof(drained),
+      &eof_size,nullptr)==network::interface::Status::Success&&eof_size==0,
+      "TCP peer FIN is exposed to the socket as end-of-stream");
+ ok&=expect(network::interface::socket_send(99,accepted_socket,socket_reply,sizeof(socket_reply))==
+      network::interface::Status::Success,
+      "TCP socket can still send after peer half-close");
+ ok&=expect(network::interface::socket_shutdown_write(99,accepted_socket)==network::interface::Status::Success&&
+      (transmitted_frame[47]&0x01U),
+      "TCP socket performs local write-half shutdown with FIN");
  ok&=expect(network::interface::socket_close(99,accepted_socket)==network::interface::Status::Success&&
       network::interface::socket_close(99,tcp_listener)==network::interface::Status::Success,
       "TCP accepted socket and listener close cleanly");
