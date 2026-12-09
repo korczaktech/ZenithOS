@@ -516,11 +516,22 @@ int main(){
  for(u32 i=0;i<16;++i){ra_ip[8+i]=router6[i];ra_ip[24+i]=all_nodes6[i];}
  u8* ra=ra_ip+40;ra[0]=134;ra[1]=0;ra[4]=64;put16(ra+6,1);
  ra[16]=1;ra[17]=1;for(u32 i=0;i<6;++i)ra[18+i]=peer_mac.bytes[i];
- ra[24]=3;ra[25]=4;ra[26]=64;ra[27]=0x80;put32(ra+28,1);put32(ra+32,1);
+ ra[24]=3;ra[25]=4;ra[26]=64;ra[27]=0xC0;put32(ra+28,60);put32(ra+32,30);
  for(u32 i=0;i<16;++i)ra[40+i]=advertised_prefix6[i];
  put16(ra+2,ipv6_checksum(router6,all_nodes6,ra,56,58));
  queue_frame(router_advertisement,sizeof(router_advertisement));processed=0;
  (void)network::interface::poll(4,&processed);
+ u8 expected_slaac[16]{};
+ for(u32 i=0;i<8;++i) expected_slaac[i]=advertised_prefix6[i];
+ expected_slaac[8]=static_cast<u8>(device_mac.bytes[0]^0x02U);
+ expected_slaac[9]=device_mac.bytes[1];expected_slaac[10]=device_mac.bytes[2];
+ expected_slaac[11]=0xFF;expected_slaac[12]=0xFE;
+ expected_slaac[13]=device_mac.bytes[3];expected_slaac[14]=device_mac.bytes[4];expected_slaac[15]=device_mac.bytes[5];
+ bool dad_source_zero=true;for(u32 i=0;i<16;++i) if(transmitted_frame[22+i]) dad_source_zero=false;
+ bool dad_target_matches=transmitted_frame[54]==135;
+ for(u32 i=0;i<16;++i) if(transmitted_frame[62+i]!=expected_slaac[i]) dad_target_matches=false;
+ ok&=expect(dad_source_zero&&dad_target_matches,
+      "IPv6 autonomous prefix starts Duplicate Address Detection with an unspecified-source NS");
  u8 route6_next_hop[16]{};
  const u8 outside6[16]={0x20,0x01,0x0D,0xB8,0,3,0,0,0,0,0,0,0,0,0,1};
  bool route6_default_matches=network::interface::lookup_ipv6_route(outside6,route6_next_hop);
@@ -534,13 +545,26 @@ int main(){
  bool router_mac_matches=network::interface::ipv6_neighbor_mac(router6,&router_mac);
  for(u32 i=0;i<6;++i) if(router_mac.bytes[i]!=peer_mac.bytes[i]) router_mac_matches=false;
  ok&=expect(router_mac_matches,"IPv6 router advertisement populates neighbor link-layer cache");
- test_ticks+=101;
+ test_ticks+=101;processed=0;(void)network::interface::poll(4,&processed);
+ const u8 slaac_payload[1]={'s'};
+ ok&=expect(network::interface::send_udp_ipv6(outside6,peer_mac,5353,5353,slaac_payload,1)==
+      network::interface::Status::Success&&
+      network::parse_ethernet(transmitted_frame,transmitted_length,&ethernet)==network::Status::Success&&
+      network::parse_ipv6(ethernet.payload,ethernet.payload_size,&out6)==network::Status::Success,
+      "SLAAC address becomes available after DAD");
+ bool slaac_source_matches=true;
+ for(u32 i=0;i<16;++i) if(out6.source[i]!=expected_slaac[i]) slaac_source_matches=false;
+ ok&=expect(slaac_source_matches,"SLAAC address is selected for global IPv6 traffic");
  bool route6_expired=network::interface::lookup_ipv6_route(outside6,route6_next_hop);
  for(u32 i=0;i<16;++i) if(route6_next_hop[i]!=outside6[i]) route6_expired=false;
  ok&=expect(route6_expired,"IPv6 router and prefix routes expire at advertised lifetimes");
+ bool prefix6_still_valid=network::interface::lookup_ipv6_route(onlink6,route6_next_hop);
+ for(u32 i=0;i<16;++i) if(route6_next_hop[i]!=onlink6[i]) prefix6_still_valid=false;
+ ok&=expect(prefix6_still_valid,"IPv6 on-link prefix remains valid after shorter router lifetime");
+ test_ticks+=6000;processed=0;(void)network::interface::poll(4,&processed);
  bool prefix6_expired=network::interface::lookup_ipv6_route(onlink6,route6_next_hop);
  for(u32 i=0;i<16;++i) if(route6_next_hop[i]!=onlink6[i]) prefix6_expired=false;
- ok&=expect(prefix6_expired,"IPv6 on-link prefix route expires with valid lifetime");
+ ok&=expect(prefix6_expired,"IPv6 on-link prefix route expires with PIO valid lifetime");
  u32 orphan_socket=0;
  ok&=expect(network::interface::socket_open(100,network::interface::SocketFamily::IPv4,
       network::interface::SocketType::Datagram,&orphan_socket)==network::interface::Status::Success&&
