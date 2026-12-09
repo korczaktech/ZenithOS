@@ -486,5 +486,13 @@ int main(){
  bool router_mac_matches=network::interface::ipv6_neighbor_mac(router6,&router_mac);
  for(u32 i=0;i<6;++i) if(router_mac.bytes[i]!=peer_mac.bytes[i]) router_mac_matches=false;
  ok&=expect(router_mac_matches,"IPv6 router advertisement populates neighbor link-layer cache");
+ u32 orphan_socket=0;
+ ok&=expect(network::interface::socket_open(100,network::interface::SocketFamily::IPv4,
+      network::interface::SocketType::Datagram,&orphan_socket)==network::interface::Status::Success&&
+      network::interface::socket_bind(100,orphan_socket,5566)==network::interface::Status::Success,
+      "create process-owned socket for teardown test");
+ ok&=expect(network::interface::close_process_sockets(100)==1&&
+      network::interface::socket_close(100,orphan_socket)==network::interface::Status::Unsupported,
+      "process teardown releases all owned sockets and UDP bindings");
  return ok?0:1;
 }
