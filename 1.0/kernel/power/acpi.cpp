@@ -248,6 +248,215 @@ Status find_aml_value(const void* table,u64 available,const char name[4],AmlPack
     }
     return Status::Unsupported;
 }
+struct AmlRegion { char name[4];u8 space;u64 base,length; };
+struct AmlField { char name[4];u8 space,bit_offset,bit_width;u64 address; };
+struct AmlNamespace { AmlRegion regions[32];u8 region_count;AmlField fields[64];u8 field_count; };
+bool aml_decode_field_length(const u8* data,u64 available,u64* bits,u8* encoded) {
+    if(!data||!available||!bits||!encoded) return false;
+    const u8 lead=data[0],following=lead>>6;
+    if(1U+following>available) return false;
+    u64 value=following?(lead&0x0FU):(lead&0x3FU);
+    for(u8 i=0;i<following;++i) value|=static_cast<u64>(data[1+i])<<(4U+8U*i);
+    *bits=value;*encoded=static_cast<u8>(1U+following);
+    return true;
+}
+bool aml_read_name(const u8* data,u64 limit,u64* position,char output[4]) {
+    if(!data||!position||!output) return false;
+    u64 pos=*position;
+    if(pos<limit&&data[pos]==0x5C) ++pos;
+    while(pos<limit&&data[pos]==0x5E) ++pos;
+    if(pos>=limit) return false;
+    u8 segments=1;
+    if(data[pos]==0x2E) { ++pos;segments=2; }
+    else if(data[pos]==0x2F) { ++pos;if(pos>=limit)return false;segments=data[pos++]; }
+    else if(data[pos]==0x00) { ++pos;segments=0; }
+    if(!segments||static_cast<u64>(segments)*4U>limit-pos) return false;
+    for(u32 n=0;n<4;++n) output[n]=0;
+    for(u8 i=0;i<segments;++i) {
+        if(i+1U==segments) for(u32 n=0;n<4;++n) output[n]=static_cast<char>(data[pos+n]);
+        pos+=4;
+    }
+    *position=pos;
+    return true;
+}
+bool aml_collect_namespace(const u8* bytes,u64 length,AmlNamespace* space) {
+    if(!bytes||!space) return false;
+    *space={};
+    for(u64 offset=36;offset+2<length;++offset) {
+        if(bytes[offset]==0x5B&&bytes[offset+1]==0x80) {
+            u64 pos=offset+2;char name[4]{};
+            if(!aml_read_name(bytes,length,&pos,name)||pos>=length) continue;
+            const u8 address_space=bytes[pos++];
+            AmlScalar base{},region_length{};
+            if(!aml_scalar(bytes,length,&pos,&base)||!aml_scalar(bytes,length,&pos,&region_length)||
+               base.type!=AmlScalarType::Integer||region_length.type!=AmlScalarType::Integer||
+               !region_length.integer||space->region_count>=32) continue;
+            AmlRegion& region=space->regions[space->region_count++];
+            for(u32 n=0;n<4;++n) region.name[n]=name[n];
+            region.space=address_space;region.base=base.integer;region.length=region_length.integer;
+            offset=pos-1;
+            continue;
+        }
+        if(bytes[offset]!=0x5B||bytes[offset+1]!=0x81) continue;
+        const u64 package_start=offset+2;u64 package_length=0;u8 encoded=0;
+        if(!aml_package_length(bytes+package_start,length-package_start,&package_length,&encoded)) continue;
+        const u64 package_end=package_start+package_length;
+        u64 pos=package_start+encoded;char region_name[4]{};
+        if(!aml_read_name(bytes,package_end,&pos,region_name)||pos>=package_end) continue;
+        ++pos; // FieldFlags
+        AmlRegion* region=nullptr;
+        for(u8 i=0;i<space->region_count;++i) {
+            bool match=true;for(u32 n=0;n<4;++n) if(space->regions[i].name[n]!=region_name[n]) match=false;
+            if(match) { region=&space->regions[i];break; }
+        }
+        u64 bit_offset=0;
+        while(pos<package_end) {
+            const u8 opcode=bytes[pos];
+            if(opcode==0x00) {
+                ++pos;u64 bits=0;u8 count=0;
+                if(!aml_decode_field_length(bytes+pos,package_end-pos,&bits,&count)) break;
+                pos+=count;if(bits>0xFFFFFFFFULL-bit_offset) break;bit_offset+=bits;continue;
+            }
+            if(opcode==0x01) { if(package_end-pos<3) break;pos+=3;continue; }
+            if(opcode==0x02) break; // ConnectField requires Buffer/ResourceTemplate evaluation.
+            if(opcode==0x03) { if(package_end-pos<4) break;pos+=4;continue; }
+            if(package_end-pos<5) break;
+            char field_name[4];for(u32 n=0;n<4;++n) field_name[n]=static_cast<char>(bytes[pos+n]);
+            pos+=4;u64 bits=0;u8 count=0;
+            if(!aml_decode_field_length(bytes+pos,package_end-pos,&bits,&count)) break;
+            pos+=count;
+            if(region&&bits&&bits<=64&&bit_offset<=region->length*8U&&
+               bits<=region->length*8U-bit_offset&&space->field_count<64) {
+                AmlField& field=space->fields[space->field_count++];
+                for(u32 n=0;n<4;++n) field.name[n]=field_name[n];
+                field.space=region->space;
+                field.address=region->base+(bit_offset>>3);
+                field.bit_offset=static_cast<u8>(bit_offset&7U);
+                field.bit_width=static_cast<u8>(bits);
+            }
+            if(bits>0xFFFFFFFFULL-bit_offset) break;
+            bit_offset+=bits;
+        }
+        offset=package_end-1;
+    }
+    return true;
+}
+bool aml_read_field(const AmlNamespace& space,const AmlIo* io,const char name[4],AmlScalar* output) {
+    if(!io||!io->read||!name||!output) return false;
+    for(u8 i=0;i<space.field_count;++i) {
+        const AmlField& field=space.fields[i];bool match=true;
+        for(u32 n=0;n<4;++n) if(field.name[n]!=name[n]) match=false;
+        if(!match) continue;
+        u64 value=0;
+        if(!io->read(io->context,field.space,field.address,field.bit_offset,field.bit_width,&value))
+            return false;
+        *output={};output->type=AmlScalarType::Integer;output->integer=value;
+        return true;
+    }
+    return false;
+}
+bool aml_eval_term(const u8* bytes,u64 limit,u64* position,const AmlNamespace& space,
+                   const AmlIo* io,AmlScalar* scalar,AmlPackage* package) {
+    if(!bytes||!position||*position>=limit||!scalar||!package) return false;
+    const u8 opcode=bytes[*position];
+    *package={};
+    if(opcode==0x12) {
+        ++*position;u64 length=0;u8 encoded=0;
+        if(!aml_package_length(bytes+*position,limit-*position,&length,&encoded)) return false;
+        const u64 start=*position,end=start+length;
+        *position+=encoded;if(*position>=end) return false;
+        const u8 count=bytes[(*position)++];if(count>16) return false;
+        package->count=count;
+        for(u8 i=0;i<count;++i) {
+            AmlPackage nested{};AmlScalar value{};
+            if(!aml_eval_term(bytes,end,position,space,io,&value,&nested)||nested.count) return false;
+            package->elements[i]=value;
+        }
+        if(*position>end) return false;
+        *position=end;*scalar={};return true;
+    }
+    if(opcode==0x00||opcode==0x01||opcode==0xFF||opcode==0x0A||opcode==0x0B||
+       opcode==0x0C||opcode==0x0E||opcode==0x0D) {
+        if(!aml_scalar(bytes,limit,position,scalar)) return false;
+        return true;
+    }
+    char name[4]{};u64 name_pos=*position;
+    if(!aml_read_name(bytes,limit,&name_pos,name)||
+       !aml_read_field(space,io,name,scalar)) return false;
+    *position=name_pos;return true;
+}
+bool aml_eval_method_body(const u8* bytes,u64 start,u64 end,const AmlNamespace& space,
+                          const AmlIo* io,AmlPackage* output) {
+    u64 pos=start;
+    while(pos<end) {
+        const u8 opcode=bytes[pos++];
+        if(opcode==0xA4) {
+            AmlScalar scalar{};AmlPackage package{};
+            if(!aml_eval_term(bytes,end,&pos,space,io,&scalar,&package)) return false;
+            if(package.count) *output=package;
+            else { *output={};output->count=1;output->elements[0]=scalar; }
+            return true;
+        }
+        if(opcode==0xA3) continue; // Noop.
+        return false;
+    }
+    return false;
+}
+Status evaluate_aml_dynamic(const void* table,u64 available,const char name[4],
+                            const AmlIo* io,AmlPackage* output) {
+    if(!table||!name||!output||!io||!io->read) return Status::Unsupported;
+    SdtInfo info{};const Status validation=validate_sdt(table,available,nullptr,&info);
+    if(validation!=Status::Success) return validation;
+    const auto* bytes=static_cast<const u8*>(table);
+    if(!equal(bytes,"DSDT")&&!equal(bytes,"SSDT")) return Status::BadSignature;
+    AmlNamespace space{};
+    if(!aml_collect_namespace(bytes,info.length,&space)) return Status::Malformed;
+    for(u64 offset=36;offset+2<info.length;++offset) {
+        if(bytes[offset]!=0x14) continue;
+        u64 length=0;u8 encoded=0;
+        if(!aml_package_length(bytes+offset+1,info.length-offset-1,&length,&encoded)) continue;
+        const u64 package_start=offset+1,end=package_start+length;
+        u64 pos=package_start+encoded;char method_name[4]{};
+        if(!aml_read_name(bytes,end,&pos,method_name)||pos>=end) continue;
+        const u8 flags=bytes[pos++];
+        if((flags&7U)!=0) { offset=end-1;continue; }
+        bool match=true;for(u32 n=0;n<4;++n) if(method_name[n]!=name[n]) match=false;
+        if(match) return aml_eval_method_body(bytes,pos,end,space,io,output)?
+            Status::Success:Status::Unsupported;
+        offset=end-1;
+    }
+    return Status::Unsupported;
+}
+bool platform_aml_read(void*,u8 address_space,u64 address,u8 bit_offset,u8 bit_width,u64* output) {
+    if(!output||!bit_width||bit_width>64||bit_offset>7) return false;
+    const u32 byte_count=(static_cast<u32>(bit_offset)+bit_width+7U)/8U;
+    if(!byte_count||byte_count>8) return false;
+    u64 raw=0;
+    if(address_space==1) {
+        if(address>0xFFFFU||byte_count>0x10000U-address||byte_count>4) return false;
+        if(byte_count==1) { u8 value=0;asm volatile("inb %1,%0":"=a"(value):"Nd"(static_cast<u16>(address)));raw=value; }
+        else if(byte_count<=2) { u16 value=0;asm volatile("inw %1,%0":"=a"(value):"Nd"(static_cast<u16>(address)));raw=value; }
+        else { u32 value=0;asm volatile("inl %1,%0":"=a"(value):"Nd"(static_cast<u16>(address)));raw=value; }
+    } else if(address_space==0) {
+        if(address>mm::virtual_memory::kPhysicalAddressMask) return false;
+        constexpr u64 virtual_base=0xFFFFC00000090000ULL;
+        const u64 page=address&~(mm::virtual_memory::kPageSize-1);
+        const u64 offset=address&(mm::virtual_memory::kPageSize-1);
+        const bool two=offset+byte_count>mm::virtual_memory::kPageSize;
+        if(!mm::virtual_memory::map_kernel_mmio_page(virtual_base,page)) return false;
+        if(two&&!mm::virtual_memory::map_kernel_mmio_page(virtual_base+mm::virtual_memory::kPageSize,
+              page+mm::virtual_memory::kPageSize)) {
+            (void)mm::virtual_memory::unmap_kernel_mmio_page(virtual_base);return false;
+        }
+        auto* source=reinterpret_cast<volatile u8*>(virtual_base+offset);
+        for(u32 i=0;i<byte_count;++i) raw|=static_cast<u64>(source[i])<<(8U*i);
+        (void)mm::virtual_memory::unmap_kernel_mmio_page(virtual_base);
+        if(two) (void)mm::virtual_memory::unmap_kernel_mmio_page(virtual_base+mm::virtual_memory::kPageSize);
+    } else return false; // EC/SMBus require a registered address-space handler.
+    raw>>=bit_offset;
+    if(bit_width<64) raw&=(1ULL<<bit_width)-1ULL;
+    *output=raw;return true;
+}
 void copy_aml_string(char output[32],const AmlScalar& value) {
     for(u32 i=0;i<32;++i) output[i]=value.type==AmlScalarType::String?value.string[i]:0;
 }
