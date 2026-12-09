@@ -543,11 +543,11 @@ Status transmit_tcp(u32 destination_ip,const MacAddress& destination_mac,
     return Status::Success;
 }
 
-Status transmit_tcp_ipv6(const u8 destination_ip[16],const MacAddress& destination_mac,
+Status transmit_tcp_ipv6(const u8 source_ip[16],const u8 destination_ip[16],const MacAddress& destination_mac,
                          u16 source_port,u16 destination_port,u32 sequence,u32 acknowledgement,
                          u8 flags,const void* payload,u16 payload_size,
                          const u8* options=nullptr,u8 options_size=0,u16 advertised_window=kTcpReceiveWindow) {
-    if(!destination_ip||(!payload&&payload_size)||payload_size>1460||options_size>40||
+    if(!source_ip||!destination_ip||(!payload&&payload_size)||payload_size>1460||options_size>40||
        (options_size%4)!=0||(!options&&options_size)) return Status::InvalidArgument;
     const u16 header_size=static_cast<u16>(20U+options_size);
     u8 output[14+40+60+1460]{};
@@ -555,14 +555,14 @@ Status transmit_tcp_ipv6(const u8 destination_ip[16],const MacAddress& destinati
     put16(output+12,0x86DD);
     u8* ip=output+14;u8* tcp=ip+40;
     ip[0]=0x60;put16(ip+4,static_cast<u16>(header_size+payload_size));ip[6]=6;ip[7]=64;
-    for(u32 i=0;i<16;++i){ip[8+i]=local_ipv6[i];ip[24+i]=destination_ip[i];}
+    for(u32 i=0;i<16;++i){ip[8+i]=source_ip[i];ip[24+i]=destination_ip[i];}
     put16(tcp,source_port);put16(tcp+2,destination_port);
     put32(tcp+4,sequence);put32(tcp+8,acknowledgement);
     tcp[12]=static_cast<u8>((header_size/4U)<<4);tcp[13]=flags;put16(tcp+14,advertised_window);
     for(u8 n=0;n<options_size;++n)tcp[20+n]=options[n];
     const auto* input=static_cast<const u8*>(payload);
     for(u16 n=0;n<payload_size;++n)tcp[header_size+n]=input[n];
-    put16(tcp+16,checksum_ipv6_transport(local_ipv6,destination_ip,tcp,header_size+payload_size,6));
+    put16(tcp+16,checksum_ipv6_transport(source_ip,destination_ip,tcp,header_size+payload_size,6));
     const u16 frame_size=static_cast<u16>(14+40+header_size+payload_size);
     if(drivers::network::e1000::send(output,frame_size)!=drivers::network::e1000::Status::Success)
         return Status::DeviceError;
@@ -595,7 +595,7 @@ Status transmit_tcp_connection(const TcpConnection& connection,u32 sequence,u32 
         option_size=12;
     }
     if(connection.ipv6)
-        return transmit_tcp_ipv6(connection.remote_ipv6,connection.remote_mac,
+        return transmit_tcp_ipv6(connection.local_ipv6,connection.remote_ipv6,connection.remote_mac,
                                  connection.local_port,connection.remote_port,sequence,
                                  acknowledgement,flags,payload,payload_size,
                                  option_size?options:nullptr,option_size,current_tcp_receive_window(connection));
@@ -1106,7 +1106,7 @@ Status handle_tcp_ipv6(const EthernetFrame& ethernet,const Ipv6Packet& ip) {
         for(auto& item:tcp6_listeners)
             if(item.handler&&item.port==segment.destination_port) { listener=&item;break; }
         if(!listener) {
-            (void)transmit_tcp_ipv6(ip.source,peer,segment.destination_port,segment.source_port,
+            (void)transmit_tcp_ipv6(ip.destination,ip.source,peer,segment.destination_port,segment.source_port,
                                     0,segment.sequence+1,0x14,nullptr,0);
             return Status::Unsupported;
         }
@@ -1903,7 +1903,7 @@ Status send_tcp_ipv6(u16 local_port,const u8 remote_ip[16],u16 remote_port,
         const u16 chunk=static_cast<u16>((static_cast<u32>(size)-offset)>1460U?
                                          1460U:(static_cast<u32>(size)-offset));
         const u32 sequence=connection->local_sequence;
-        const Status result=transmit_tcp_ipv6(remote_ip,connection->remote_mac,local_port,remote_port,
+        const Status result=transmit_tcp_ipv6(connection->local_ipv6,remote_ip,connection->remote_mac,local_port,remote_port,
                                               sequence,connection->remote_sequence,0x18,
                                               bytes+offset,chunk);
         if(result!=Status::Success) return result;
