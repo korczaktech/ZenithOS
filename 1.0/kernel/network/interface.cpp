@@ -1027,9 +1027,21 @@ Status handle_tcp_ipv6(const EthernetFrame& ethernet,const Ipv6Packet& ip) {
         return Status::Success;
     }
     if(connection->state!=TcpConnectionState::Established) return Status::Unsupported;
+    if(connection->timestamps_negotiated&&tcp_options.has_timestamps)
+        connection->peer_timestamp=tcp_options.timestamp_value;
     if(ack) {
-        if(static_cast<i32>(segment.acknowledgement-connection->local_sequence)>0)
-            return Status::Unsupported;
+        if(static_cast<i32>(segment.acknowledgement-connection->local_sequence)>0) {
+            if(!connection->persist_probe_active||
+               segment.acknowledgement!=connection->local_sequence+1U)
+                return Status::Unsupported;
+            ++connection->local_sequence;
+            if(connection->pending_offset<connection->pending_size) ++connection->pending_offset;
+            connection->persist_probe_active=false;
+            if(connection->pending_offset==connection->pending_size) {
+                connection->pending_offset=0;connection->pending_size=0;
+            }
+        }
+        if(segment.window) connection->persist_probe_active=false;
         connection->peer_window=static_cast<u32>(segment.window) <<
             (connection->window_scaling_negotiated?connection->peer_window_scale:0);
         apply_tcp_sack(*connection,tcp_options);
