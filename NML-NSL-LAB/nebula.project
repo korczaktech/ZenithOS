@@ -1,0 +1,8 @@
+format=nebula-project-v1
+entry=src/main.nbx
+nml=ui/laboratory.nml
+nsl=styles/laboratory.nsl
+style_ir=2
+output=build
+runtime=integrated
+binding=ui/laboratory.nml|styles/laboratory.nsl|painel_principal|titulo_lab|texto|-|-|1280|800|paisagem|1000
