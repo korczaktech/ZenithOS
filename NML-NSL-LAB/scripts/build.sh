@@ -14,6 +14,9 @@ fail() { printf 'LAB-BUILD-ERROR: %s\n' "$*" >&2; exit 1; }
 [[ -x "$NEBULA_BOOTSTRAP" ]] || fail "Bootstrap Stage2 do Nebula não encontrado: $NEBULA_BOOTSTRAP"
 command -v "$CC" >/dev/null 2>&1 || fail "Compilador C não encontrado: $CC"
 command -v sdl2-config >/dev/null 2>&1 || fail "SDL2 ausente. Instale com: sudo apt install libsdl2-dev"
+command -v python3 >/dev/null 2>&1 || fail "Python 3 ausente. Instale com: sudo apt install python3."
+command -v file >/dev/null 2>&1 || fail "Utilitário file ausente. Instale com: sudo apt install file."
+command -v ldd >/dev/null 2>&1 || fail "Utilitário ldd ausente; verifique a instalação de libc-bin."
 
 LAB_NATIVE_ENGINES="${LAB_NATIVE_ENGINES:-auto}"
 tem_motores_nativos_completos() {
