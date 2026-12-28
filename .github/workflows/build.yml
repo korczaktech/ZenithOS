@@ -21,10 +21,18 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang lld nasm cmake ninja-build qemu-system-x86 ovmf gdb dosfstools mtools python3
+      - name: Install Nebula compiler
+        run: |
+          curl -fsSl https://raw.githubusercontent.com/korczaktech/Nebula/main/scripts/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Build native NML demo ELF
+        run: |
+          git clone --depth 1 https://github.com/korczaktech/Nebula-Markup-Language.git "$RUNNER_TEMP/NML"
+          bash tools/build_nml_demo.sh "$RUNNER_TEMP/NML" "$RUNNER_TEMP/nml-demo.elf"
       - name: Report toolchain
         run: bash scripts/toolchain-info.sh
       - name: Configure
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DZENITH_NML_DEMO_ELF="$RUNNER_TEMP/nml-demo.elf"
       - name: Build
         run: cmake --build build --parallel 2
       - name: Validate binary formats
