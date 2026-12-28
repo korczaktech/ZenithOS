@@ -43,7 +43,7 @@ NSL_REPO="$HOME/Nebula-Stylish-Language" \
 bash NML-NSL-LAB/scripts/build.sh
 ```
 
-O script recompila o compilador Nebula a partir do Stage2 para incorporar o backend SDL2 opcional, compila as CLIs NML/NSL, executa o orquestrador de integração e gera o executável Linux. Durante o build, também prepara na pasta de módulos do aplicativo os módulos padrão `sistema` e `runtime_texto` a partir do submódulo Nebula fixado pelo NSL, além do adaptador `zenith_graphics` do NML; essas cópias são ignoradas pelo Git.
+O script recompila o compilador Nebula a partir do Stage2 para incorporar o backend SDL2 opcional, compila as CLIs NML/NSL, executa o orquestrador de integração e gera o executável Linux. Durante o build, também prepara na pasta de módulos do aplicativo os módulos padrão `sistema` e `runtime_texto` a partir da biblioteca padrão atual do Nebula, além do adaptador `zenith_graphics` do NML; essas cópias são ignoradas pelo Git.
 
 Artefato final:
 
