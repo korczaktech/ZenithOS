@@ -81,6 +81,7 @@ struct TcpConnection {
     TcpConnectionState state;
     u32 remote_ipv4;
     u8 remote_ipv6[16];
+    u8 local_ipv6[16];
     bool ipv6;
     MacAddress remote_mac;
     u16 local_port;
