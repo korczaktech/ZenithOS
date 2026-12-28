@@ -68,6 +68,29 @@ funcao criar_pedido_estilo(
     );
 };
 
+funcao resolver_botao_alvo(
+    hit: NmlGraphicsHitResult,
+    id_interacao: u64,
+    id_layout: u64,
+    id_recursos: u64,
+    id_rotulo_interacao: u64,
+    id_rotulo_layout: u64,
+    id_rotulo_recursos: u64
+) -> u64: {
+    se (nao hit.found): { retornar 0; };
+    se (hit.element_id == id_interacao ou hit.element_id == id_rotulo_interacao): {
+        retornar id_interacao;
+    };
+    se (hit.element_id == id_layout ou hit.element_id == id_rotulo_layout): {
+        retornar id_layout;
+    };
+    se (hit.element_id == id_recursos ou hit.element_id == id_rotulo_recursos): {
+        retornar id_recursos;
+    };
+    se (hit.tag == "botao"): { retornar hit.element_id; };
+    retornar 0;
+};
+
 funcao gerar_estilos(
     largura: u64,
     altura: u64,
@@ -461,8 +484,12 @@ publico funcao principal() -> i32: {
                             var hit_down: NmlGraphicsHitResult = nml_graphics_hit_test(
                                 frame.layout, frame.graphics, entrada[2], entrada[3]
                             );
-                            se (hit_down.found e hit_down.tag == "botao"): {
-                                pressionado_id = hit_down.element_id;
+                            var alvo_down: u64 = resolver_botao_alvo(
+                                hit_down, id_botao_interacao, id_botao_layout, id_botao_recursos,
+                                id_rotulo_interacao, id_rotulo_layout, id_rotulo_recursos
+                            );
+                            se (alvo_down != 0): {
+                                pressionado_id = alvo_down;
                                 foco_id = hit_down.element_id;
                                 estilo = gerar_estilos(
                                     largura_layout, altura, pressionado_id, hover_id, estilo.generation,
@@ -482,7 +509,11 @@ publico funcao principal() -> i32: {
                                 var hit_up: NmlGraphicsHitResult = nml_graphics_hit_test(
                                     frame.layout, frame.graphics, entrada[2], entrada[3]
                                 );
-                                se (pressionado_id != 0 e hit_up.found e hit_up.element_id == pressionado_id): {
+                                var alvo_up: u64 = resolver_botao_alvo(
+                                    hit_up, id_botao_interacao, id_botao_layout, id_botao_recursos,
+                                    id_rotulo_interacao, id_rotulo_layout, id_rotulo_recursos
+                                );
+                                se (pressionado_id != 0 e alvo_up == pressionado_id): {
                                     var payload: texto = "Interacao: evento concluido";
                                     se (pressionado_id == id_botao_interacao): {
                                         payload = "Interacao: Signals e eventos aprovados";
@@ -527,7 +558,7 @@ publico funcao principal() -> i32: {
                                     };
                                 };
                                 pressionado_id = 0;
-                                hover_id = hit_up.element_id;
+                                hover_id = alvo_up;
                                 estilo = gerar_estilos(
                                     largura_layout, altura, 0, hover_id, estilo.generation,
                                     id_painel, id_titulo, id_subtitulo, id_secao, id_status_interacao,
@@ -545,10 +576,10 @@ publico funcao principal() -> i32: {
                                     var hit_move: NmlGraphicsHitResult = nml_graphics_hit_test(
                                         frame.layout, frame.graphics, entrada[2], entrada[3]
                                     );
-                                    var novo_hover: u64 = 0;
-                                    se (hit_move.found e hit_move.tag == "botao"): {
-                                        novo_hover = hit_move.element_id;
-                                    };
+                                    var novo_hover: u64 = resolver_botao_alvo(
+                                        hit_move, id_botao_interacao, id_botao_layout, id_botao_recursos,
+                                        id_rotulo_interacao, id_rotulo_layout, id_rotulo_recursos
+                                    );
                                     se (novo_hover != hover_id e pressionado_id == 0): {
                                         hover_id = novo_hover;
                                         estilo = gerar_estilos(
