@@ -67,7 +67,7 @@ set +e
   wait_for_marker ZENITH_SPLASH_VISIBLE 150 || exit 1
   capture_screenshot "$PWD/$BUILD_DIR/splash.ppm" || exit 1
 
-  wait_for_marker ZENITH_LOGIN_SCREEN_READY 900 || exit 1
+  wait_for_marker ZENITH_LOGIN_SCREEN_READY 600 || exit 1
   capture_screenshot "$PWD/$BUILD_DIR/login.ppm" || exit 1
 
   # Wait for networking and the Zeus prompt before the remaining smoke tests.
@@ -153,6 +153,8 @@ login = inspect(sys.argv[2])
 if splash == login:
     raise SystemExit("Splash e login produziram a mesma imagem")
 PY
+grep -q ZENITH_SPLASH_VISIBLE "$DEBUG" || { echo "Tela de inicializacao UEFI nao foi exibida:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q ZENITH_LOGIN_SCREEN_READY "$DEBUG" || { echo "Tela de login NML nao foi exibida:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_ZBL_HANDOFF "$DEBUG" || { echo "ZBL não alcançou handoff:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_KERNEL_ENTRY_READY "$DEBUG" || { echo "Kernel não alcançou kernel_main:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_BOOTINFO_PASS "$DEBUG" || { echo "Kernel não validou o ZenithBootInfo:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
@@ -212,7 +214,7 @@ grep -q ZENITH_SYSCALL_SELF_TEST_PASS "$DEBUG" || { echo "Autoteste de syscalls 
 grep -q ZENITH_USERMODE_READY "$DEBUG" || { echo "Ambiente Ring 3 não foi preparado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_USERMODE_SELF_TEST_PASS "$DEBUG" || { echo "Execução/isolamento de processos de usuário falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_FRAMEBUFFER_READY "$DEBUG" || { echo "Framebuffer GOP não foi inicializado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
-grep -q ZENITH_NML_DEMO_OK "$DEBUG" || { echo "Aplicação NML não apresentou frames e concluiu interação:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q ZENITH_NML_DEMO_OK "$DEBUG" || { echo "Aplicacao NML nao apresentou a tela de login:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_VFS_READY "$DEBUG" || { echo "VFS não foi inicializado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_ZENITHFS_SELF_TEST_PASS "$DEBUG" || { echo "Autoteste do ZenithFS falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_SHELL_READY "$DEBUG" || { echo "Shell Zeus não foi inicializado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
