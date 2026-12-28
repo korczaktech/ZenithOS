@@ -3,6 +3,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 
 #define NML_HEAP_SIZE (12u * 1024u * 1024u)
 typedef struct { size_t size; size_t capacity; } NmlAllocHeader;
@@ -11,6 +12,11 @@ static size_t nml_heap_used;
 static int nml_errno_value;
 FILE *stderr = (FILE *)0;
 FILE *stdout = (FILE *)0;
+
+/* Freestanding stubs for the generated PGO epilogue. */
+clock_t clock(void) { return (clock_t)0; }
+int atexit(void (*handler)(void)) { (void)handler; return 0; }
+char *getenv(const char *name) { (void)name; return NULL; }
 
 static size_t nml_align(size_t n) { return (n + 15u) & ~(size_t)15u; }
 void *malloc(size_t size) {
