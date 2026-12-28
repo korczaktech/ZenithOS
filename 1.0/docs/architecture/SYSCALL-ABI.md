@@ -45,3 +45,8 @@ O kernel valida o cabeçalho e cada bloco do buffer de pixels, copia em blocos l
 DPL 3 só é permitido após a instalação da TSS e de RSP0 confiável para a thread selecionada. A ABI aceita ponteiros de usuário somente em chamadas documentadas. Cada faixa é validada contra o espaço do processo e copiada com segurança; GraphicsPresent copia frames em blocos limitados para o framebuffer informado pelo bootloader. O formato de pixel aceito é o GOP RGB/BGR de 32 bits (formatos 0 e 1).
 
 Números publicados não podem ser reutilizados. Novas chamadas recebem IDs novos; estruturas futuras devem incluir tamanho e versão.
+
+
+## GraphicsGetInfo — DisplayInfo v1
+
+A syscall 16 copia para o buffer de user space um `DisplayInfo` de 32 bytes contendo tamanho, versão, largura, altura, stride e formato GOP. O kernel valida o buffer de saída antes da cópia. Retorna `NotInitialized` quando o boot não forneceu um framebuffer utilizável. A adição eleva a versão do ABI para 1.4.
