@@ -24,6 +24,12 @@ Os repositórios devem estar nestes diretórios (ou ser configurados por variáv
 - `~/Nebula-Markup-Language`
 - `~/Nebula-Stylish-Language`
 
+Inicialize o submódulo exigido pelo NSL antes do build:
+
+```sh
+git -C "$HOME/Nebula-Stylish-Language" submodule update --init --recursive
+```
+
 O repositório Nebula precisa conter o bootstrap self-hosted `build/nebula-stage2`.
 
 ## Build
