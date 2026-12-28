@@ -117,7 +117,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             external/NSL/native/taffy/target
-          key: ${{ runner.os }}-nsl-taffy-${{ hashFiles('external/NSL/native/taffy/Cargo.lock', 'external/NSL/native/taffy/Cargo.toml') }}
+          key: ${{ runner.os }}-full-nsl-taffy-${{ hashFiles('external/NSL/native/taffy/Cargo.lock', 'external/NSL/native/taffy/Cargo.toml') }}
       - name: Persist generated Nebula C code cache
         if: always() && hashFiles('NML-NSL-LAB/build/nebula_app.c.cache') != ''
         uses: actions/cache/save@v4
