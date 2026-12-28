@@ -17,4 +17,16 @@ struct FrameRequest {
     u64 pixel_count;
 };
 static_assert(sizeof(FrameRequest) == 40);
+
+inline constexpr u32 kDisplayInfoVersion = 1;
+struct DisplayInfo {
+    u32 size;
+    u32 version;
+    u32 width;
+    u32 height;
+    u32 stride;
+    u32 pixel_format;
+    u64 reserved;
+};
+static_assert(sizeof(DisplayInfo) == 32);
 }
