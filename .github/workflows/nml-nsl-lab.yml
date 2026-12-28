@@ -45,7 +45,7 @@ jobs:
       - name: Install Linux window dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential libsdl2-dev pkg-config
+          sudo apt-get install -y build-essential cargo rustc libsdl2-dev pkg-config libharfbuzz-dev libfontconfig1-dev libskia-dev libegl-dev libgl-dev fonts-dejavu-core
       - name: Build integrated application for validation
         env:
           NEBULA_REPO: ${{ github.workspace }}/external/Nebula
