@@ -5,4 +5,10 @@ APP="$ROOT/build/nebula_app"
 [[ -x "$APP" ]] || { echo "Aplicativo não encontrado. Execute scripts/build.sh primeiro." >&2; exit 1; }
 cd "$ROOT"
 export SDL_VIDEODRIVER="${SDL_VIDEODRIVER:-dummy}"
-"$APP" --self-test
+if "$APP" --self-test; then
+  status=0
+else
+  status=$?
+fi
+printf 'NML-NSL-LAB-EXIT-CODE=%s\n' "$status"
+exit "$status"
