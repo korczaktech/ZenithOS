@@ -157,11 +157,3 @@ printf '\nBuild concluído: %s/build/nebula_app\n' "$ROOT"
 printf 'Execute com: %s/build/nebula_app\n' "$ROOT"
 printf 'Teste automatizado: SDL_VIDEODRIVER=dummy %s/build/nebula_app --self-test\n' "$ROOT"
 
-printf '[8/8] Verificando formato e arquitetura do executável...\n'
-file "$ROOT/build/nebula_app"
-if command -v readelf >/dev/null 2>&1; then
-  readelf -h "$ROOT/build/nebula_app" | grep -E 'Class:|Machine:'
-fi
-printf '\nBuild concluído: %s/build/nebula_app\n' "$ROOT"
-printf 'Execute com: %s/build/nebula_app\n' "$ROOT"
-printf 'Teste automatizado: SDL_VIDEODRIVER=dummy %s/build/nebula_app --self-test\n' "$ROOT"
