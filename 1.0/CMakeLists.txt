@@ -193,7 +193,7 @@ add_custom_command(OUTPUT "${PROCESS_ELF_TEST}"
 add_custom_target(process-elf-tests ALL DEPENDS "${PROCESS_ELF_TEST}")
 add_custom_command(OUTPUT "${KERNEL_SYSCALL}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/syscall.cpp" -o "${KERNEL_SYSCALL}"
- DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/syscall.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/syscall/syscall.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/scheduler.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/process/process.hpp" VERBATIM)
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/syscall/syscall.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/syscall/syscall.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/scheduler.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/process/process.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/graphics/framebuffer.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/graphics/abi.hpp" VERBATIM)
 add_custom_command(OUTPUT "${KERNEL_GRAPHICS}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/graphics/framebuffer.cpp" -o "${KERNEL_GRAPHICS}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/graphics/framebuffer.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/graphics/framebuffer.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/graphics/abi.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/process/process.hpp" VERBATIM)
