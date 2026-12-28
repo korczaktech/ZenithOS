@@ -80,6 +80,7 @@ set -Eeuo pipefail
 if [[ "${1:-}" != "emit-c" || "${2:-}" != "src/main.nbx" ]]; then
   exec "${LAB_REAL_NEBULA:?}" "$@"
 fi
+original_args=("$@")
 output_file=""
 while (($#)); do
   if [[ "$1" == "-o" && $# -ge 2 ]]; then
@@ -95,7 +96,7 @@ if [[ -s "${LAB_C_CACHE_FILE:?}" && -s "${LAB_C_CACHE_KEY_FILE:?}" ]] &&
   printf 'NEBULA-C-CACHE-HIT: código C integrado reutilizado.\n'
   exit 0
 fi
-"${LAB_REAL_NEBULA:?}" "$@"
+"${LAB_REAL_NEBULA:?}" "${original_args[@]}"
 [[ -s "$output_file" ]] || { echo "LAB-C-CACHE-ERROR: Nebula não gerou o código C esperado." >&2; exit 3; }
 cp "$output_file" "$LAB_C_CACHE_FILE"
 printf '%s\n' "${LAB_C_CACHE_KEY:?}" > "$LAB_C_CACHE_KEY_FILE"
