@@ -109,6 +109,7 @@ QEMU_STATUS=${PIPESTATUS[1]}
 set -e
 python3 - "$BUILD_DIR/splash.ppm" "$BUILD_DIR/login.ppm" <<'PY'
 import hashlib, pathlib, sys
+from collections import Counter
 def inspect(path):
     raw = pathlib.Path(path).read_bytes()
     pos = 0
@@ -137,15 +138,23 @@ def inspect(path):
     if len(pixels) != int(width) * int(height) * 3:
         raise SystemExit(f"Dimensoes PPM inconsistentes: {path}")
     background = tuple(pixels[:3])
-    unique = set()
-    changed = 0
-    for index in range(0, len(pixels), 3):
-        color = tuple(pixels[index:index+3])
-        unique.add(color)
-        if color != background:
-            changed += 1
+    counts = Counter(tuple(pixels[index:index+3]) for index in range(0, len(pixels), 3))
+    unique = set(counts)
+    changed = sum(count for color, count in counts.items() if color != background)
     if len(unique) < 3 or changed < 100:
         raise SystemExit(f"Tela sem conteudo grafico suficiente: {path}")
+    if path.endswith("splash.ppm"):
+        required = {(8, 18, 32): 500000, (87, 214, 255): 1000, (37, 53, 66): 100}
+    else:
+        required = {
+            (11, 16, 32): 100000,
+            (23, 36, 58): 10000,
+            (47, 128, 237): 1000,
+            (255, 255, 255): 100,
+        }
+    for color, minimum in required.items():
+        if counts[color] < minimum:
+            raise SystemExit(f"Cor ou elemento esperado ausente em {path}: {color}={counts[color]}")
     print(f"SCREENSHOT_OK {path} {width}x{height} cores={len(unique)} pixels_nao_fundo={changed}")
     return hashlib.sha256(raw).hexdigest()
 splash = inspect(sys.argv[1])
