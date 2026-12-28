@@ -12,8 +12,8 @@ u64 next_sequence = 1;
 u64 focused_process = 0;
 bool ready = false;
 Spinlock lock;
-Spinlock ps2_lock;
 #if !defined(ZENITH_SYNCHRONIZATION_HOST_TEST)
+Spinlock ps2_lock;
 u32 keyboard_modifiers = 0;
 bool keyboard_extended = false;
 u8 mouse_packet[3]{};
