@@ -6,7 +6,7 @@ Aplicativo gráfico nativo para testar o ecossistema Nebula + NML + NSL no Linux
 
 - **Nebula:** inicialização, orquestração, estado do laboratório, event loop e cenários de teste.
 - **NML:** árvore de interface, identidade dos elementos, layout, Signals, handlers, hit testing, rasterização ARGB32 e recursos.
-- **NSL:** cascata visual, estados normal/sobreposto/pressionado e geração de Style-IR v2 para vários elementos.
+- **NSL:** cascata visual, estados normal/sobreposto/pressionado e geração de Style-IR v2 para vários elementos. O laboratório também compila e executa a suíte nativa separada de Taffy (layout), HarfBuzz (shaping) e Skia (rasterização CPU/GPU).
 - **SDL2:** adaptador de plataforma Linux para janela, apresentação do buffer NML, teclado, mouse, foco e redimensionamento. Não implementa layout nem renderização de interface.
 
 ## Contrato de estilo
@@ -92,7 +92,7 @@ bash NML-NSL-LAB/scripts/uninstall-desktop.sh
 bash NML-NSL-LAB/scripts/test.sh
 ```
 
-O teste verifica análise e IR NML, runtime, múltiplos bindings NSL, Style-IR v2, primeiro frame, evento e Signal, diferença real de pixels, estado pressionado, layout e preservação/liberação de recursos.
+O build executa primeiro os testes nativos reais Taffy/HarfBuzz/Skia, incluindo o pipeline Style-IR v2 → Taffy → HarfBuzz → Skia CPU/GPU. O autoteste do aplicativo verifica análise e IR NML, runtime, múltiplos bindings NSL, Style-IR v2, primeiro frame, evento e Signal, diferença real de pixels, estado pressionado, layout e preservação/liberação de recursos.
 
 ## Integração contínua e distribuição
 
