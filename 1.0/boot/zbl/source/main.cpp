@@ -35,7 +35,7 @@ bool read_file(uint8_t*&data,uint64_t&size){
  EFI_FILE_PROTOCOL*root=nullptr;
  if(fs->open_volume(fs,&root)||!root)return false;
  EFI_FILE_PROTOCOL*f=nullptr;
- if(root->open(root,&f,u"\\\\zenith.elf",1,0)||!f){root->close(root);return false;}
+ if(root->open(root,&f,u"\\zenith.elf",1,0)||!f){root->close(root);return false;}
  EFI_UINTN n=0;
  EFI_GUID ig=info_guid;
  f->getinfo(f,&ig,&n,nullptr);
