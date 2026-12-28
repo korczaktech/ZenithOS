@@ -917,7 +917,9 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     asm volatile("int $0x80" : "+a"(syscall_result) :: "rcx", "r11", "memory");
     if (syscall_result != 0) panic("SYSCALL_YIELD_FAILED");
     debugcon_write("ZENITH_SYSCALL_SELF_TEST_PASS\\n");
+    debugcon_write("ZENITH_USER_MODE_ARCH_CHECK\n");
     if (!zenith::arch::x86_64::zenith_arch_user_mode_ready()) panic("USER_MODE_ARCH_NOT_READY");
+    debugcon_write("ZENITH_USER_MODE_ARCH_READY\n");
     if (!zenith::process::initialize()) panic("PROCESS_INITIALIZATION_FAILED");
     debugcon_write("ZENITH_PROCESS_READY\n");
     alignas(4096) static u8 user_smoke_image[8192]{};
