@@ -12,6 +12,7 @@ importar nml_main(NmlRuntimeResult);
 importar nml_main(NmlReactiveResult);
 importar nml_main(NmlReactiveReadResult);
 importar nml_main(NmlLayoutViewport);
+importar nml_main(NmlLayoutResult);
 importar nml_main(NmlGraphicsResult);
 importar nml_main(NmlGraphicsSurface);
 importar nml_main(NmlGraphicsHitResult);
@@ -34,6 +35,7 @@ importar nml_main(nml_graphics_recurso_registrar);
 importar nml_main(nml_graphics_superficie_clonar);
 importar nml_main(nml_graphics_contar_diferencas);
 importar nml_main(nml_graphics_renderizar);
+importar nml_main(nml_graphics_layout_reativo);
 importar nml_main(nml_graphics_hit_test);
 importar nml_main(nml_graphics_descartar);
 
@@ -377,8 +379,11 @@ publico funcao principal() -> i32: {
         );
         exibir_linha("DIAG: pixels_alterados=" + texto_de_u64(diferencas_incrementais));
         se (diferencas_incrementais == 0): {
+            var layout_full_reativo: NmlLayoutResult = nml_graphics_layout_reativo(
+                frame_incremental.layout, frame_incremental.reactive
+            );
             var render_full_reativo: NmlGraphicsResult = nml_graphics_renderizar(
-                frame_incremental.layout, frame.graphics
+                layout_full_reativo, frame.graphics
             );
             var diferencas_full: u64 = nml_graphics_contar_diferencas(
                 snapshot, render_full_reativo.context.surface
