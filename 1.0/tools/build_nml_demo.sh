@@ -8,6 +8,7 @@ WORK="$(dirname "$OUTPUT_ELF")/nml-demo-build"
 mkdir -p "$WORK"
 
 cd "$NML_REPOSITORY"
+nebula check source/main.nbx
 nebula check source/zenith_demo.nbx
 echo "NML_DEMO_SEMANTICS_OK"
 nebula emit-c source/zenith_demo.nbx -o "$WORK/zenith_demo.c"
