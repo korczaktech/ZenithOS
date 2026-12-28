@@ -3,3 +3,4 @@ build/
 *.tmp
 src/sistema.nbx
 src/runtime_texto.nbx
+src/zenith_graphics.nbx
