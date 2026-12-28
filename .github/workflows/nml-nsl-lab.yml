@@ -1,0 +1,59 @@
+name: NML + NSL Linux Laboratory
+
+on:
+  push:
+    paths:
+      - "NML-NSL-LAB/**"
+      - ".github/workflows/nml-nsl-lab.yml"
+  pull_request:
+    paths:
+      - "NML-NSL-LAB/**"
+      - ".github/workflows/nml-nsl-lab.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux-x86_64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout Nebula
+        uses: actions/checkout@v4
+        with:
+          repository: korczaktech/Nebula
+          path: external/Nebula
+      - name: Checkout NML
+        uses: actions/checkout@v4
+        with:
+          repository: korczaktech/Nebula-Markup-Language
+          path: external/NML
+      - name: Checkout NSL and its standard-library submodule
+        uses: actions/checkout@v4
+        with:
+          repository: korczaktech/Nebula-Stylish-Language
+          path: external/NSL
+          submodules: recursive
+      - name: Install Linux window dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libsdl2-dev
+      - name: Build Nebula + NML + NSL laboratory
+        env:
+          NEBULA_REPO: ${{ github.workspace }}/external/Nebula
+          NML_REPO: ${{ github.workspace }}/external/NML
+          NSL_REPO: ${{ github.workspace }}/external/NSL
+        run: bash NML-NSL-LAB/scripts/build.sh
+      - name: Run integrated runtime and SDL2 headless smoke tests
+        env:
+          SDL_VIDEODRIVER: dummy
+        run: |
+          cd NML-NSL-LAB
+          ./build/nebula_app --self-test | tee /tmp/nml-nsl-lab.log
+          grep -q '^NML-NSL-LAB-SELF-TEST-PASS$' /tmp/nml-nsl-lab.log
+      - name: Verify Linux ELF artifact
+        run: |
+          file NML-NSL-LAB/build/nebula_app
+          readelf -h NML-NSL-LAB/build/nebula_app | grep -E 'Class:.*ELF64|Machine:.*X86-64'
