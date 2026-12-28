@@ -1,15 +1,22 @@
 nml raiz(laboratorio): {
     painel(painel_principal): {
         texto(titulo_lab, texto): "NML + NSL ADVANCED LAB";
-        texto(subtitulo, texto): "Ambiente nativo de validacao do ecossistema";
-        botao(teste_interacao): {
-            texto(rotulo_interacao, texto): "Executar teste de interacao";
-        };
-        painel(area_resultados): {
-            texto(status_runtime, texto): "Runtime: aguardando";
+        texto(subtitulo_lab, texto): "Laboratorio nativo de validacao do ecossistema Nebula";
+        painel(secao_status): {
+            texto(status_interacao, texto): "Interacao: aguardando";
             texto(status_layout, texto): "Layout: aguardando";
-            texto(status_estilo, texto): "Style-IR v2: aguardando";
-            texto(status_render, texto): "Renderer: aguardando";
+            texto(status_recursos, texto): "Recursos: aguardando";
+            texto(status_runtime, texto): "Runtime: inicializando";
         };
+        botao(botao_interacao): {
+            texto(rotulo_interacao, texto): "Testar Signals e eventos";
+        };
+        botao(botao_layout): {
+            texto(rotulo_layout, texto): "Testar layout responsivo";
+        };
+        botao(botao_recursos): {
+            texto(rotulo_recursos, texto): "Testar ciclo de recursos";
+        };
+        texto(rodape_lab, texto): "Feche a janela para encerrar o laboratorio.";
     };
 };
