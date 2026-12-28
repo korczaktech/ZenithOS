@@ -46,27 +46,17 @@ jobs:
           path: |
             NML-NSL-LAB/build/nebula_app.c.cache
             NML-NSL-LAB/build/nebula_app.c.cache-key
-          key: ${{ runner.os }}-full-nebula-app-c-${{ hashFiles('external/Nebula/source/**/*.nbx', 'external/Nebula/build/nebula-stage2', 'external/Nebula/tools/nebula-integrate.sh', 'external/NML/source/**/*.nbx', 'external/NSL/source/**/*.nbx', 'NML-NSL-LAB/src/main.nbx', 'NML-NSL-LAB/nebula.project') }}
-      - name: Cache Rust dependencies and Taffy build
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            external/NSL/native/taffy/target
-          key: ${{ runner.os }}-full-nsl-taffy-${{ hashFiles('external/NSL/native/taffy/Cargo.lock', 'external/NSL/native/taffy/Cargo.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-full-nsl-taffy-
+          key: ${{ runner.os }}-core-nebula-app-c-${{ hashFiles('external/Nebula/source/**/*.nbx', 'external/Nebula/build/nebula-stage2', 'external/Nebula/tools/nebula-integrate.sh', 'external/NML/source/**/*.nbx', 'external/NSL/source/**/*.nbx', 'NML-NSL-LAB/src/main.nbx', 'NML-NSL-LAB/nebula.project') }}
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cargo rustc libsdl2-dev pkg-config libharfbuzz-dev libfontconfig1-dev libskia-dev libegl-dev libgl-dev fonts-dejavu-core
+          sudo apt-get install -y build-essential libsdl2-dev fonts-dejavu-core python3 git file binutils
       - name: Build native Linux executable
         env:
           NEBULA_REPO: ${{ github.workspace }}/external/Nebula
           NML_REPO: ${{ github.workspace }}/external/NML
           NSL_REPO: ${{ github.workspace }}/external/NSL
-          LAB_NATIVE_ENGINES: full
+          LAB_NATIVE_ENGINES: core
         run: bash NML-NSL-LAB/scripts/build.sh
       - name: Verify distribution binary
         run: |
@@ -82,7 +72,9 @@ jobs:
           set -Eeuo pipefail
           mkdir -p dist/NML-NSL-LAB/build dist/NML-NSL-LAB/assets dist/NML-NSL-LAB/scripts dist/NML-NSL-LAB/ui dist/NML-NSL-LAB/styles
           install -m 0755 NML-NSL-LAB/build/nebula_app dist/NML-NSL-LAB/build/nebula_app
-          install -m 0755 NML-NSL-LAB/build/libnsl_native_taffy.so dist/NML-NSL-LAB/build/libnsl_native_taffy.so
+          if [[ -f NML-NSL-LAB/build/libnsl_native_taffy.so ]]; then
+            install -m 0755 NML-NSL-LAB/build/libnsl_native_taffy.so dist/NML-NSL-LAB/build/libnsl_native_taffy.so
+          fi
           install -m 0644 NML-NSL-LAB/README.md dist/NML-NSL-LAB/README.md
           install -m 0644 NML-NSL-LAB/assets/nml-nsl-lab.svg dist/NML-NSL-LAB/assets/nml-nsl-lab.svg
           install -m 0755 NML-NSL-LAB/scripts/run.sh dist/NML-NSL-LAB/scripts/run.sh
@@ -97,7 +89,7 @@ jobs:
           Build label: ${RELEASE_LABEL}
           Commit: ${GITHUB_SHA}
           Runtime: Nebula + NML + NSL
-          Native engines: Taffy + HarfBuzz + Skia CPU/GPU
+          Native engines: NML renderer + NSL Style-IR v2 (Crostini core)
           Window backend: SDL2
           EOF
           tar -C dist -czf NML-NSL-LAB-linux-x86_64.tar.gz NML-NSL-LAB
@@ -109,15 +101,6 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
-      - name: Persist Rust build cache even when integration validation fails
-        if: always()
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            external/NSL/native/taffy/target
-          key: ${{ runner.os }}-full-nsl-taffy-${{ hashFiles('external/NSL/native/taffy/Cargo.lock', 'external/NSL/native/taffy/Cargo.toml') }}
       - name: Persist generated Nebula C code cache
         if: always() && hashFiles('NML-NSL-LAB/build/nebula_app.c.cache') != ''
         uses: actions/cache/save@v4
@@ -125,4 +108,4 @@ jobs:
           path: |
             NML-NSL-LAB/build/nebula_app.c.cache
             NML-NSL-LAB/build/nebula_app.c.cache-key
-          key: ${{ runner.os }}-full-nebula-app-c-${{ hashFiles('external/Nebula/source/**/*.nbx', 'external/Nebula/build/nebula-stage2', 'external/Nebula/tools/nebula-integrate.sh', 'external/NML/source/**/*.nbx', 'external/NSL/source/**/*.nbx', 'NML-NSL-LAB/src/main.nbx', 'NML-NSL-LAB/nebula.project') }}
+          key: ${{ runner.os }}-core-nebula-app-c-${{ hashFiles('external/Nebula/source/**/*.nbx', 'external/Nebula/build/nebula-stage2', 'external/Nebula/tools/nebula-integrate.sh', 'external/NML/source/**/*.nbx', 'external/NSL/source/**/*.nbx', 'NML-NSL-LAB/src/main.nbx', 'NML-NSL-LAB/nebula.project') }}
