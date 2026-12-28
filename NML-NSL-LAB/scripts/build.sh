@@ -26,6 +26,14 @@ pkg-config --exists harfbuzz fontconfig || fail "Dependências HarfBuzz/FontConf
 [[ -d "$NSL_REPO/source/Nebula" ]] || fail "Submódulo Nebula do NSL ausente; execute git submodule update --init --recursive."
 [[ -f "$NEBULA_REPO/tools/nebula-integrate.sh" ]] || fail "Driver de integração não encontrado no NEBULA_REPO."
 
+printf '[0/8] Sincronizando a biblioteca padrão Nebula nos submódulos NML/NSL...\n'
+if [[ -d "$NML_REPO/source/Nebula" ]]; then
+  mkdir -p "$NML_REPO/source/Nebula/source"
+  cp -a "$NEBULA_REPO/source/." "$NML_REPO/source/Nebula/source/"
+fi
+mkdir -p "$NSL_REPO/source/Nebula/source"
+cp -a "$NEBULA_REPO/source/." "$NSL_REPO/source/Nebula/source/"
+
 mkdir -p "$ROOT/build" "$NEBULA_REPO/build"
 
 printf '[1/8] Recompilando Nebula com o backend Linux atualizado...\n'
