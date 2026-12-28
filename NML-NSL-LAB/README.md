@@ -103,6 +103,24 @@ O projeto usa dois workflows independentes:
 
 Para gerar uma distribuição quando o laboratório estiver pronto, abra **Actions → NML + NSL Laboratory — Linux Distribution → Run workflow**. A validação normal não gera pacote nem faz upload.
 
+## Executar o pacote distribuído
+
+Depois de baixar `NML-NSL-LAB-linux-x86_64.tar.gz` em Actions, extraia o pacote:
+
+```sh
+tar -xzf NML-NSL-LAB-linux-x86_64.tar.gz
+cd NML-NSL-LAB
+bash scripts/run.sh
+```
+
+Para instalar o atalho do aplicativo no launcher Linux do ChromeOS:
+
+```sh
+bash scripts/install-desktop.sh
+```
+
+O pacote mantém a estrutura de diretórios necessária ao runtime: executável e biblioteca Taffy em `build/`, documentos NML/NSL em `ui/` e `styles/`, e launchers em `scripts/`.
+
 ## Plataforma e distribuição
 
 O alvo é ELF64 Linux x86_64. O binário usa SDL2, Skia, HarfBuzz, FontConfig, EGL e OpenGL do sistema, além da biblioteca Taffy distribuída ao lado do executável. É destinado ao ambiente Linux do ChromeOS em máquinas x86_64, não ao Android nem ao ChromeOS nativo sem o contêiner Linux. Instale as dependências de runtime correspondentes no Crostini antes de executar. O laboratório não é um executável freestanding do ZenithOS.
