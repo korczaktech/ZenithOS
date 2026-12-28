@@ -15,6 +15,7 @@ command -v sdl2-config >/dev/null 2>&1 || fail "SDL2 ausente. Instale com: sudo 
 [[ -d "$NEBULA_REPO/source" ]] || fail "NEBULA_REPO inválido: $NEBULA_REPO"
 [[ -d "$NML_REPO/source" ]] || fail "NML_REPO inválido: $NML_REPO"
 [[ -d "$NSL_REPO/source" ]] || fail "NSL_REPO inválido: $NSL_REPO"
+[[ -d "$NSL_REPO/source/Nebula" ]] || fail "Submódulo Nebula do NSL ausente; execute git submodule update --init --recursive."
 [[ -f "$NEBULA_REPO/tools/nebula-integrate.sh" ]] || fail "Driver de integração não encontrado no NEBULA_REPO."
 
 mkdir -p "$ROOT/build" "$NEBULA_REPO/build"
