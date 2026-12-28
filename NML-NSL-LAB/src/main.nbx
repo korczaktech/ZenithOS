@@ -402,6 +402,21 @@ publico funcao principal() -> i32: {
             retornar 35;
         };
         exibir_linha("PASS: renderizacao incremental atualizada.");
+        var render_completo_reativo: NmlGraphicsResult = nml_graphics_renderizar(
+            frame_incremental.layout, frame.graphics
+        );
+        se (nao render_completo_reativo.ok): { retornar 49; };
+        var diferencas_completas: u64 = nml_graphics_contar_diferencas(
+            snapshot, render_completo_reativo.context.surface
+        );
+        exibir_linha("DIAG: pixels_redraw_completo=" + texto_de_u64(diferencas_completas));
+        se (diferencas_completas == 0): { retornar 50; };
+        var divergencia_renderizadores: u64 = nml_graphics_contar_diferencas(
+            frame_incremental.graphics.surface, render_completo_reativo.context.surface
+        );
+        exibir_linha("DIAG: divergencia_incremental_completo=" + texto_de_u64(divergencia_renderizadores));
+        se (divergencia_renderizadores != 0): { retornar 51; };
+        exibir_linha("PASS: renderizacao incremental e completa produzem o mesmo frame.");
         var estilo_pressionado: NslRuntimeStyleResult = gerar_estilos(
             largura_layout, altura, id_botao_interacao, 0, estilo.generation,
             id_painel, id_titulo, id_subtitulo, id_secao, id_status_interacao,
