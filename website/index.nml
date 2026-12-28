@@ -18,10 +18,35 @@ nml raiz(site): {
         alinhamento: centro;
         distribuicao: centro;
 
-        texto(titulo): {
-            texto: "ZenithOS";
-            cor_texto: "#F4F7FF";
-            fonte_tamanho: 48dp;
-        };
+        
+        
+    };
+};
+
+nml raiz(ZenithOS): {
+    //Declaração de Metadados
+    versao(multiplo): todas;
+
+    importar(web): {
+        biblioteca: "nml.web";
+    };
+    conversao(site): {
+        destino: "html";
+    };
+
+    janela(principal): {
+        titulo: "ZenithOS":
+        largura: 100%;
+        altura: 100%;
+        cabecalho(header): {
+            altura: 5%;
+            largura: 100%;
+            texto: {
+                "UM TESTE BASICO"
+            };
+            direcao: vertical;
+            alinhamento: topo;
+            distribuicao: centro;
+        }
     };
 };
