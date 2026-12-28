@@ -11,7 +11,7 @@ enum class Status : u8 {
 struct Statistics { u64 frames; u64 pixels; };
 using PhysicalAddressResolver = void* (*)(u64 physical_address);
 
-bool initialize(const abi::FramebufferInfo& info, PhysicalAddressResolver resolver);
+bool initialize(const ::zenith::abi::FramebufferInfo& info, PhysicalAddressResolver resolver);
 bool is_initialized();
 Status present(u64 process_id, const graphics::abi::FrameRequest& request);
 Statistics statistics();
