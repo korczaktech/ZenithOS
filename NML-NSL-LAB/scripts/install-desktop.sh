@@ -8,7 +8,6 @@ ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
 DESKTOP_FILE="$DESKTOP_DIR/nml-nsl-lab.desktop"
 
 [[ -x "$ROOT/build/nebula_app" ]] || { echo "Execute scripts/build.sh primeiro." >&2; exit 1; }
-[[ -f "$ROOT/build/libnsl_native_taffy.so" ]] || { echo "Biblioteca Taffy ausente; execute scripts/build.sh novamente." >&2; exit 1; }
 [[ -f "$ICON_SOURCE" ]] || { echo "Ícone do laboratório ausente." >&2; exit 1; }
 mkdir -p "$DESKTOP_DIR" "$ICON_DIR"
 install -m 0644 "$ICON_SOURCE" "$ICON_DIR/nml-nsl-lab.svg"
