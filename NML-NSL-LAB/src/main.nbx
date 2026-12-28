@@ -316,17 +316,23 @@ publico funcao principal() -> i32: {
     exibir_linha("PASS: Nebula iniciou o runtime NML e a janela Linux SDL2.");
 
     se (self_test): {
+        exibir_linha("DIAG: consultando dimensoes SDL2.");
         var info_host: lista_u64 = graphics_info();
+        exibir_linha("DIAG: graphics_info retornou.");
         se (info_host[0] != 0 ou info_host[1] != largura ou info_host[2] != altura): {
             exibir_linha("FAIL: SDL2 nao informou as dimensoes da janela.");
             retornar 33;
         };
+        exibir_linha("PASS: dimensoes SDL2 verificadas.");
         var entrada_host: lista_u64 = graphics_input_poll();
+        exibir_linha("DIAG: graphics_input_poll retornou.");
         se (entrada_host[0] == 2): {
             exibir_linha("FAIL: fila de entrada SDL2 indisponivel.");
             retornar 34;
         };
+        exibir_linha("PASS: fila de entrada SDL2 acessivel.");
         var snapshot_determinismo: NmlGraphicsSurface = nml_graphics_superficie_clonar(frame.graphics.surface);
+        exibir_linha("DIAG: superficie clonada para teste deterministico.");
         var frame_deterministico: NmlIntegratedFrameResult = nml_integrated_frame(
             runtime_pronto.instance, frame.reactive, viewport,
             estilo.text, frame.graphics, verdadeiro
@@ -337,13 +343,16 @@ publico funcao principal() -> i32: {
             exibir_linha("FAIL: rasterizacao NML nao deterministica.");
             retornar 35;
         };
+        exibir_linha("PASS: rasterizacao deterministica confirmada.");
         frame = frame_deterministico;
         var snapshot: NmlGraphicsSurface = nml_graphics_superficie_clonar(frame.graphics.surface);
+        exibir_linha("DIAG: emitindo evento de teste.");
         var evento_teste: NmlReactiveResult = nml_reactive_evento_emitir(
             frame.reactive, id_botao_interacao, "click",
             "Interacao: evento e Signal aprovados"
         );
         se (nao evento_teste.ok): { retornar 33; };
+        exibir_linha("PASS: evento de teste emitido.");
         var frame_incremental: NmlIntegratedFrameResult = nml_integrated_frame(
             runtime_pronto.instance, evento_teste.context, viewport,
             estilo.text, frame.graphics, falso
@@ -352,6 +361,7 @@ publico funcao principal() -> i32: {
         se (nml_graphics_contar_diferencas(snapshot, frame_incremental.graphics.surface) == 0): {
             retornar 35;
         };
+        exibir_linha("PASS: renderizacao incremental atualizada.");
         var resultado_leitura: NmlReactiveReadResult = nml_reactive_sinal_ler(
             frame_incremental.reactive, 1, 0, ""
         );
