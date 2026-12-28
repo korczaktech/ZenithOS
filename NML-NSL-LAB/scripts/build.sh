@@ -43,6 +43,7 @@ printf '[3/7] Construindo CLI nativa NSL...\n'
 printf '[4/7] Disponibilizando módulos padrão do Nebula para o runtime integrado...\n'
 install -m 0644 "$NEBULA_REPO/source/sistema.nbx" "$ROOT/src/sistema.nbx"
 install -m 0644 "$NEBULA_REPO/source/runtime_texto.nbx" "$ROOT/src/runtime_texto.nbx"
+install -m 0644 "$NML_REPO/source/zenith_graphics.nbx" "$ROOT/src/zenith_graphics.nbx"
 
 printf '[5/7] Validando e compilando o projeto integrado...\n'
 (
