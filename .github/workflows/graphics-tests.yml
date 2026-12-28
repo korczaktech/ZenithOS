@@ -5,10 +5,13 @@ on:
     paths:
       - "1.0/CMakeLists.txt"
       - "1.0/include/zenith/graphics/**"
+      - "1.0/include/zenith/input/**"
       - "1.0/include/zenith/user/graphics.hpp"
       - "1.0/include/zenith/syscall/syscall.hpp"
       - "1.0/include/zenith/user/syscall.hpp"
       - "1.0/kernel/graphics/**"
+      - "1.0/kernel/input/**"
+      - "1.0/kernel/tests/input/**"
       - "1.0/kernel/syscall/**"
       - "1.0/kernel/tests/syscall/**"
       - "1.0/kernel/core/kernel.cpp"
@@ -29,8 +32,9 @@ jobs:
         run: cmake -S 1.0 -B 1.0/build -G Ninja
       - name: Build graphics and syscall targets
         run: |
-          cmake --build 1.0/build --parallel 2 --target graphics-tests syscall-tests graphics-kernel-object syscall-kernel-object kernel-core-object
+          cmake --build 1.0/build --parallel 2 --target graphics-tests syscall-tests input-tests graphics-kernel-object input-kernel-object syscall-kernel-object kernel-core-object
       - name: Run graphics tests
         run: |
           1.0/build/graphics-tests.bin
           1.0/build/syscall-tests.bin
+          1.0/build/input-events-tests.bin
