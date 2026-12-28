@@ -34,6 +34,16 @@ void dispatch(arch::x86_64::InterruptFrame* frame){
  case Number::Yield:if(!kernel::scheduler::is_initialized()){frame->rax=static_cast<u64>(Error::InvalidState);return;}kernel::scheduler::yield();frame->rax=0;return;
  case Number::GetAbiVersion:frame->rax=kAbiVersion;return;
  case Number::GetProcessId:if(!from_user){++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;}frame->rax=process::current_process_id();return;
+ case Number::GraphicsGetInfo:{
+  if(!from_user){++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;}
+  const u64 owner=process::current_process_id();
+  zenith::graphics::abi::DisplayInfo info{};
+  const auto status=zenith::graphics::framebuffer::query(info);
+  if(status==zenith::graphics::framebuffer::Status::NotInitialized){frame->rax=static_cast<u64>(Error::NotInitialized);return;}
+  if(status!=zenith::graphics::framebuffer::Status::Success){frame->rax=static_cast<u64>(Error::InvalidState);return;}
+  if(!process::copy_to_user(owner,frame->rdi,&info,sizeof(info))){++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;}
+  frame->rax=0;return;
+ }
  case Number::GraphicsPresent:{
   if(!from_user){++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;}
   zenith::graphics::abi::FrameRequest request{};
