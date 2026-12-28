@@ -490,7 +490,7 @@ publico funcao principal() -> i32: {
                             );
                             se (alvo_down != 0): {
                                 pressionado_id = alvo_down;
-                                foco_id = hit_down.element_id;
+                                foco_id = alvo_down;
                                 estilo = gerar_estilos(
                                     largura_layout, altura, pressionado_id, hover_id, estilo.generation,
                                     id_painel, id_titulo, id_subtitulo, id_secao, id_status_interacao,
