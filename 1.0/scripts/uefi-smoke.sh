@@ -3,14 +3,14 @@ set -euo pipefail
 BUILD_DIR="${1:-build}"
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT_DIR"
-for tool in qemu-system-x86_64 mkfs.fat mmd mcopy timeout; do command -v "$tool" >/dev/null 2>&1 || { echo "Ferramenta ausente: $tool" >&2; exit 1; }; done
+for tool in qemu-system-x86_64 mkfs.fat mmd mcopy timeout python3; do command -v "$tool" >/dev/null 2>&1 || { echo "Ferramenta ausente: $tool" >&2; exit 1; }; done
 [[ -f "$BUILD_DIR/BOOTX64.EFI" && -f "$BUILD_DIR/zenith.elf" ]] || { echo "Compile ZBL/kernel primeiro." >&2; exit 1; }
 OVMF_CODE="${OVMF_CODE:-}"; OVMF_VARS="${OVMF_VARS:-}"
 if [[ -z "$OVMF_CODE" ]]; then for p in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/ovmf/OVMF_CODE.fd; do [[ -f "$p" ]] && OVMF_CODE="$p" && break; done; fi
 if [[ -z "$OVMF_VARS" ]]; then for p in /usr/share/OVMF/OVMF_VARS_4M.fd /usr/share/OVMF/OVMF_VARS.fd /usr/share/edk2/ovmf/OVMF_VARS.fd; do [[ -f "$p" ]] && OVMF_VARS="$p" && break; done; fi
 [[ -f "$OVMF_CODE" && -f "$OVMF_VARS" ]] || { echo "OVMF ausente" >&2; exit 1; }
 bash scripts/create-esp.sh "$BUILD_DIR"; cp "$OVMF_VARS" "$BUILD_DIR/OVMF_VARS.fd"
-SERIAL="$BUILD_DIR/uefi-smoke.log"; DEBUG="$BUILD_DIR/kernel-debug.log"; TCP_RESULT="$BUILD_DIR/tcp-test-result.log"; rm -f "$SERIAL" "$DEBUG" "$TCP_RESULT"
+SERIAL="$BUILD_DIR/uefi-smoke.log"; DEBUG="$BUILD_DIR/kernel-debug.log"; TCP_RESULT="$BUILD_DIR/tcp-test-result.log"; MONITOR="$BUILD_DIR/qemu-monitor.sock"; rm -f "$SERIAL" "$DEBUG" "$TCP_RESULT" "$MONITOR"
 send_command() {
   local command="$1"
   local i
@@ -29,6 +29,35 @@ set +e
     if grep -q ZENITH_TCP_LISTENER_READY "$DEBUG" && grep -q ZENITH_DHCP_BOUND "$DEBUG"; then break; fi
     sleep 1
   done
+  for attempt in $(seq 1 15); do
+    grep -q ZENITH_NML_DEMO_READY "$DEBUG" && break
+    sleep 1
+  done
+  if grep -q ZENITH_NML_DEMO_READY "$DEBUG"; then
+    # Let the NML process enter InputPoll and initialize the PS/2 controller.
+    sleep 1
+    python3 - "$MONITOR" <<'PY'
+import socket, sys, time
+path = sys.argv[1]
+monitor = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+monitor.settimeout(1.0)
+for _ in range(50):
+    try:
+        monitor.connect(path)
+        break
+    except OSError:
+        time.sleep(0.1)
+else:
+    raise SystemExit("QEMU monitor socket did not become available")
+try:
+    monitor.recv(4096)
+except OSError:
+    pass
+monitor.sendall(b"sendkey ret\\n")
+time.sleep(0.25)
+monitor.close()
+PY
+  fi
   tcp_response_hex="$(timeout 4 bash -c 'exec 3<>/dev/tcp/127.0.0.1/44242; printf "ZENITH_TCP_ECHO_TEST" >&3; timeout 2 dd bs=1 count=20 status=none <&3 | od -An -tx1 | tr -d " \\n"' 2>/dev/null || true)"
   if [[ "$tcp_response_hex" == "5a454e4954485f5443505f4543484f5f54455354" ]]; then
     printf 'PASS\n' > "$TCP_RESULT"
@@ -58,7 +87,7 @@ set +e
   send_command 'status'
   send_command 'clear'
   send_command 'shutdown'
-} | timeout 45s qemu-system-x86_64 -machine q35 -m 256M -smp 2 -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" -drive if=pflash,format=raw,file="$BUILD_DIR/OVMF_VARS.fd" -drive if=none,id=esp,format=raw,file="$BUILD_DIR/zenith-esp.img" -device qemu-xhci -device usb-storage,drive=esp -netdev user,id=net0,hostfwd=tcp::44242-:4242 -device e1000,netdev=net0 -audiodev none,id=audio0 -device AC97,audiodev=audio0 -serial stdio -debugcon "file:$DEBUG" -global isa-debugcon.iobase=0xe9 -display none -monitor none > "$SERIAL"
+} | timeout 45s qemu-system-x86_64 -machine q35 -m 256M -smp 2 -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" -drive if=pflash,format=raw,file="$BUILD_DIR/OVMF_VARS.fd" -drive if=none,id=esp,format=raw,file="$BUILD_DIR/zenith-esp.img" -device qemu-xhci -device usb-storage,drive=esp -netdev user,id=net0,hostfwd=tcp::44242-:4242 -device e1000,netdev=net0 -audiodev none,id=audio0 -device AC97,audiodev=audio0 -serial stdio -debugcon "file:$DEBUG" -global isa-debugcon.iobase=0xe9 -display none -monitor "unix:$MONITOR,server,nowait" > "$SERIAL"
 QEMU_STATUS=${PIPESTATUS[1]}
 set -e
 grep -q ZENITH_ZBL_HANDOFF "$DEBUG" || { echo "ZBL não alcançou handoff:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
