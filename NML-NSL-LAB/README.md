@@ -19,7 +19,7 @@ No ChromeOS, habilite o ambiente Linux e instale as dependências:
 
 ```sh
 sudo apt update
-sudo apt install -y build-essential libsdl2-dev pkg-config
+sudo apt install -y build-essential cargo rustc libsdl2-dev pkg-config libharfbuzz-dev libfontconfig1-dev libskia-dev libegl-dev libgl-dev fonts-dejavu-core
 ```
 
 Os repositórios devem estar nestes diretórios (ou ser configurados por variáveis):
@@ -57,12 +57,13 @@ NSL_REPO="$HOME/Nebula-Stylish-Language" \
 bash NML-NSL-LAB/scripts/build.sh
 ```
 
-O script recompila o compilador Nebula a partir do Stage2 para incorporar o backend SDL2 opcional, compila as CLIs NML/NSL, executa o orquestrador de integração e gera o executável Linux. O manifesto mantém um binding estático de referência para o build; em runtime, a aplicação gera o lote completo de estilos para todos os elementos e o autoteste valida esse caminho. Durante o build, também prepara na pasta de módulos do aplicativo os módulos padrão `sistema` e `runtime_texto` a partir da biblioteca padrão atual do Nebula, além do adaptador `zenith_graphics` do NML; essas cópias são ignoradas pelo Git.
+O script recompila o compilador Nebula a partir do Stage2, compila as CLIs NML/NSL, executa o orquestrador de integração, compila e valida os motores nativos Taffy/HarfBuzz/Skia e liga o executável Linux com SDL2 e a ponte C++ real da NSL. O manifesto mantém um binding estático de referência para o build; em runtime, a aplicação gera o lote completo de estilos para todos os elementos e o autoteste valida esse caminho. Durante o build, também prepara na pasta de módulos do aplicativo os módulos padrão `sistema` e `runtime_texto` a partir da biblioteca padrão atual do Nebula, além do adaptador `zenith_graphics` do NML; essas cópias são ignoradas pelo Git.
 
 Artefato final:
 
 ```
 NML-NSL-LAB/build/nebula_app
+NML-NSL-LAB/build/libnsl_native_taffy.so
 ```
 
 ## Executar
@@ -104,7 +105,7 @@ Para gerar uma distribuição quando o laboratório estiver pronto, abra **Actio
 
 ## Plataforma e distribuição
 
-O alvo é ELF64 Linux x86_64. O binário usa SDL2 dinâmica e é destinado ao ambiente Linux do ChromeOS em máquinas x86_64, não ao Android nem ao ChromeOS nativo sem o contêiner Linux. O laboratório não é um executável freestanding do ZenithOS.
+O alvo é ELF64 Linux x86_64. O binário usa SDL2, Skia, HarfBuzz, FontConfig, EGL e OpenGL do sistema, além da biblioteca Taffy distribuída ao lado do executável. É destinado ao ambiente Linux do ChromeOS em máquinas x86_64, não ao Android nem ao ChromeOS nativo sem o contêiner Linux. Instale as dependências de runtime correspondentes no Crostini antes de executar. O laboratório não é um executável freestanding do ZenithOS.
 
 ## Limites explícitos
 
