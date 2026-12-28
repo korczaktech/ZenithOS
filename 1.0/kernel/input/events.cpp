@@ -108,10 +108,10 @@ bool initialize() {
     return true;
 }
 
-bool is_initialized() { return ready; }
+bool is_initialized() { LockGuard guard(lock); return ready; }
 
 Status publish(const abi::Event& event) {
-    if (!ready) (void)initialize();
+    (void)initialize();
     if (event.size != sizeof(abi::Event) || event.version != abi::kEventVersion ||
         event.type < static_cast<u32>(abi::EventType::PointerDown) ||
         event.type > static_cast<u32>(abi::EventType::TextInput))
@@ -128,7 +128,7 @@ Status publish(const abi::Event& event) {
 
 Status poll(u64 process_id, abi::Event& output) {
     if (!process_id) return Status::InvalidArgument;
-    if (!ready) (void)initialize();
+    (void)initialize();
 #if !defined(ZENITH_SYNCHRONIZATION_HOST_TEST)
     poll_ps2();
 #endif
@@ -145,15 +145,15 @@ Status poll(u64 process_id, abi::Event& output) {
 
 Status set_focus(u64 process_id) {
     if (!process_id) return Status::InvalidArgument;
-    if (!ready) (void)initialize();
+    (void)initialize();
     LockGuard guard(lock);
     focused_process = process_id;
     return Status::Success;
 }
 
 void clear_focus(u64 process_id) {
-    if (!ready || !process_id) return;
+    if (!process_id) return;
     LockGuard guard(lock);
-    if (focused_process == process_id) focused_process = 0;
+    if (ready && focused_process == process_id) focused_process = 0;
 }
 }
