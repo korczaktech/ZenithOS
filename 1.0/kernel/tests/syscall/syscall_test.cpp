@@ -2,9 +2,14 @@
 #include <zenith/kernel/scheduler.hpp>
 #include <zenith/network/interface.hpp>
 #include <zenith/process/process.hpp>
+#include <zenith/graphics/framebuffer.hpp>
 #include <cstdio>
 using namespace zenith;
 namespace { u64 fake_ticks=1234; int failures=0; bool socket_send_seen=false;u32 socket_receive_calls=0;
+u32 graphics_framebuffer[4]{};
+void* graphics_resolve(u64 address) {
+ return address==0xE0000000ULL?graphics_framebuffer:nullptr;
+}
 void check(bool v,const char* m){if(!v){std::fprintf(stderr,"FAIL: %s\n",m);++failures;}}
 arch::x86_64::InterruptFrame frame(u64 n){arch::x86_64::InterruptFrame f{};f.vector=syscall::kInterruptVector;f.cs=0x08;f.rax=n;return f;}
 extern "C" void syscall_test_set_process_id(u64 id);
@@ -98,6 +103,32 @@ int main(){
        socket_receive_calls==receives_before_invalid,
        "invalid user receive buffer is rejected before consuming socket data");
  const auto s=syscall::statistics();check(s.calls==21,"counts syscall attempts");check(s.denied==2,"counts denied calls");check(s.invalid==2,"counts invalid calls");
+ abi::FramebufferInfo framebuffer_info{};
+ framebuffer_info.physical_address=0xE0000000ULL;
+ framebuffer_info.size=sizeof(graphics_framebuffer);
+ framebuffer_info.width=2;framebuffer_info.height=2;
+ framebuffer_info.pixels_per_scanline=2;framebuffer_info.pixel_format=1;
+ check(graphics::framebuffer::initialize(framebuffer_info,graphics_resolve),
+       "initializes graphics service from boot framebuffer");
+ const u32 frame_pixels[4]={0xFF010203U,0xFF112233U,0xFF445566U,0xFF778899U};
+ check(process::copy_to_user(1,0x2000,frame_pixels,sizeof(frame_pixels)),
+       "writes frame pixels to user memory");
+ graphics::abi::FrameRequest frame_request{
+  sizeof(graphics::abi::FrameRequest),graphics::abi::kFrameRequestVersion,
+  2,2,2,1,0x2000,4
+ };
+ check(process::copy_to_user(1,0x1000,&frame_request,sizeof(frame_request)),
+       "writes frame request to user memory");
+ auto present=frame(static_cast<u64>(syscall::Number::GraphicsPresent));
+ present.cs=0x1B;present.rdi=0x1000;syscall::dispatch(&present);
+ check(static_cast<i64>(present.rax)==0,"user graphics syscall presents a validated frame");
+ for(u32 i=0;i<4;++i)
+  check(graphics_framebuffer[i]==frame_pixels[i],"graphics syscall copies frame to framebuffer");
+ auto denied_graphics=frame(static_cast<u64>(syscall::Number::GraphicsPresent));
+ denied_graphics.rdi=0x1000;syscall::dispatch(&denied_graphics);
+ check(static_cast<i64>(denied_graphics.rax)==static_cast<i64>(syscall::Error::PermissionDenied),
+       "kernel-origin graphics syscall is denied");
+
  if(failures){std::fprintf(stderr,"%d syscall test(s) failed\n",failures);return 1;}
  std::puts("PASS: Zenith syscall ABI tests");return 0;
 }
