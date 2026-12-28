@@ -1,4 +1,10 @@
 importar sistema(exibir_linha);
+importar sistema(obter_argumentos_cli);
+importar sistema(texto_de_u64);
+importar sistema(graphics_present);
+importar sistema(graphics_input_poll);
+importar sistema(graphics_yield);
+
 importar nml_main(NmlResult);
 importar nml_main(NmlIRDocument);
 importar nml_main(NmlRuntimeResult);
@@ -6,6 +12,9 @@ importar nml_main(NmlReactiveResult);
 importar nml_main(NmlReactiveReadResult);
 importar nml_main(NmlLayoutViewport);
 importar nml_main(NmlGraphicsResult);
+importar nml_main(NmlGraphicsSurface);
+importar nml_main(NmlGraphicsHitResult);
+importar nml_main(NmlRuntimeElement);
 importar nml_main(nml_analisar_arquivo);
 importar nml_main(nml_ir_compilar_resultado);
 importar nml_main(nml_runtime_criar);
@@ -20,17 +29,118 @@ importar nml_main(nml_reactive_handler_registrar);
 importar nml_main(nml_reactive_evento_emitir);
 importar nml_main(nml_reactive_descartar);
 importar nml_main(nml_graphics_superficie_criar);
-importar nml_main(nml_graphics_descartar);
+importar nml_main(nml_graphics_recurso_registrar);
+importar nml_main(nml_graphics_superficie_clonar);
 importar nml_main(nml_graphics_contar_diferencas);
+importar nml_main(nml_graphics_hit_test);
+importar nml_main(nml_graphics_descartar);
+
 importar nml_integrated_runtime(NmlIntegratedFrameResult);
 importar nml_integrated_runtime(nml_integrated_frame);
+
 importar nsl_runtime(NslRuntimeStyleResult);
-importar nsl_runtime(nsl_runtime_emitir_style_ir_v2);
+importar nsl_runtime(NslRuntimeStyleRequest);
+importar nsl_runtime(nsl_runtime_emitir_style_ir_v2_lote);
+
+funcao criar_pedido_estilo(
+    nome_estilo: texto,
+    elemento_id: u64,
+    tipo_elemento: texto,
+    referencia: texto,
+    pressionado_id: u64,
+    hover_id: u64
+) -> NslRuntimeStyleRequest: {
+    var estados: lista_texto = ["normal"];
+    se (elemento_id == pressionado_id e elemento_id != 0): {
+        estados = ["pressionado"];
+    }; senao: {
+        se (elemento_id == hover_id e elemento_id != 0): {
+            estados = ["hover"];
+        };
+    };
+    retornar NslRuntimeStyleRequest(
+        style_name = nome_estilo,
+        element_id = elemento_id,
+        element_type = tipo_elemento,
+        reference = referencia,
+        states = estados
+    );
+};
+
+funcao gerar_estilos(
+    largura: u64,
+    altura: u64,
+    pressionado_id: u64,
+    hover_id: u64,
+    generation_atual: u64,
+    ids_painel: u64,
+    ids_titulo: u64,
+    ids_subtitulo: u64,
+    ids_secao: u64,
+    ids_status_interacao: u64,
+    ids_status_layout: u64,
+    ids_status_recursos: u64,
+    ids_status_runtime: u64,
+    ids_botao_interacao: u64,
+    ids_botao_layout: u64,
+    ids_botao_recursos: u64,
+    ids_rodape: u64
+) -> NslRuntimeStyleResult: {
+    var orientacao: texto = "paisagem";
+    se (altura > largura): { orientacao = "retrato"; };
+    var pedidos: lista_NslRuntimeStyleRequest = [];
+    pedidos = pedidos + [criar_pedido_estilo("painel_principal", ids_painel, "painel", "painel_principal", pressionado_id, hover_id)];
+    pedidos = pedidos + [criar_pedido_estilo("titulo_lab", ids_titulo, "texto", "titulo_lab", pressionado_id, hover_id)];
+    pedidos = pedidos + [criar_pedido_estilo("subtitulo_lab", ids_subtitulo, "texto", "subtitulo_lab", pressionado_id, hover_id)];
+    pedidos = pedidos + [criar_pedido_estilo("secao_status", ids_secao, "painel", "secao_status", pressionado_id, hover_id)];
+    pedidos = pedidos + [criar_pedido_estilo("status_interacao", ids_status_interacao, "texto", "status_interacao", pressionado_id, hover_id)];
+    pedidos = pedidos + [criar_pedido_estilo("status_layout", ids_status_layout, "texto", "status_layout", pressionado_id, hover_id)];
+    pedidos = pedidos + [criar_pedido_estilo("status_recursos", ids_status_recursos, "texto", "status_recursos", pressionado_id, hover_id)];
+    pedidos = pedidos + [criar_pedido_estilo("status_runtime", ids_status_runtime, "texto", "status_runtime", pressionado_id, hover_id)];
+    pedidos = pedidos + [criar_pedido_estilo("botao_interacao", ids_botao_interacao, "botao", "botao_interacao", pressionado_id, hover_id)];
+    pedidos = pedidos + [criar_pedido_estilo("botao_layout", ids_botao_layout, "botao", "botao_layout", pressionado_id, hover_id)];
+    pedidos = pedidos + [criar_pedido_estilo("botao_recursos", ids_botao_recursos, "botao", "botao_recursos", pressionado_id, hover_id)];
+    pedidos = pedidos + [criar_pedido_estilo("rodape_lab", ids_rodape, "texto", "rodape_lab", pressionado_id, hover_id)];
+    retornar nsl_runtime_emitir_style_ir_v2_lote(
+        "styles/laboratory.nsl", "-", largura, altura, orientacao, 1000,
+        generation_atual, pedidos
+    );
+};
+
+funcao apresentar_frame(frame: NmlIntegratedFrameResult) -> i64: {
+    retornar graphics_present(
+        frame.graphics.surface.width,
+        frame.graphics.surface.height,
+        frame.graphics.surface.width,
+        1,
+        frame.graphics.surface.pixels,
+        frame.graphics.surface.width * frame.graphics.surface.height
+    );
+};
+
+funcao encerrar_laboratorio(
+    frame: NmlIntegratedFrameResult,
+    runtime: NmlRuntimeResult
+) -> booleano: {
+    var reatividade: NmlReactiveResult = nml_reactive_descartar(frame.reactive);
+    var graficos: NmlGraphicsResult = nml_graphics_descartar(frame.graphics);
+    var instancia: NmlRuntimeResult = nml_runtime_descartar(runtime.instance);
+    retornar reatividade.ok e graficos.ok e instancia.ok;
+};
 
 publico funcao principal() -> i32: {
-    exibir_linha("NML-NSL-LAB: inicializando laboratorio nativo.");
+    var argumentos: lista_texto = obter_argumentos_cli();
+    var self_test: booleano = falso;
+    para (argumento em argumentos): {
+        se (argumento == "--self-test"): { self_test = verdadeiro; };
+    };
+
+    exibir_linha("NML-NSL-LAB: carregando projeto.");
     var documento: NmlResult = nml_analisar_arquivo("ui/laboratory.nml", ".");
-    se (nao documento.ok): { retornar 10; };
+    se (nao documento.ok): {
+        exibir_linha("FAIL: documento NML invalido.");
+        retornar 10;
+    };
     var ir: NmlIRDocument = nml_ir_compilar_resultado(documento);
     se (nao ir.ok): { retornar 11; };
     var runtime_criado: NmlRuntimeResult = nml_runtime_criar(ir, "nml-nsl-advanced-lab");
@@ -38,95 +148,383 @@ publico funcao principal() -> i32: {
     var runtime_pronto: NmlRuntimeResult = nml_runtime_preparar(runtime_criado.instance);
     se (nao runtime_pronto.ok): { retornar 13; };
 
-    var botao_id: u64 = 0;
+    var id_painel: u64 = 0;
+    var id_titulo: u64 = 0;
+    var id_subtitulo: u64 = 0;
+    var id_secao: u64 = 0;
+    var id_status_interacao: u64 = 0;
+    var id_status_layout: u64 = 0;
+    var id_status_recursos: u64 = 0;
+    var id_status_runtime: u64 = 0;
+    var id_botao_interacao: u64 = 0;
+    var id_botao_layout: u64 = 0;
+    var id_botao_recursos: u64 = 0;
+    var id_rodape: u64 = 0;
     para (elemento em runtime_pronto.instance.elements): {
-        se (elemento.name == "teste_interacao" e elemento.tag == "botao"): {
-            botao_id = elemento.id;
-        };
+        se (elemento.name == "painel_principal" e elemento.tag == "painel"): { id_painel = elemento.id; };
+        se (elemento.name == "titulo_lab" e elemento.tag == "texto"): { id_titulo = elemento.id; };
+        se (elemento.name == "subtitulo_lab" e elemento.tag == "texto"): { id_subtitulo = elemento.id; };
+        se (elemento.name == "secao_status" e elemento.tag == "painel"): { id_secao = elemento.id; };
+        se (elemento.name == "status_interacao" e elemento.tag == "texto"): { id_status_interacao = elemento.id; };
+        se (elemento.name == "status_layout" e elemento.tag == "texto"): { id_status_layout = elemento.id; };
+        se (elemento.name == "status_recursos" e elemento.tag == "texto"): { id_status_recursos = elemento.id; };
+        se (elemento.name == "status_runtime" e elemento.tag == "texto"): { id_status_runtime = elemento.id; };
+        se (elemento.name == "botao_interacao" e elemento.tag == "botao"): { id_botao_interacao = elemento.id; };
+        se (elemento.name == "botao_layout" e elemento.tag == "botao"): { id_botao_layout = elemento.id; };
+        se (elemento.name == "botao_recursos" e elemento.tag == "botao"): { id_botao_recursos = elemento.id; };
+        se (elemento.name == "rodape_lab" e elemento.tag == "texto"): { id_rodape = elemento.id; };
     };
-    se (botao_id == 0): { retornar 14; };
+    se (id_painel == 0 ou id_titulo == 0 ou id_subtitulo == 0 ou id_secao == 0 ou
+        id_status_interacao == 0 ou id_status_layout == 0 ou id_status_recursos == 0 ou
+        id_status_runtime == 0 ou id_botao_interacao == 0 ou id_botao_layout == 0 ou
+        id_botao_recursos == 0 ou id_rodape == 0): {
+        exibir_linha("FAIL: elemento esperado nao encontrado na arvore NML.");
+        retornar 14;
+    };
 
     var reatividade: NmlReactiveResult = nml_reactive_contexto_criar(runtime_pronto.instance);
     se (nao reatividade.ok): { retornar 15; };
-    var sinal: NmlReactiveResult = nml_reactive_sinal_criar(
-        reatividade.context, 1, "status_laboratorio", "Aguardando interacao"
+    var sinal_interacao: NmlReactiveResult = nml_reactive_sinal_criar(
+        reatividade.context, 1, "status_interacao", "Interacao: aguardando"
     );
-    se (nao sinal.ok): { retornar 16; };
-    var propriedade: NmlReactiveResult = nml_reactive_propriedade_registrar(
-        sinal.context, botao_id, "texto", "Executar teste de interacao"
+    se (nao sinal_interacao.ok): { retornar 16; };
+    var sinal_layout: NmlReactiveResult = nml_reactive_sinal_criar(
+        sinal_interacao.context, 2, "status_layout", "Layout: aguardando"
     );
-    se (nao propriedade.ok): { retornar 17; };
-    var dependencia: NmlReactiveResult = nml_reactive_dependencia_adicionar(
-        propriedade.context, 1, 0, botao_id, "texto"
+    se (nao sinal_layout.ok): { retornar 17; };
+    var sinal_recursos: NmlReactiveResult = nml_reactive_sinal_criar(
+        sinal_layout.context, 3, "status_recursos", "Recursos: aguardando"
     );
-    se (nao dependencia.ok): { retornar 18; };
-    var handler: NmlReactiveResult = nml_reactive_handler_registrar(
-        dependencia.context, botao_id, "click", "usar_payload", 1, ""
-    );
-    se (nao handler.ok): { retornar 19; };
+    se (nao sinal_recursos.ok): { retornar 18; };
 
-    var estilo_normal: NslRuntimeStyleResult = nsl_runtime_emitir_style_ir_v2(
-        "styles/laboratory.nsl", "painel_principal", botao_id, "botao",
-        "teste_interacao", "-", "-", 1280, 800, "paisagem", 1000, 0, ["normal"]
+    var prop_interacao: NmlReactiveResult = nml_reactive_propriedade_registrar(
+        sinal_recursos.context, id_status_interacao, "texto", "Interacao: aguardando"
     );
-    se (nao estilo_normal.ok): { retornar 20; };
-    var estilo_pressionado: NslRuntimeStyleResult = nsl_runtime_emitir_style_ir_v2(
-        "styles/laboratory.nsl", "painel_principal", botao_id, "botao",
-        "teste_interacao", "-", "-", 1280, 800, "paisagem", 1000,
-        estilo_normal.generation, ["pressionado"]
+    se (nao prop_interacao.ok): { retornar 19; };
+    var dep_interacao: NmlReactiveResult = nml_reactive_dependencia_adicionar(
+        prop_interacao.context, 1, 0, id_status_interacao, "texto"
     );
-    se (nao estilo_pressionado.ok ou estilo_normal.text == estilo_pressionado.text): {
-        retornar 21;
-    };
+    se (nao dep_interacao.ok): { retornar 20; };
+    var prop_layout: NmlReactiveResult = nml_reactive_propriedade_registrar(
+        dep_interacao.context, id_status_layout, "texto", "Layout: aguardando"
+    );
+    se (nao prop_layout.ok): { retornar 21; };
+    var dep_layout: NmlReactiveResult = nml_reactive_dependencia_adicionar(
+        prop_layout.context, 2, 0, id_status_layout, "texto"
+    );
+    se (nao dep_layout.ok): { retornar 22; };
+    var prop_recursos: NmlReactiveResult = nml_reactive_propriedade_registrar(
+        dep_layout.context, id_status_recursos, "texto", "Recursos: aguardando"
+    );
+    se (nao prop_recursos.ok): { retornar 23; };
+    var dep_recursos: NmlReactiveResult = nml_reactive_dependencia_adicionar(
+        prop_recursos.context, 3, 0, id_status_recursos, "texto"
+    );
+    se (nao dep_recursos.ok): { retornar 24; };
 
+    var handler_interacao: NmlReactiveResult = nml_reactive_handler_registrar(
+        dep_recursos.context, id_botao_interacao, "click", "usar_payload", 1, ""
+    );
+    se (nao handler_interacao.ok): { retornar 25; };
+    var handler_layout: NmlReactiveResult = nml_reactive_handler_registrar(
+        handler_interacao.context, id_botao_layout, "click", "usar_payload", 2, ""
+    );
+    se (nao handler_layout.ok): { retornar 26; };
+    var handler_recursos: NmlReactiveResult = nml_reactive_handler_registrar(
+        handler_layout.context, id_botao_recursos, "click", "usar_payload", 3, ""
+    );
+    se (nao handler_recursos.ok): { retornar 27; };
+
+    var largura: u64 = 960;
+    var altura: u64 = 640;
+    var largura_layout: u64 = largura;
     var viewport: NmlLayoutViewport = NmlLayoutViewport(
-        width = 1280000, height = 800000, density_milli = 1000
+        width = largura * 1000, height = altura * 1000, density_milli = 1000
     );
-    var superficie: NmlGraphicsResult = nml_graphics_superficie_criar(
-        1280, 800, 1280000, 800000, "#0B1020"
+    var estilo: NslRuntimeStyleResult = gerar_estilos(
+        largura_layout, altura, 0, 0, 0,
+        id_painel, id_titulo, id_subtitulo, id_secao, id_status_interacao,
+        id_status_layout, id_status_recursos, id_status_runtime,
+        id_botao_interacao, id_botao_layout, id_botao_recursos, id_rodape
     );
-    se (nao superficie.ok): { retornar 22; };
-
-    var primeiro_frame: NmlIntegratedFrameResult = nml_integrated_frame(
-        runtime_pronto.instance, handler.context, viewport, estilo_normal.text,
-        superficie.context, verdadeiro
-    );
-    se (nao primeiro_frame.ok): { retornar 23; };
-    exibir_linha("PASS: NML IR, runtime, layout e primeiro frame.");
-
-    var evento: NmlReactiveResult = nml_reactive_evento_emitir(
-        primeiro_frame.reactive, botao_id, "click", "Interacao validada pelo laboratorio"
-    );
-    se (nao evento.ok): { retornar 24; };
-    var frame_incremental: NmlIntegratedFrameResult = nml_integrated_frame(
-        runtime_pronto.instance, evento.context, viewport, estilo_normal.text,
-        primeiro_frame.graphics, falso
-    );
-    se (nao frame_incremental.ok): { retornar 25; };
-    se (nml_graphics_contar_diferencas(
-        primeiro_frame.graphics.surface, frame_incremental.graphics.surface
-    ) == 0): { retornar 26; };
-    exibir_linha("PASS: evento, Signal e atualizacao incremental alteraram pixels.");
-
-    var frame_estilo: NmlIntegratedFrameResult = nml_integrated_frame(
-        runtime_pronto.instance, frame_incremental.reactive, viewport,
-        estilo_pressionado.text, frame_incremental.graphics, verdadeiro
-    );
-    se (nao frame_estilo.ok): { retornar 27; };
-    var leitura: NmlReactiveReadResult = nml_reactive_sinal_ler(
-        frame_estilo.reactive, 1, 0, ""
-    );
-    se (nao leitura.ok ou leitura.value != "Interacao validada pelo laboratorio"): {
+    se (nao estilo.ok): {
+        exibir_linha("FAIL: NSL nao conseguiu gerar Style-IR v2.");
+        para (diagnostico em estilo.diagnostics): { exibir_linha(diagnostico); };
         retornar 28;
     };
-    exibir_linha("PASS: estado visual NSL pressionado e leitura do Signal.");
 
-    var reatividade_descartada: NmlReactiveResult = nml_reactive_descartar(frame_estilo.reactive);
-    var superficie_descartada: NmlGraphicsResult = nml_graphics_descartar(frame_estilo.graphics);
-    var runtime_descartado: NmlRuntimeResult = nml_runtime_descartar(runtime_pronto.instance);
-    se (nao reatividade_descartada.ok ou nao superficie_descartada.ok ou
-        nao runtime_descartado.ok): { retornar 29; };
-    exibir_linha("PASS: ciclo de vida e liberacao de recursos.");
-    exibir_linha("NML-NSL-LAB: suite integrada concluida.");
+    var superficie: NmlGraphicsResult = nml_graphics_superficie_criar(
+        largura, altura, largura * 1000, altura * 1000, "#0B1020"
+    );
+    se (nao superficie.ok): { retornar 29; };
+    var recurso_inicial: NmlGraphicsResult = nml_graphics_recurso_registrar(
+        superficie.context, "lab-resource-1", 1, 1, [4294967295]
+    );
+    se (nao recurso_inicial.ok): { retornar 30; };
+
+    var frame: NmlIntegratedFrameResult = nml_integrated_frame(
+        runtime_pronto.instance, handler_recursos.context, viewport,
+        estilo.text, recurso_inicial.context, verdadeiro
+    );
+    se (nao frame.ok): {
+        exibir_linha("FAIL: primeiro ciclo integrado NML/NSL.");
+        retornar 31;
+    };
+    var status_apresentacao: i64 = apresentar_frame(frame);
+    se (status_apresentacao != 0): {
+        exibir_linha("FAIL: backend grafico Linux nao conseguiu apresentar o frame.");
+        retornar 32;
+    };
+    exibir_linha("PASS: Nebula iniciou o runtime NML e a janela Linux SDL2.");
+
+    se (self_test): {
+        var snapshot: NmlGraphicsSurface = nml_graphics_superficie_clonar(frame.graphics.surface);
+        var evento_teste: NmlReactiveResult = nml_reactive_evento_emitir(
+            frame.reactive, id_botao_interacao, "click",
+            "Interacao: evento e Signal aprovados"
+        );
+        se (nao evento_teste.ok): { retornar 33; };
+        var frame_incremental: NmlIntegratedFrameResult = nml_integrated_frame(
+            runtime_pronto.instance, evento_teste.context, viewport,
+            estilo.text, frame.graphics, falso
+        );
+        se (nao frame_incremental.ok): { retornar 34; };
+        se (nml_graphics_contar_diferencas(snapshot, frame_incremental.graphics.surface) == 0): {
+            retornar 35;
+        };
+        var leitura: NmlReactiveReadResult = nml_reactive_sinal_ler(
+            frame_incremental.reactive, 1, 0, ""
+        );
+        se (nao leitura.ok ou leitura.value != "Interacao: evento e Signal aprovados"): {
+            retornar 36;
+        };
+        var estilo_pressionado: NslRuntimeStyleResult = gerar_estilos(
+            largura_layout, altura, id_botao_interacao, 0, estilo.generation,
+            id_painel, id_titulo, id_subtitulo, id_secao, id_status_interacao,
+            id_status_layout, id_status_recursos, id_status_runtime,
+            id_botao_interacao, id_botao_layout, id_botao_recursos, id_rodape
+        );
+        se (nao estilo_pressionado.ok ou estilo_pressionado.text == estilo.text): {
+            retornar 37;
+        };
+        var frame_final: NmlIntegratedFrameResult = nml_integrated_frame(
+            runtime_pronto.instance, frame_incremental.reactive, viewport,
+            estilo_pressionado.text, frame_incremental.graphics, verdadeiro
+        );
+        se (nao frame_final.ok ou frame_final.layout.root.width == 0): { retornar 38; };
+        var recurso_preservado: booleano = falso;
+        para (recurso em frame_final.graphics.resources): {
+            se (recurso.id == "lab-resource-1" e recurso.lifecycle == "active"): {
+                recurso_preservado = verdadeiro;
+            };
+        };
+        se (nao recurso_preservado): { retornar 39; };
+        se (apresentar_frame(frame_final) != 0): { retornar 40; };
+        exibir_linha("PASS: Signals, handlers e atualizacao incremental de pixels.");
+        exibir_linha("PASS: Style-IR v2 dinamica e redraw completo.");
+        exibir_linha("PASS: layout deterministico e ciclo de vida de recursos.");
+        se (nao encerrar_laboratorio(frame_final, runtime_pronto)): { retornar 41; };
+        exibir_linha("NML-NSL-LAB-SELF-TEST-PASS");
+        retornar 0;
+    };
+
+    var executando: booleano = verdadeiro;
+    var redesenhar: booleano = falso;
+    var pressionado_id: u64 = 0;
+    var hover_id: u64 = 0;
+    var foco_id: u64 = 0;
+    var quantidade_recursos: u64 = 1;
+    var layout_compacto: booleano = falso;
+    enquanto (executando): {
+        redesenhar = falso;
+        var entrada: lista_u64 = graphics_input_poll();
+        se (entrada[0] == 2): {
+            executando = falso;
+        }; senao: {
+            se (entrada[0] == 0): {
+                var tipo_evento: u64 = entrada[1];
+                se (tipo_evento == 8): {
+                    executando = falso;
+                }; senao: {
+                    se (tipo_evento == 9): {
+                        var nova_largura: u64 = entrada[2];
+                        var nova_altura: u64 = entrada[3];
+                        se (nova_largura >= 480 e nova_altura >= 320 e
+                            nova_largura <= 8192 e nova_altura <= 8192 e
+                            nova_largura * nova_altura <= 16777216): {
+                            var antiga_superficie: NmlGraphicsResult = nml_graphics_descartar(frame.graphics);
+                            largura = nova_largura;
+                            altura = nova_altura;
+                            largura_layout = largura;
+                            viewport = NmlLayoutViewport(
+                                width = largura * 1000, height = altura * 1000, density_milli = 1000
+                            );
+                            superficie = nml_graphics_superficie_criar(
+                                largura, altura, largura * 1000, altura * 1000, "#0B1020"
+                            );
+                            recurso_inicial = nml_graphics_recurso_registrar(
+                                superficie.context, "lab-resource-1", 1, 1, [4294967295]
+                            );
+                            estilo = gerar_estilos(
+                                largura_layout, altura, 0, 0, estilo.generation,
+                                id_painel, id_titulo, id_subtitulo, id_secao, id_status_interacao,
+                                id_status_layout, id_status_recursos, id_status_runtime,
+                                id_botao_interacao, id_botao_layout, id_botao_recursos, id_rodape
+                            );
+                            frame = nml_integrated_frame(
+                                runtime_pronto.instance, frame.reactive, viewport,
+                                estilo.text, recurso_inicial.context, verdadeiro
+                            );
+                            pressionado_id = 0;
+                            hover_id = 0;
+                            foco_id = 0;
+                            redesenhar = frame.ok;
+                        };
+                    }; senao: {
+                        se (tipo_evento == 1): {
+                            var hit_down: NmlGraphicsHitResult = nml_graphics_hit_test(
+                                frame.layout, frame.graphics, entrada[2], entrada[3]
+                            );
+                            se (hit_down.found e hit_down.tag == "botao"): {
+                                pressionado_id = hit_down.element_id;
+                                foco_id = hit_down.element_id;
+                                estilo = gerar_estilos(
+                                    largura_layout, altura, pressionado_id, hover_id, estilo.generation,
+                                    id_painel, id_titulo, id_subtitulo, id_secao, id_status_interacao,
+                                    id_status_layout, id_status_recursos, id_status_runtime,
+                                    id_botao_interacao, id_botao_layout, id_botao_recursos, id_rodape
+                                );
+                                frame = nml_integrated_frame(
+                                    runtime_pronto.instance, frame.reactive, viewport,
+                                    estilo.text, frame.graphics, verdadeiro
+                                );
+                                redesenhar = frame.ok;
+                            };
+                        }; senao: {
+                            se (tipo_evento == 2): {
+                                var hit_up: NmlGraphicsHitResult = nml_graphics_hit_test(
+                                    frame.layout, frame.graphics, entrada[2], entrada[3]
+                                );
+                                se (pressionado_id != 0 e hit_up.found e hit_up.element_id == pressionado_id): {
+                                    var payload: texto = "Interacao: evento concluido";
+                                    se (pressionado_id == id_botao_interacao): {
+                                        payload = "Interacao: Signals e eventos aprovados";
+                                    };
+                                    se (pressionado_id == id_botao_layout): {
+                                        payload = "Layout: recalculo deterministico executado";
+                                        layout_compacto = nao layout_compacto;
+                                        se (layout_compacto): { largura_layout = largura - 96; };
+                                        senao: { largura_layout = largura; };
+                                        viewport.width = largura_layout * 1000;
+                                    };
+                                    se (pressionado_id == id_botao_recursos): {
+                                        quantidade_recursos = quantidade_recursos + 1;
+                                        var recurso_novo: NmlGraphicsResult = nml_graphics_recurso_registrar(
+                                            frame.graphics,
+                                            "lab-resource-" + texto_de_u64(quantidade_recursos),
+                                            1, 1, [4294967295]
+                                        );
+                                        se (recurso_novo.ok): {
+                                            frame.graphics = recurso_novo.context;
+                                            payload = "Recursos: registro e preservacao aprovados";
+                                        }; senao: {
+                                            payload = "Recursos: falha ao registrar recurso";
+                                        };
+                                    };
+                                    var evento_click: NmlReactiveResult = nml_reactive_evento_emitir(
+                                        frame.reactive, pressionado_id, "click", payload
+                                    );
+                                    se (evento_click.ok): {
+                                        estilo = gerar_estilos(
+                                            largura_layout, altura, 0, 0, estilo.generation,
+                                            id_painel, id_titulo, id_subtitulo, id_secao, id_status_interacao,
+                                            id_status_layout, id_status_recursos, id_status_runtime,
+                                            id_botao_interacao, id_botao_layout, id_botao_recursos, id_rodape
+                                        );
+                                        frame = nml_integrated_frame(
+                                            runtime_pronto.instance, evento_click.context, viewport,
+                                            estilo.text, frame.graphics, verdadeiro
+                                        );
+                                        redesenhar = frame.ok;
+                                    };
+                                };
+                                pressionado_id = 0;
+                                hover_id = hit_up.element_id;
+                                estilo = gerar_estilos(
+                                    largura_layout, altura, 0, hover_id, estilo.generation,
+                                    id_painel, id_titulo, id_subtitulo, id_secao, id_status_interacao,
+                                    id_status_layout, id_status_recursos, id_status_runtime,
+                                    id_botao_interacao, id_botao_layout, id_botao_recursos, id_rodape
+                                );
+                                frame = nml_integrated_frame(
+                                    runtime_pronto.instance, frame.reactive, viewport,
+                                    estilo.text, frame.graphics, verdadeiro
+                                );
+                                redesenhar = frame.ok;
+                            }; senao: {
+                                se (tipo_evento == 7): {
+                                    var hit_move: NmlGraphicsHitResult = nml_graphics_hit_test(
+                                        frame.layout, frame.graphics, entrada[2], entrada[3]
+                                    );
+                                    var novo_hover: u64 = 0;
+                                    se (hit_move.found e hit_move.tag == "botao"): {
+                                        novo_hover = hit_move.element_id;
+                                    };
+                                    se (novo_hover != hover_id e pressionado_id == 0): {
+                                        hover_id = novo_hover;
+                                        estilo = gerar_estilos(
+                                            largura_layout, altura, 0, hover_id, estilo.generation,
+                                            id_painel, id_titulo, id_subtitulo, id_secao, id_status_interacao,
+                                            id_status_layout, id_status_recursos, id_status_runtime,
+                                            id_botao_interacao, id_botao_layout, id_botao_recursos, id_rodape
+                                        );
+                                        frame = nml_integrated_frame(
+                                            runtime_pronto.instance, frame.reactive, viewport,
+                                            estilo.text, frame.graphics, verdadeiro
+                                        );
+                                        redesenhar = frame.ok;
+                                    };
+                                }; senao: {
+                                    se (tipo_evento == 3 e (entrada[4] == 13 ou entrada[4] == 32) e foco_id != 0): {
+                                        var evento_tecla: NmlReactiveResult = nml_reactive_evento_emitir(
+                                            frame.reactive, foco_id, "click", "Interacao: ativada pelo teclado"
+                                        );
+                                        se (evento_tecla.ok): {
+                                            estilo = gerar_estilos(
+                                                largura_layout, altura, 0, hover_id, estilo.generation,
+                                                id_painel, id_titulo, id_subtitulo, id_secao, id_status_interacao,
+                                                id_status_layout, id_status_recursos, id_status_runtime,
+                                                id_botao_interacao, id_botao_layout, id_botao_recursos, id_rodape
+                                            );
+                                            frame = nml_integrated_frame(
+                                                runtime_pronto.instance, evento_tecla.context, viewport,
+                                                estilo.text, frame.graphics, verdadeiro
+                                            );
+                                            redesenhar = frame.ok;
+                                        };
+                                    };
+                                };
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        se (redesenhar): {
+            var apresentacao: i64 = apresentar_frame(frame);
+            se (apresentacao != 0): {
+                exibir_linha("ERRO: apresentacao grafica falhou.");
+                executando = falso;
+            };
+        }; senao: {
+            graphics_yield();
+        };
+    };
+
+    se (nao encerrar_laboratorio(frame, runtime_pronto)): {
+        exibir_linha("ERRO: falha ao liberar recursos do laboratorio.");
+        retornar 42;
+    };
+    exibir_linha("NML-NSL-LAB: encerrado.");
     retornar 0;
 };
