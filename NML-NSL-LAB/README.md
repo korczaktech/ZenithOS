@@ -93,6 +93,15 @@ bash NML-NSL-LAB/scripts/test.sh
 
 O teste verifica análise e IR NML, runtime, múltiplos bindings NSL, Style-IR v2, primeiro frame, evento e Signal, diferença real de pixels, estado pressionado, layout e preservação/liberação de recursos.
 
+## Integração contínua e distribuição
+
+O projeto usa dois workflows independentes:
+
+- **NML + NSL Laboratory — Validation** (`.github/workflows/nml-nsl-lab.yml`): executa em alterações do laboratório e dos próprios workflows. Compila o programa no runner apenas para executar os testes de integração, verifica o ELF e testa instalação/remoção do atalho. Não envia artefatos.
+- **NML + NSL Laboratory — Linux Distribution** (`.github/workflows/nml-nsl-lab-artifact.yml`): não roda a cada push. É iniciado manualmente em Actions ou por uma tag `nml-nsl-lab-v*`. Gera o pacote `NML-NSL-LAB-linux-x86_64.tar.gz` e publica um artifact com retenção de 14 dias.
+
+Para gerar uma distribuição quando o laboratório estiver pronto, abra **Actions → NML + NSL Laboratory — Linux Distribution → Run workflow**. A validação normal não gera pacote nem faz upload.
+
 ## Plataforma e distribuição
 
 O alvo é ELF64 Linux x86_64. O binário usa SDL2 dinâmica e é destinado ao ambiente Linux do ChromeOS em máquinas x86_64, não ao Android nem ao ChromeOS nativo sem o contêiner Linux. O laboratório não é um executável freestanding do ZenithOS.
