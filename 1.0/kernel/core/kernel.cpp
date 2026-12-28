@@ -87,6 +87,7 @@ void debugcon_write(const char* text) {
     while (*text != '\0') debugcon_write(*text++);
 }
 
+#ifdef ZENITH_HAS_NML_DEMO
 void debugcon_write_u64(u64 value) {
     char digits[20];
     u32 count = 0;
@@ -96,6 +97,7 @@ void debugcon_write_u64(u64 value) {
     } while (value && count < sizeof(digits));
     while (count) debugcon_write(digits[--count]);
 }
+#endif
 
 [[noreturn]] void halt() {
     zenith::arch::x86_64::halt_forever();
