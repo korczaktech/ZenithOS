@@ -990,6 +990,7 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
         nml_demo_graphics_after.pixels <= nml_demo_graphics_before.pixels)
         panic("NML_DEMO_FRAME_PRESENTATION_FAILED");
     debugcon_write("ZENITH_NML_DEMO_OK\\n");
+    debugcon_write("ZENITH_LOGIN_SCREEN_READY\\n");
 #endif
     zenith::process::Info user_smoke_info{};
     if (!zenith::process::get_info(user_smoke_pid, &user_smoke_info) ||
