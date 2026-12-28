@@ -36,6 +36,7 @@ importar nml_main(nml_graphics_superficie_clonar);
 importar nml_main(nml_graphics_contar_diferencas);
 importar nml_main(nml_graphics_renderizar);
 importar nml_main(nml_graphics_layout_reativo);
+importar nml_main(nml_graphics_buscar_caixa_texto);
 importar nml_main(nml_graphics_hit_test);
 importar nml_main(nml_graphics_descartar);
 
@@ -374,6 +375,12 @@ publico funcao principal() -> i32: {
             exibir_linha("DIAG: elemento_reativo=" + id_atualizado);
         };
         exibir_linha("DIAG: total_elementos_reativos=" + texto_de_u64(quantidade_atualizados));
+        var caixa_status_reativo: NmlLayoutBox = nml_graphics_buscar_caixa_texto(
+            frame_incremental.layout.root, texto_de_u64(id_status_interacao)
+        );
+        exibir_linha("DIAG: texto_layout_reativo=" + caixa_status_reativo.text_content);
+        exibir_linha("DIAG: caixa_status=" + texto_de_u64(caixa_status_reativo.width) + "x" + texto_de_u64(caixa_status_reativo.height));
+        exibir_linha("DIAG: area_texto_status=" + texto_de_u64(caixa_status_reativo.content_width) + "x" + texto_de_u64(caixa_status_reativo.content_height));
         var diferencas_incrementais: u64 = nml_graphics_contar_diferencas(
             snapshot, frame_incremental.graphics.surface
         );
