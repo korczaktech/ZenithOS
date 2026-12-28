@@ -43,26 +43,6 @@ bool initialize(const ::zenith::abi::FramebufferInfo& info, PhysicalAddressResol
     pixel_count = 0;
     ready = true;
 
-    // Diagnostic grayscale bars: independent proof that GOP memory is writable.
-    // The NML demo replaces this pattern when its first frame is presented.
-    auto write_debug = [](const char* text) {
-        while (*text) {
-            const char value = *text++;
-            asm volatile("outb %0,%1" :: "a"(value), "Nd"(static_cast<u16>(0x00E9)));
-        }
-    };
-    write_debug("ZENITH_FRAMEBUFFER_WRITE_BEGIN\n");
-    constexpr u32 shades[] = {
-        0xFF202020U, 0xFF484848U, 0xFF707070U,
-        0xFF989898U, 0xFFC0C0C0U, 0xFFFFFFFFU
-    };
-    for (u32 y = 0; y < target_height; ++y) {
-        for (u32 x = 0; x < target_width; ++x) {
-            const u32 band = (static_cast<u64>(x) * 6) / target_width;
-            target[static_cast<u64>(y) * target_stride + x] = shades[band];
-        }
-    }
-    write_debug("ZENITH_FRAMEBUFFER_WRITE_PASS\n");
     return true;
 }
 
