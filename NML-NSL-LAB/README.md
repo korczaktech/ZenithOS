@@ -125,7 +125,7 @@ No modo full, o build executa primeiro os testes nativos reais Taffy/HarfBuzz/Sk
 O projeto usa dois workflows independentes:
 
 - **NML + NSL Laboratory — Validation** (`.github/workflows/nml-nsl-lab.yml`): executa em alterações do laboratório e dos próprios workflows. Compila o programa no runner apenas para executar os testes de integração, verifica o ELF e testa instalação/remoção do atalho. Não envia artefatos.
-- **NML + NSL Laboratory — Linux Distribution** (`.github/workflows/nml-nsl-lab-artifact.yml`): não roda a cada push. É iniciado manualmente em Actions ou por uma tag `nml-nsl-lab-v*`. Gera o pacote `NML-NSL-LAB-linux-x86_64.tar.gz` e publica um artifact com retenção de 14 dias.
+- **NML + NSL Laboratory — Linux Distribution** (`.github/workflows/nml-nsl-lab-artifact.yml`): não roda a cada push. É iniciado manualmente em Actions ou por uma tag `nml-nsl-lab-v*`. Gera o pacote `NML-NSL-LAB-linux-x86_64.tar.gz` em modo core, sem dependência de Skia, e publica um artifact com retenção de 14 dias. O job full separado da validação cobre os motores Taffy/HarfBuzz/Skia.
 
 Para gerar uma distribuição quando o laboratório estiver pronto, abra **Actions → NML + NSL Laboratory — Linux Distribution → Run workflow**. A validação normal não gera pacote nem faz upload.
 
@@ -145,7 +145,7 @@ Para instalar o atalho do aplicativo no launcher Linux do ChromeOS:
 bash scripts/install-desktop.sh
 ```
 
-O pacote mantém a estrutura de diretórios necessária ao runtime: executável e biblioteca Taffy em `build/`, documentos NML/NSL em `ui/` e `styles/`, e launchers em `scripts/`.
+O pacote de distribuição é gerado no modo core para funcionar no Crostini estável: executável em `build/`, documentos NML/NSL em `ui/` e `styles/`, e launchers em `scripts/`. A biblioteca Taffy só acompanha builds locais no modo full.
 
 ## Plataforma e distribuição
 
