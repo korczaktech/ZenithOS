@@ -9,6 +9,10 @@ Aplicativo gráfico nativo para testar o ecossistema Nebula + NML + NSL no Linux
 - **NSL:** cascata visual, estados normal/hover/pressionado e geração de Style-IR v2 para vários elementos.
 - **SDL2:** adaptador de plataforma Linux para janela, apresentação do buffer NML, teclado, mouse, foco e redimensionamento. Não implementa layout nem renderização de interface.
 
+## Contrato de estilo
+
+As regras NSL usam referências explícitas no formato `regra(botao, @id_do_elemento)`. O estado de hover é denominado `sobreposto` na gramática NSL; os eventos do laboratório convertem a movimentação do ponteiro para esse estado.
+
 ## Requisitos
 
 No ChromeOS, habilite o ambiente Linux e instale as dependências:
