@@ -24,6 +24,8 @@ set(KERNEL_IO "${OUT_DIR}/kernel-io.o")
 set(KERNEL_SECURITY "${OUT_DIR}/kernel-security.o")
 set(KERNEL_SYSCALL "${OUT_DIR}/kernel-syscall.o")
 set(KERNEL_GRAPHICS "${OUT_DIR}/kernel-graphics-framebuffer.o")
+set(KERNEL_INPUT "${OUT_DIR}/kernel-input-events.o")
+set(INPUT_TEST "${OUT_DIR}/input-events-tests.bin")
 set(GRAPHICS_TEST "${OUT_DIR}/graphics-tests.bin")
 set(KERNEL_PROCESS "${OUT_DIR}/kernel-process.o")
 set(KERNEL_PROCESS_ELF "${OUT_DIR}/kernel-process-elf.o")
@@ -198,6 +200,14 @@ add_custom_command(OUTPUT "${KERNEL_GRAPHICS}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/graphics/framebuffer.cpp" -o "${KERNEL_GRAPHICS}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/graphics/framebuffer.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/graphics/framebuffer.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/graphics/abi.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/process/process.hpp" VERBATIM)
 add_custom_target(graphics-kernel-object DEPENDS "${KERNEL_GRAPHICS}")
+add_custom_command(OUTPUT "${KERNEL_INPUT}"
+ COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/input/events.cpp" -o "${KERNEL_INPUT}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/input/events.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/input/events.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/input/abi.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/spinlock.hpp" VERBATIM)
+add_custom_target(input-kernel-object DEPENDS "${KERNEL_INPUT}")
+add_custom_command(OUTPUT "${INPUT_TEST}"
+ COMMAND "${CLANGXX}" -std=c++20 -O2 -Wall -Wextra -Werror -DZENITH_SYNCHRONIZATION_HOST_TEST -I${CMAKE_CURRENT_SOURCE_DIR}/include "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/input/events_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/input/events.cpp" -o "${INPUT_TEST}"
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/input/events_test.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/kernel/input/events.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/input/events.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/input/abi.hpp" VERBATIM)
+add_custom_target(input-tests ALL DEPENDS "${INPUT_TEST}")
 add_custom_target(kernel-core-object DEPENDS "${KERNEL_CPP}")
 add_custom_target(syscall-kernel-object DEPENDS "${KERNEL_SYSCALL}")
 add_custom_command(OUTPUT "${KERNEL_INTERRUPTS_ASM}"
@@ -217,8 +227,8 @@ add_custom_command(OUTPUT "${ABI_TEST}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/tests/abi/abi_test.cpp" "${ABI_ASM}" VERBATIM)
 add_custom_target(abi-tests ALL DEPENDS "${ABI_TEST}")
 add_custom_command(OUTPUT "${KERNEL_ELF}"
- COMMAND "${LLD}" -m elf_x86_64 -nostdlib -static -z max-page-size=0x1000 -T "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" -Map=${OUT_DIR}/zenith.map "${KERNEL_ASM}" "${KERNEL_AP_TRAMPOLINE}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_APIC}" "${KERNEL_UART}" "${KERNEL_VFS}" "${KERNEL_ZENITHFS}" "${KERNEL_IO}" "${KERNEL_SECURITY}" "${KERNEL_SYSCALL}" "${KERNEL_GRAPHICS}" "${KERNEL_PROCESS}" "${KERNEL_PROCESS_ELF}" "${KERNEL_NETWORK}" "${KERNEL_NETWORK_STACK}" "${KERNEL_E1000}" "${KERNEL_NET_INTERFACE}" "${KERNEL_DHCPV6}" "${KERNEL_AUDIO}" "${KERNEL_AC97}" "${KERNEL_USB}" "${KERNEL_XHCI}" "${KERNEL_ACPI}" "${KERNEL_SMP}" -o "${KERNEL_ELF}"
- DEPENDS "${KERNEL_ASM}" "${KERNEL_AP_TRAMPOLINE}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_APIC}" "${KERNEL_UART}" "${KERNEL_VFS}" "${KERNEL_ZENITHFS}" "${KERNEL_IO}" "${KERNEL_SECURITY}" "${KERNEL_SYSCALL}" "${KERNEL_PROCESS}" "${KERNEL_PROCESS_ELF}" "${KERNEL_NETWORK}" "${KERNEL_NETWORK_STACK}" "${KERNEL_E1000}" "${KERNEL_NET_INTERFACE}" "${KERNEL_DHCPV6}" "${KERNEL_AUDIO}" "${KERNEL_AC97}" "${KERNEL_USB}" "${KERNEL_XHCI}" "${KERNEL_ACPI}" "${KERNEL_SMP}" "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" VERBATIM)
+ COMMAND "${LLD}" -m elf_x86_64 -nostdlib -static -z max-page-size=0x1000 -T "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" -Map=${OUT_DIR}/zenith.map "${KERNEL_ASM}" "${KERNEL_AP_TRAMPOLINE}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_APIC}" "${KERNEL_UART}" "${KERNEL_VFS}" "${KERNEL_ZENITHFS}" "${KERNEL_IO}" "${KERNEL_SECURITY}" "${KERNEL_SYSCALL}" "${KERNEL_GRAPHICS}" "${KERNEL_INPUT}" "${KERNEL_PROCESS}" "${KERNEL_PROCESS_ELF}" "${KERNEL_NETWORK}" "${KERNEL_NETWORK_STACK}" "${KERNEL_E1000}" "${KERNEL_NET_INTERFACE}" "${KERNEL_DHCPV6}" "${KERNEL_AUDIO}" "${KERNEL_AC97}" "${KERNEL_USB}" "${KERNEL_XHCI}" "${KERNEL_ACPI}" "${KERNEL_SMP}" -o "${KERNEL_ELF}"
+ DEPENDS "${KERNEL_ASM}" "${KERNEL_AP_TRAMPOLINE}" "${ABI_ASM}" "${KERNEL_CPP}" "${KERNEL_RUNTIME}" "${KERNEL_INTERRUPTS}" "${KERNEL_INTERRUPTS_ASM}" "${KERNEL_PMM}" "${KERNEL_VMM}" "${KERNEL_HEAP}" "${KERNEL_SCHEDULER}" "${KERNEL_ZDF}" "${KERNEL_PCI}" "${KERNEL_APIC}" "${KERNEL_UART}" "${KERNEL_VFS}" "${KERNEL_ZENITHFS}" "${KERNEL_IO}" "${KERNEL_SECURITY}" "${KERNEL_SYSCALL}" "${KERNEL_INPUT}" "${KERNEL_PROCESS}" "${KERNEL_PROCESS_ELF}" "${KERNEL_NETWORK}" "${KERNEL_NETWORK_STACK}" "${KERNEL_E1000}" "${KERNEL_NET_INTERFACE}" "${KERNEL_DHCPV6}" "${KERNEL_AUDIO}" "${KERNEL_AC97}" "${KERNEL_USB}" "${KERNEL_XHCI}" "${KERNEL_ACPI}" "${KERNEL_SMP}" "${CMAKE_CURRENT_SOURCE_DIR}/linker/x86_64.ld" VERBATIM)
 set(ZBL_FLAGS --target=x86_64-pc-windows-msvc -std=c++20 -O2 -ffreestanding -fno-builtin -fno-exceptions -fno-rtti -fno-stack-protector -fno-threadsafe-statics -fno-use-cxa-atexit -mno-red-zone -Wall -Wextra -Werror -I${CMAKE_CURRENT_SOURCE_DIR}/include -I${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/include)
 add_custom_command(OUTPUT "${ZBL_CPP}"
  COMMAND "${CLANGXX}" ${ZBL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/boot/zbl/source/main.cpp" -o "${ZBL_CPP}"
@@ -295,6 +305,7 @@ add_custom_target(graphics-tests ALL DEPENDS "${GRAPHICS_TEST}")
 enable_testing()
 add_test(NAME abi-contract-and-call-test COMMAND "${ABI_TEST}")
 add_test(NAME framebuffer-presentation-test COMMAND "${GRAPHICS_TEST}")
+add_test(NAME input-event-queue-test COMMAND "${INPUT_TEST}")
 add_test(NAME elf-loader-parser-test COMMAND "${OUT_DIR}/elf-loader-tests.bin")
 add_test(NAME freestanding-runtime-memory-test COMMAND "${RUNTIME_TEST}")
 add_test(NAME physical-memory-manager-test COMMAND "${PMM_TEST}")
