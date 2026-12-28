@@ -10,20 +10,22 @@ SECTIONS
     .text : ALIGN(4096)
     {
         KEEP(*(.text._start))
-        *(.text .text.*)
+        *(.text .text.* .ltext .ltext.*)
     } :text
     .rodata : ALIGN(4096)
     {
-        *(.rodata .rodata.*)
+        *(.rodata .rodata.* .lrodata .lrodata.*)
     } :text
     .data : ALIGN(4096)
     {
-        *(.data .data.*)
+        *(.data .data.* .ldata .ldata.* .sdata .sdata.*)
+        *(.init_array .init_array.*)
+        *(.fini_array .fini_array.*)
     } :data
-    .bss : ALIGN(4096)
+    .bss (NOLOAD) : ALIGN(4096)
     {
         *(COMMON)
-        *(.bss .bss.*)
+        *(.bss .bss.* .lbss .lbss.* .sbss .sbss.*)
     } :data
     /DISCARD/ :
     {
