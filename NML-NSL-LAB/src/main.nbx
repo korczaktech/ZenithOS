@@ -3,9 +3,9 @@ importar nml_main(NmlResult);
 importar nml_main(NmlIRDocument);
 importar nml_main(NmlRuntimeResult);
 importar nml_main(NmlReactiveResult);
+importar nml_main(NmlReactiveReadResult);
 importar nml_main(NmlLayoutViewport);
 importar nml_main(NmlGraphicsResult);
-importar nml_main(NmlGraphicsContext);
 importar nml_main(nml_analisar_arquivo);
 importar nml_main(nml_ir_compilar_resultado);
 importar nml_main(nml_runtime_criar);
@@ -13,9 +13,15 @@ importar nml_main(nml_runtime_preparar);
 importar nml_main(nml_runtime_descartar);
 importar nml_main(nml_reactive_contexto_criar);
 importar nml_main(nml_reactive_sinal_criar);
+importar nml_main(nml_reactive_sinal_ler);
+importar nml_main(nml_reactive_propriedade_registrar);
+importar nml_main(nml_reactive_dependencia_adicionar);
+importar nml_main(nml_reactive_handler_registrar);
+importar nml_main(nml_reactive_evento_emitir);
 importar nml_main(nml_reactive_descartar);
 importar nml_main(nml_graphics_superficie_criar);
-importar nml_graphics_descartar;
+importar nml_main(nml_graphics_descartar);
+importar nml_main(nml_graphics_contar_diferencas);
 importar nml_integrated_runtime(NmlIntegratedFrameResult);
 importar nml_integrated_runtime(nml_integrated_frame);
 importar nsl_runtime(NslRuntimeStyleResult);
@@ -24,42 +30,53 @@ importar nsl_runtime(nsl_runtime_emitir_style_ir_v2);
 publico funcao principal() -> i32: {
     exibir_linha("NML-NSL-LAB: inicializando laboratorio nativo.");
     var documento: NmlResult = nml_analisar_arquivo("ui/laboratory.nml", ".");
-    se (nao documento.ok): {
-        exibir_linha("ERRO: documento NML invalido.");
-        retornar 10;
-    };
+    se (nao documento.ok): { retornar 10; };
     var ir: NmlIRDocument = nml_ir_compilar_resultado(documento);
-    se (nao ir.ok): {
-        exibir_linha("ERRO: falha ao compilar NML IR.");
-        retornar 11;
-    };
+    se (nao ir.ok): { retornar 11; };
     var runtime_criado: NmlRuntimeResult = nml_runtime_criar(ir, "nml-nsl-advanced-lab");
     se (nao runtime_criado.ok): { retornar 12; };
     var runtime_pronto: NmlRuntimeResult = nml_runtime_preparar(runtime_criado.instance);
     se (nao runtime_pronto.ok): { retornar 13; };
 
-    var elemento_id: u64 = 0;
+    var botao_id: u64 = 0;
     para (elemento em runtime_pronto.instance.elements): {
-        se (elemento.name == "titulo_lab" e elemento.tag == "texto"): {
-            elemento_id = elemento.id;
+        se (elemento.name == "teste_interacao" e elemento.tag == "botao"): {
+            botao_id = elemento.id;
         };
     };
-    se (elemento_id == 0): { retornar 14; };
+    se (botao_id == 0): { retornar 14; };
 
     var reatividade: NmlReactiveResult = nml_reactive_contexto_criar(runtime_pronto.instance);
     se (nao reatividade.ok): { retornar 15; };
     var sinal: NmlReactiveResult = nml_reactive_sinal_criar(
-        reatividade.context, 1, "status_laboratorio", "NML e NSL carregados"
+        reatividade.context, 1, "status_laboratorio", "Aguardando interacao"
     );
     se (nao sinal.ok): { retornar 16; };
-
-    var estilo: NslRuntimeStyleResult = nsl_runtime_emitir_style_ir_v2(
-        "styles/laboratory.nsl", "painel_principal", elemento_id, "texto",
-        "titulo_lab", "-", "-", 1280, 800, "paisagem", 1000, 0, ["normal"]
+    var propriedade: NmlReactiveResult = nml_reactive_propriedade_registrar(
+        sinal.context, botao_id, "texto", "Executar teste de interacao"
     );
-    se (nao estilo.ok): {
-        exibir_linha("ERRO: NSL nao gerou Style-IR v2.");
-        retornar 17;
+    se (nao propriedade.ok): { retornar 17; };
+    var dependencia: NmlReactiveResult = nml_reactive_dependencia_adicionar(
+        propriedade.context, 1, 0, botao_id, "texto"
+    );
+    se (nao dependencia.ok): { retornar 18; };
+    var handler: NmlReactiveResult = nml_reactive_handler_registrar(
+        dependencia.context, botao_id, "click", "usar_payload", 1, ""
+    );
+    se (nao handler.ok): { retornar 19; };
+
+    var estilo_normal: NslRuntimeStyleResult = nsl_runtime_emitir_style_ir_v2(
+        "styles/laboratory.nsl", "painel_principal", botao_id, "botao",
+        "teste_interacao", "-", "-", 1280, 800, "paisagem", 1000, 0, ["normal"]
+    );
+    se (nao estilo_normal.ok): { retornar 20; };
+    var estilo_pressionado: NslRuntimeStyleResult = nsl_runtime_emitir_style_ir_v2(
+        "styles/laboratory.nsl", "painel_principal", botao_id, "botao",
+        "teste_interacao", "-", "-", 1280, 800, "paisagem", 1000,
+        estilo_normal.generation, ["pressionado"]
+    );
+    se (nao estilo_pressionado.ok ou estilo_normal.text == estilo_pressionado.text): {
+        retornar 21;
     };
 
     var viewport: NmlLayoutViewport = NmlLayoutViewport(
@@ -68,28 +85,48 @@ publico funcao principal() -> i32: {
     var superficie: NmlGraphicsResult = nml_graphics_superficie_criar(
         1280, 800, 1280000, 800000, "#0B1020"
     );
-    se (nao superficie.ok): { retornar 18; };
+    se (nao superficie.ok): { retornar 22; };
 
-    var frame: NmlIntegratedFrameResult = nml_integrated_frame(
-        runtime_pronto.instance, sinal.context, viewport, estilo.text,
+    var primeiro_frame: NmlIntegratedFrameResult = nml_integrated_frame(
+        runtime_pronto.instance, handler.context, viewport, estilo_normal.text,
         superficie.context, verdadeiro
     );
-    se (nao frame.ok): {
-        exibir_linha("ERRO: ciclo integrado NML/NSL falhou.");
-        retornar 19;
+    se (nao primeiro_frame.ok): { retornar 23; };
+    exibir_linha("PASS: NML IR, runtime, layout e primeiro frame.");
+
+    var evento: NmlReactiveResult = nml_reactive_evento_emitir(
+        primeiro_frame.reactive, botao_id, "click", "Interacao validada pelo laboratorio"
+    );
+    se (nao evento.ok): { retornar 24; };
+    var frame_incremental: NmlIntegratedFrameResult = nml_integrated_frame(
+        runtime_pronto.instance, evento.context, viewport, estilo_normal.text,
+        primeiro_frame.graphics, falso
+    );
+    se (nao frame_incremental.ok): { retornar 25; };
+    se (nml_graphics_contar_diferencas(
+        primeiro_frame.graphics.surface, frame_incremental.graphics.surface
+    ) == 0): { retornar 26; };
+    exibir_linha("PASS: evento, Signal e atualizacao incremental alteraram pixels.");
+
+    var frame_estilo: NmlIntegratedFrameResult = nml_integrated_frame(
+        runtime_pronto.instance, frame_incremental.reactive, viewport,
+        estilo_pressionado.text, frame_incremental.graphics, verdadeiro
+    );
+    se (nao frame_estilo.ok): { retornar 27; };
+    var leitura: NmlReactiveReadResult = nml_reactive_sinal_ler(
+        frame_estilo.reactive, 1, 0, ""
+    );
+    se (nao leitura.ok ou leitura.value != "Interacao validada pelo laboratorio"): {
+        retornar 28;
     };
+    exibir_linha("PASS: estado visual NSL pressionado e leitura do Signal.");
 
-    exibir_linha("PASS: NML analisou e compilou a interface.");
-    exibir_linha("PASS: NSL gerou Style-IR v2.");
-    exibir_linha("PASS: NML aplicou estilos, calculou layout e rasterizou o frame.");
-    exibir_linha("NML-NSL-LAB: nucleo integrado validado.");
-
-    var reatividade_descartada: NmlReactiveResult = nml_reactive_descartar(frame.reactive);
-    var superficie_descartada: NmlGraphicsResult = nml_graphics_descartar(frame.graphics);
+    var reatividade_descartada: NmlReactiveResult = nml_reactive_descartar(frame_estilo.reactive);
+    var superficie_descartada: NmlGraphicsResult = nml_graphics_descartar(frame_estilo.graphics);
     var runtime_descartado: NmlRuntimeResult = nml_runtime_descartar(runtime_pronto.instance);
-    se (nao reatividade_descartada.ok ou nao superficie_descartada.ok ou nao runtime_descartado.ok): {
-        exibir_linha("ERRO: falha ao liberar recursos do laboratorio.");
-        retornar 20;
-    };
+    se (nao reatividade_descartada.ok ou nao superficie_descartada.ok ou
+        nao runtime_descartado.ok): { retornar 29; };
+    exibir_linha("PASS: ciclo de vida e liberacao de recursos.");
+    exibir_linha("NML-NSL-LAB: suite integrada concluida.");
     retornar 0;
 };
