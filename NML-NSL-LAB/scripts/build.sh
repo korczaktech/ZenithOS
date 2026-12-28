@@ -5,11 +5,11 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 NEBULA_REPO="${NEBULA_REPO:-$HOME/Nebula}"
 NML_REPO="${NML_REPO:-$HOME/Nebula-Markup-Language}"
 NSL_REPO="${NSL_REPO:-$HOME/Nebula-Stylish-Language}"
-NEBULA_BOOTSTRAP="${NEBULA_BOOTSTRAP:-nebula}"
+NEBULA_BOOTSTRAP="${NEBULA_BOOTSTRAP:-$NEBULA_REPO/build/nebula-stage2}"
 CC="${CC:-cc}"
 
 fail() { printf 'LAB-BUILD-ERROR: %s\n' "$*" >&2; exit 1; }
-command -v "$NEBULA_BOOTSTRAP" >/dev/null 2>&1 || fail "Compilador bootstrap Nebula não encontrado: $NEBULA_BOOTSTRAP"
+[[ -x "$NEBULA_BOOTSTRAP" ]] || fail "Bootstrap Stage2 do Nebula não encontrado: $NEBULA_BOOTSTRAP"
 command -v "$CC" >/dev/null 2>&1 || fail "Compilador C não encontrado: $CC"
 command -v sdl2-config >/dev/null 2>&1 || fail "SDL2 ausente. Instale com: sudo apt install libsdl2-dev"
 [[ -d "$NEBULA_REPO/source" ]] || fail "NEBULA_REPO inválido: $NEBULA_REPO"
