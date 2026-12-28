@@ -2,6 +2,7 @@
 #include <zenith/kernel/scheduler.hpp>
 #include <zenith/process/process.hpp>
 #include <zenith/network/interface.hpp>
+#include <zenith/graphics/framebuffer.hpp>
 namespace zenith::syscall {
 namespace {bool ready=false;u64 call_count=0,denied_count=0,invalid_count=0;
 i64 socket_error(zenith::network::interface::Status status) {
@@ -33,6 +34,26 @@ void dispatch(arch::x86_64::InterruptFrame* frame){
  case Number::Yield:if(!kernel::scheduler::is_initialized()){frame->rax=static_cast<u64>(Error::InvalidState);return;}kernel::scheduler::yield();frame->rax=0;return;
  case Number::GetAbiVersion:frame->rax=kAbiVersion;return;
  case Number::GetProcessId:if(!from_user){++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;}frame->rax=process::current_process_id();return;
+ case Number::GraphicsPresent:{
+  if(!from_user){++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;}
+  zenith::graphics::abi::FrameRequest request{};
+  const u64 owner=process::current_process_id();
+  if(!process::copy_from_user(owner,frame->rdi,&request,sizeof(request))) {
+   ++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;
+  }
+  const auto status=zenith::graphics::framebuffer::present(owner,request);
+  using GraphicsStatus=zenith::graphics::framebuffer::Status;
+  switch(status) {
+   case GraphicsStatus::Success:frame->rax=0;return;
+   case GraphicsStatus::NotInitialized:frame->rax=static_cast<u64>(Error::NotInitialized);return;
+   case GraphicsStatus::InvalidArgument:frame->rax=static_cast<u64>(Error::InvalidArgument);return;
+   case GraphicsStatus::UnsupportedFormat:frame->rax=static_cast<u64>(Error::Unsupported);return;
+   case GraphicsStatus::OutOfRange:frame->rax=static_cast<u64>(Error::InvalidArgument);return;
+   case GraphicsStatus::PermissionDenied:
+   case GraphicsStatus::CopyFailed:++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;
+  }
+  frame->rax=static_cast<u64>(Error::InvalidState);return;
+ }
  case Number::SocketOpen:{
   if(!from_user){++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;}
   if(frame->rdi>1U||frame->rsi>1U){frame->rax=static_cast<u64>(Error::InvalidArgument);return;}
