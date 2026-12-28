@@ -1,0 +1,81 @@
+name: NML + NSL Laboratory — Linux Distribution
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_label:
+        description: "Identificador opcional da compilacao"
+        required: false
+        type: string
+        default: "manual"
+  push:
+    tags:
+      - "nml-nsl-lab-v*"
+
+permissions:
+  contents: read
+
+jobs:
+  linux-x86_64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout Nebula
+        uses: actions/checkout@v4
+        with:
+          repository: korczaktech/Nebula
+          path: external/Nebula
+      - name: Checkout NML
+        uses: actions/checkout@v4
+        with:
+          repository: korczaktech/Nebula-Markup-Language
+          path: external/NML
+      - name: Checkout NSL and its standard-library submodule
+        uses: actions/checkout@v4
+        with:
+          repository: korczaktech/Nebula-Stylish-Language
+          path: external/NSL
+          submodules: recursive
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libsdl2-dev pkg-config
+      - name: Build native Linux executable
+        env:
+          NEBULA_REPO: ${{ github.workspace }}/external/Nebula
+          NML_REPO: ${{ github.workspace }}/external/NML
+          NSL_REPO: ${{ github.workspace }}/external/NSL
+        run: bash NML-NSL-LAB/scripts/build.sh
+      - name: Verify distribution binary
+        run: |
+          file NML-NSL-LAB/build/nebula_app
+          readelf -h NML-NSL-LAB/build/nebula_app | grep -E 'Class:.*ELF64|Machine:.*X86-64'
+          ldd NML-NSL-LAB/build/nebula_app
+          SDL_VIDEODRIVER=dummy NML-NSL-LAB/build/nebula_app --self-test
+      - name: Prepare distribution package
+        env:
+          RELEASE_LABEL: ${{ inputs.release_label || github.ref_name }}
+        run: |
+          set -Eeuo pipefail
+          mkdir -p dist/NML-NSL-LAB
+          install -m 0755 NML-NSL-LAB/build/nebula_app dist/NML-NSL-LAB/nebula_app
+          install -m 0644 NML-NSL-LAB/README.md dist/NML-NSL-LAB/README.md
+          install -m 0644 NML-NSL-LAB/assets/nml-nsl-lab.svg dist/NML-NSL-LAB/nml-nsl-lab.svg
+          cat > dist/NML-NSL-LAB/BUILD-INFO.txt <<EOF
+          Product: NML + NSL Advanced Laboratory
+          Target: Linux x86_64 (ChromeOS Crostini)
+          Build label: ${RELEASE_LABEL}
+          Commit: ${GITHUB_SHA}
+          Runtime: Nebula + NML + NSL
+          Window backend: SDL2
+          EOF
+          tar -C dist -czf NML-NSL-LAB-linux-x86_64.tar.gz NML-NSL-LAB
+      - name: Upload Linux distribution artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nml-nsl-lab-linux-x86_64
+          path: NML-NSL-LAB-linux-x86_64.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
