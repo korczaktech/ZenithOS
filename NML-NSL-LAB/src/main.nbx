@@ -2,6 +2,7 @@ importar sistema(exibir_linha);
 importar sistema(obter_argumentos_cli);
 importar sistema(texto_de_u64);
 importar sistema(graphics_present);
+importar sistema(graphics_info);
 importar sistema(graphics_input_poll);
 importar sistema(graphics_yield);
 
@@ -292,6 +293,28 @@ publico funcao principal() -> i32: {
     exibir_linha("PASS: Nebula iniciou o runtime NML e a janela Linux SDL2.");
 
     se (self_test): {
+        var info_host: lista_u64 = graphics_info();
+        se (info_host[0] != 0 ou info_host[1] != largura ou info_host[2] != altura): {
+            exibir_linha("FAIL: SDL2 nao informou as dimensoes da janela.");
+            retornar 33;
+        };
+        var entrada_host: lista_u64 = graphics_input_poll();
+        se (entrada_host[0] == 2): {
+            exibir_linha("FAIL: fila de entrada SDL2 indisponivel.");
+            retornar 34;
+        };
+        var snapshot_determinismo: NmlGraphicsSurface = nml_graphics_superficie_clonar(frame.graphics.surface);
+        var frame_deterministico: NmlIntegratedFrameResult = nml_integrated_frame(
+            runtime_pronto.instance, frame.reactive, viewport,
+            estilo.text, frame.graphics, verdadeiro
+        );
+        se (nao frame_deterministico.ok ou nml_graphics_contar_diferencas(
+            snapshot_determinismo, frame_deterministico.graphics.surface
+        ) != 0): {
+            exibir_linha("FAIL: rasterizacao NML nao deterministica.");
+            retornar 35;
+        };
+        frame = frame_deterministico;
         var snapshot: NmlGraphicsSurface = nml_graphics_superficie_clonar(frame.graphics.surface);
         var evento_teste: NmlReactiveResult = nml_reactive_evento_emitir(
             frame.reactive, id_botao_interacao, "click",
@@ -335,10 +358,47 @@ publico funcao principal() -> i32: {
         };
         se (nao recurso_preservado): { retornar 39; };
         se (apresentar_frame(frame_final) != 0): { retornar 40; };
-        exibir_linha("PASS: Signals, handlers e atualizacao incremental de pixels.");
-        exibir_linha("PASS: Style-IR v2 dinamica e redraw completo.");
-        exibir_linha("PASS: layout deterministico e ciclo de vida de recursos.");
-        se (nao encerrar_laboratorio(frame_final, runtime_pronto)): { retornar 41; };
+        var superficie_resize: NmlGraphicsResult = nml_graphics_superficie_criar(
+            800, 600, 800000, 600000, "#0B1020"
+        );
+        se (nao superficie_resize.ok): { retornar 41; };
+        var recurso_resize: NmlGraphicsResult = nml_graphics_recurso_registrar(
+            superficie_resize.context, "lab-resource-resize", 1, 1, [4294967295]
+        );
+        se (nao recurso_resize.ok): { retornar 42; };
+        var viewport_resize: NmlLayoutViewport = NmlLayoutViewport(
+            width = 800000, height = 600000, density_milli = 1000
+        );
+        var estilo_resize: NslRuntimeStyleResult = gerar_estilos(
+            800, 600, 0, 0, estilo_pressionado.generation,
+            id_painel, id_titulo, id_subtitulo, id_secao, id_status_interacao,
+            id_status_layout, id_status_recursos, id_status_runtime,
+            id_botao_interacao, id_botao_layout, id_botao_recursos,
+            id_rotulo_interacao, id_rotulo_layout, id_rotulo_recursos, id_rodape
+        );
+        se (nao estilo_resize.ok ou estilo_resize.text == estilo_pressionado.text): {
+            retornar 43;
+        };
+        var frame_resize: NmlIntegratedFrameResult = nml_integrated_frame(
+            runtime_pronto.instance, frame_final.reactive, viewport_resize,
+            estilo_resize.text, recurso_resize.context, verdadeiro
+        );
+        se (nao frame_resize.ok ou frame_resize.layout.root.width == 0): { retornar 44; };
+        se (apresentar_frame(frame_resize) != 0): { retornar 45; };
+        var recurso_resize_preservado: booleano = falso;
+        para (recurso_atual em frame_resize.graphics.resources): {
+            se (recurso_atual.id == "lab-resource-resize" e recurso_atual.lifecycle == "active"): {
+                recurso_resize_preservado = verdadeiro;
+            };
+        };
+        se (nao recurso_resize_preservado): { retornar 46; };
+        var grafico_anterior_descartado: NmlGraphicsResult = nml_graphics_descartar(frame_final.graphics);
+        se (nao grafico_anterior_descartado.ok): { retornar 47; };
+        exibir_linha("PASS: SDL2 janela, dimensoes e fila de entrada.");
+        exibir_linha("PASS: rasterizacao deterministica e atualizacao incremental.");
+        exibir_linha("PASS: Signals, handlers e Style-IR v2 dinamica.");
+        exibir_linha("PASS: layout responsivo e ciclo de vida de recursos.");
+        se (nao encerrar_laboratorio(frame_resize, runtime_pronto)): { retornar 48; };
         exibir_linha("NML-NSL-LAB-SELF-TEST-PASS");
         retornar 0;
     };
