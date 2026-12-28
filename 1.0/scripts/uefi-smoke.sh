@@ -22,28 +22,15 @@ send_command() {
   printf '\r'
   sleep 0.2
 }
-set +e
-{
-  # Wait for UEFI, ZBL, kernel initialization, and the Zeus prompt.
-  for attempt in $(seq 1 12); do
-    if grep -q ZENITH_TCP_LISTENER_READY "$DEBUG" && grep -q ZENITH_DHCP_BOUND "$DEBUG"; then break; fi
-    sleep 1
-  done
-  for attempt in $(seq 1 60); do
-    grep -q ZENITH_NML_DEMO_READY "$DEBUG" && break
-    sleep 1
-  done
-  if grep -q ZENITH_NML_DEMO_READY "$DEBUG"; then
-    # Let the NML process render its first frame and initialize the PS/2 controller.
-    sleep 5
-    python3 - "$MONITOR" <<'PY'
-import socket, sys, time
-path = sys.argv[1]
+capture_screenshot() {
+  local output="$1"
+  python3 - "$MONITOR" "$output" <<'PY'
+import os, socket, sys, time
 monitor = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-monitor.settimeout(1.0)
-for _ in range(50):
+monitor.settimeout(2.0)
+for _ in range(100):
     try:
-        monitor.connect(path)
+        monitor.connect(sys.argv[1])
         break
     except OSError:
         time.sleep(0.1)
@@ -53,11 +40,41 @@ try:
     monitor.recv(4096)
 except OSError:
     pass
-monitor.sendall(b"sendkey ret\n")
-time.sleep(0.25)
+monitor.sendall(("screendump " + sys.argv[2] + "\n").encode())
+time.sleep(0.6)
+try:
+    monitor.recv(4096)
+except OSError:
+    pass
 monitor.close()
+if not os.path.isfile(sys.argv[2]) or os.path.getsize(sys.argv[2]) < 1024:
+    raise SystemExit("QEMU did not produce screenshot: " + sys.argv[2])
 PY
-  fi
+}
+wait_for_marker() {
+  local marker="$1"
+  local attempts="$2"
+  for ((attempt=0; attempt<attempts; ++attempt)); do
+    grep -q "$marker" "$DEBUG" 2>/dev/null && return 0
+    sleep 0.1
+  done
+  echo "Marker ausente durante o boot: $marker" >&2
+  cat "$DEBUG" >&2 || true
+  return 1
+}
+set +e
+{
+  wait_for_marker ZENITH_SPLASH_VISIBLE 150 || exit 1
+  capture_screenshot "$PWD/$BUILD_DIR/splash.ppm" || exit 1
+
+  wait_for_marker ZENITH_LOGIN_SCREEN_READY 900 || exit 1
+  capture_screenshot "$PWD/$BUILD_DIR/login.ppm" || exit 1
+
+  # Wait for networking and the Zeus prompt before the remaining smoke tests.
+  for attempt in $(seq 1 12); do
+    if grep -q ZENITH_TCP_LISTENER_READY "$DEBUG" && grep -q ZENITH_DHCP_BOUND "$DEBUG"; then break; fi
+    sleep 1
+  done
   tcp_response_hex="$(timeout 4 bash -c 'exec 3<>/dev/tcp/127.0.0.1/44242; printf "ZENITH_TCP_ECHO_TEST" >&3; timeout 2 dd bs=1 count=20 status=none <&3 | od -An -tx1 | tr -d " \\n"' 2>/dev/null || true)"
   if [[ "$tcp_response_hex" == "5a454e4954485f5443505f4543484f5f54455354" ]]; then
     printf 'PASS\n' > "$TCP_RESULT"
@@ -87,9 +104,55 @@ PY
   send_command 'status'
   send_command 'clear'
   send_command 'shutdown'
-} | timeout 90s qemu-system-x86_64 -machine q35 -m 256M -smp 2 -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" -drive if=pflash,format=raw,file="$BUILD_DIR/OVMF_VARS.fd" -drive if=none,id=esp,format=raw,file="$BUILD_DIR/zenith-esp.img" -device qemu-xhci -device usb-storage,drive=esp -netdev user,id=net0,hostfwd=tcp::44242-:4242 -device e1000,netdev=net0 -audiodev none,id=audio0 -device AC97,audiodev=audio0 -serial stdio -debugcon "file:$DEBUG" -global isa-debugcon.iobase=0xe9 -display none -monitor "unix:$MONITOR,server,nowait" > "$SERIAL"
+} | timeout 90s qemu-system-x86_64 -machine q35 -m 256M -smp 2 -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" -drive if=pflash,format=raw,file="$BUILD_DIR/OVMF_VARS.fd" -drive if=none,id=esp,format=raw,file="$BUILD_DIR/zenith-esp.img" -device qemu-xhci -device usb-storage,drive=esp -netdev user,id=net0,hostfwd=tcp::44242-:4242 -device e1000,netdev=net0 -audiodev none,id=audio0 -device AC97,audiodev=audio0 -serial stdio -debugcon "file:$DEBUG" -global isa-debugcon.iobase=0xe9 -display vnc=127.0.0.1:0 -monitor "unix:$MONITOR,server,nowait" > "$SERIAL"
 QEMU_STATUS=${PIPESTATUS[1]}
 set -e
+python3 - "$BUILD_DIR/splash.ppm" "$BUILD_DIR/login.ppm" <<'PY'
+import hashlib, pathlib, sys
+def inspect(path):
+    raw = pathlib.Path(path).read_bytes()
+    pos = 0
+    values = []
+    while len(values) < 4:
+        while pos < len(raw) and raw[pos] in b" \\t\\r\\n":
+            pos += 1
+        if pos < len(raw) and raw[pos] == 35:
+            while pos < len(raw) and raw[pos] not in b"\\r\\n":
+                pos += 1
+            continue
+        start = pos
+        while pos < len(raw) and raw[pos] not in b" \\t\\r\\n":
+            pos += 1
+        values.append(raw[start:pos].decode("ascii"))
+    magic, width, height, maximum = values
+    if magic != "P6" or maximum != "255":
+        raise SystemExit(f"Formato PPM invalido: {path}")
+    if pos < len(raw) and raw[pos] == 13:
+        pos += 1
+        if pos < len(raw) and raw[pos] == 10:
+            pos += 1
+    elif pos < len(raw):
+        pos += 1
+    pixels = raw[pos:]
+    if len(pixels) != int(width) * int(height) * 3:
+        raise SystemExit(f"Dimensoes PPM inconsistentes: {path}")
+    background = tuple(pixels[:3])
+    unique = set()
+    changed = 0
+    for index in range(0, len(pixels), 3):
+        color = tuple(pixels[index:index+3])
+        unique.add(color)
+        if color != background:
+            changed += 1
+    if len(unique) < 3 or changed < 100:
+        raise SystemExit(f"Tela sem conteudo grafico suficiente: {path}")
+    print(f"SCREENSHOT_OK {path} {width}x{height} cores={len(unique)} pixels_nao_fundo={changed}")
+    return hashlib.sha256(raw).hexdigest()
+splash = inspect(sys.argv[1])
+login = inspect(sys.argv[2])
+if splash == login:
+    raise SystemExit("Splash e login produziram a mesma imagem")
+PY
 grep -q ZENITH_ZBL_HANDOFF "$DEBUG" || { echo "ZBL não alcançou handoff:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_KERNEL_ENTRY_READY "$DEBUG" || { echo "Kernel não alcançou kernel_main:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_BOOTINFO_PASS "$DEBUG" || { echo "Kernel não validou o ZenithBootInfo:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
