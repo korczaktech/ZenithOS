@@ -95,6 +95,9 @@ jobs:
           readelf -h NML-NSL-LAB/build/nebula_app | grep -E 'Class:.*ELF64|Machine:.*X86-64'
           ldd NML-NSL-LAB/build/nebula_app | tee /tmp/nml-nsl-lab-ldd.txt
           ! grep -q 'not found' /tmp/nml-nsl-lab-ldd.txt
+          if [[ "${{ matrix.native_engines }}" == "core" ]]; then
+            ! grep -Eq 'libskia|libnsl_native_taffy' /tmp/nml-nsl-lab-ldd.txt
+          fi
       - name: Validate ChromeOS launcher installation and removal
         run: |
           bash -n NML-NSL-LAB/scripts/*.sh
@@ -114,7 +117,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             external/NSL/native/taffy/target
-          key: ${{ runner.os }}-nsl-taffy-${{ hashFiles('external/NSL/native/taffy/Cargo.lock', 'external/NSL/native/taffy/Cargo.toml') }}
+          key: ${{ runner.os }}-full-nsl-taffy-${{ hashFiles('external/NSL/native/taffy/Cargo.lock', 'external/NSL/native/taffy/Cargo.toml') }}
       - name: Persist generated Nebula C code cache
         if: always() && hashFiles('NML-NSL-LAB/build/nebula_app.c.cache') != ''
         uses: actions/cache/save@v4
@@ -122,4 +125,4 @@ jobs:
           path: |
             NML-NSL-LAB/build/nebula_app.c.cache
             NML-NSL-LAB/build/nebula_app.c.cache-key
-          key: ${{ runner.os }}-nebula-app-c-${{ hashFiles('external/Nebula/source/**/*.nbx', 'external/Nebula/build/nebula-stage2', 'external/Nebula/tools/nebula-integrate.sh', 'external/NML/source/**/*.nbx', 'external/NSL/source/**/*.nbx', 'NML-NSL-LAB/src/main.nbx', 'NML-NSL-LAB/nebula.project') }}
+          key: ${{ runner.os }}-${{ matrix.native_engines }}-nebula-app-c-${{ hashFiles('external/Nebula/source/**/*.nbx', 'external/Nebula/build/nebula-stage2', 'external/Nebula/tools/nebula-integrate.sh', 'external/NML/source/**/*.nbx', 'external/NSL/source/**/*.nbx', 'NML-NSL-LAB/src/main.nbx', 'NML-NSL-LAB/nebula.project') }}
