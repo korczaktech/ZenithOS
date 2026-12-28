@@ -23,14 +23,34 @@ void* pool(uint64_t n){
  return bytes;
 }
 bool read_file(uint8_t*&data,uint64_t&size){
- void*p=nullptr;EFI_GUID g=fs_guid;if(bs->locate(&g,nullptr,&p)||!p)return false;
- auto*fs=static_cast<EFI_SIMPLE_FS*>(p);EFI_FILE_PROTOCOL*root=nullptr;if(fs->open_volume(fs,&root)||!root)return false;
- EFI_FILE_PROTOCOL*f=nullptr;if(root->open(root,&f,u"\\zenith.elf",1,0)||!f){root->close(root);return false;}
- EFI_UINTN n=0;EFI_GUID ig=info_guid;f->getinfo(f,&ig,&n,nullptr);
+ EFI_GUID image_guid{0x5b1b31a1,0x9562,0x11d2,{0x8e,0x3f,0,0xa0,0xc9,0x69,0x72,0x3b}};
+ void*raw_image=nullptr;
+ if(bs->handle(handle,&image_guid,&raw_image)||!raw_image)return false;
+ auto*image=static_cast<EFI_LOADED_IMAGE*>(raw_image);
+ if(!image->device)return false;
+ void*raw_fs=nullptr;
+ EFI_GUID g=fs_guid;
+ if(bs->handle(image->device,&g,&raw_fs)||!raw_fs)return false;
+ auto*fs=static_cast<EFI_SIMPLE_FS*>(raw_fs);
+ EFI_FILE_PROTOCOL*root=nullptr;
+ if(fs->open_volume(fs,&root)||!root)return false;
+ EFI_FILE_PROTOCOL*f=nullptr;
+ if(root->open(root,&f,u"\\\\zenith.elf",1,0)||!f){root->close(root);return false;}
+ EFI_UINTN n=0;
+ EFI_GUID ig=info_guid;
+ f->getinfo(f,&ig,&n,nullptr);
  if(n<80||n>1024){f->close(f);root->close(root);return false;}
- auto*i=static_cast<FileInfo*>(pool(n));if(!i||f->getinfo(f,&ig,&n,i)||i->file_size<64||i->file_size>64*1024*1024){f->close(f);root->close(root);return false;}
- size=i->file_size;uint64_t a=pages((size+4095)/4096);if(!a){f->close(f);root->close(root);return false;}
- data=reinterpret_cast<uint8_t*>(a);EFI_UINTN got=size;auto status=f->read(f,&got,data);f->close(f);root->close(root);return status==0&&got==size;
+ auto*i=static_cast<FileInfo*>(pool(n));
+ if(!i||f->getinfo(f,&ig,&n,i)||i->file_size<64||i->file_size>64*1024*1024){f->close(f);root->close(root);return false;}
+ size=i->file_size;
+ uint64_t a=pages((size+4095)/4096);
+ if(!a){f->close(f);root->close(root);return false;}
+ data=reinterpret_cast<uint8_t*>(a);
+ EFI_UINTN got=size;
+ auto status=f->read(f,&got,data);
+ f->close(f);
+ root->close(root);
+ return status==0&&got==size;
 }
 struct alignas(4096) Table{uint64_t e[512];};
 Table* table(){uint64_t p=pages(1);if(!p)return nullptr;auto*t=reinterpret_cast<Table*>(p);for(int i=0;i<512;i++)t->e[i]=0;return t;}
