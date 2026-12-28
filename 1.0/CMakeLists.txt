@@ -197,6 +197,8 @@ add_custom_command(OUTPUT "${KERNEL_SYSCALL}"
 add_custom_command(OUTPUT "${KERNEL_GRAPHICS}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/graphics/framebuffer.cpp" -o "${KERNEL_GRAPHICS}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/graphics/framebuffer.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/graphics/framebuffer.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/graphics/abi.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/process/process.hpp" VERBATIM)
+add_custom_target(graphics-kernel-object DEPENDS "${KERNEL_GRAPHICS}")
+add_custom_target(syscall-kernel-object DEPENDS "${KERNEL_SYSCALL}")
 add_custom_command(OUTPUT "${KERNEL_INTERRUPTS_ASM}"
  COMMAND "${NASM}" -f elf64 "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.asm" -o "${KERNEL_INTERRUPTS_ASM}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/arch/x86_64/interrupts/interrupts.asm" VERBATIM)
