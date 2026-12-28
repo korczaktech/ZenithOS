@@ -87,6 +87,16 @@ void debugcon_write(const char* text) {
     while (*text != '\0') debugcon_write(*text++);
 }
 
+void debugcon_write_u64(u64 value) {
+    char digits[20];
+    u32 count = 0;
+    do {
+        digits[count++] = static_cast<char>('0' + (value % 10));
+        value /= 10;
+    } while (value && count < sizeof(digits));
+    while (count) debugcon_write(digits[--count]);
+}
+
 [[noreturn]] void halt() {
     zenith::arch::x86_64::halt_forever();
 }
@@ -957,11 +967,23 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     if (!start()) panic("USER_PROCESS_SCHEDULER_FAILED");
 #ifdef ZENITH_HAS_NML_DEMO
     zenith::process::Info nml_demo_info{};
-    if (!zenith::process::get_info(nml_demo_pid, &nml_demo_info) ||
-        nml_demo_info.state != zenith::process::State::Exited ||
-        nml_demo_info.exit_code != 0)
+    if (!zenith::process::get_info(nml_demo_pid, &nml_demo_info))
+        panic("NML_DEMO_INFO_UNAVAILABLE");
+    if (nml_demo_info.state != zenith::process::State::Exited ||
+        nml_demo_info.exit_code != 0) {
+        debugcon_write("ZENITH_NML_DEMO_STATE=");
+        debugcon_write_u64(static_cast<u64>(nml_demo_info.state));
+        debugcon_write("\\nZENITH_NML_DEMO_EXIT_CODE=");
+        debugcon_write_u64(static_cast<u64>(nml_demo_info.exit_code));
+        debugcon_write("\\n");
         panic("NML_DEMO_EXECUTION_FAILED");
+    }
     const auto nml_demo_graphics_after = zenith::graphics::framebuffer::statistics();
+    debugcon_write("ZENITH_NML_FRAMES=");
+    debugcon_write_u64(nml_demo_graphics_after.frames);
+    debugcon_write("\\nZENITH_NML_PIXELS=");
+    debugcon_write_u64(nml_demo_graphics_after.pixels);
+    debugcon_write("\\n");
     if (nml_demo_graphics_after.frames < nml_demo_graphics_before.frames + 1 ||
         nml_demo_graphics_after.pixels <= nml_demo_graphics_before.pixels)
         panic("NML_DEMO_FRAME_PRESENTATION_FAILED");
