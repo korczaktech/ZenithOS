@@ -67,6 +67,7 @@ Não é necessário clonar Nebula, NML, NSL ou ZenithOS nem instalar ferramentas
 Requer Linux x86_64 com glibc e um ambiente gráfico compatível com SDL2.
 INFO
 
+MARKER="__NML_NSL_LAB_PAYLOAD_BELOW__"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 tar -C "$ROOT" -czf "$TMP/payload.tar.gz" NML-NSL-LAB
