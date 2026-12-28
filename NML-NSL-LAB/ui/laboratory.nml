@@ -1,0 +1,15 @@
+nml raiz(laboratorio): {
+    painel(painel_principal): {
+        texto(titulo_lab, texto): "NML + NSL ADVANCED LAB";
+        texto(subtitulo, texto): "Ambiente nativo de validacao do ecossistema";
+        botao(teste_interacao): {
+            texto(rotulo_interacao, texto): "Executar teste de interacao";
+        };
+        painel(area_resultados): {
+            texto(status_runtime, texto): "Runtime: aguardando";
+            texto(status_layout, texto): "Layout: aguardando";
+            texto(status_estilo, texto): "Style-IR v2: aguardando";
+            texto(status_render, texto): "Renderer: aguardando";
+        };
+    };
+};
