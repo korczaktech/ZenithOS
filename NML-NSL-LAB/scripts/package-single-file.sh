@@ -30,7 +30,7 @@ bundle_dependencies() {
   absolute_re='^[[:space:]]*(/[^[:space:]]+)'
   while IFS= read -r line; do
     path=""
-    if [[ "$line" =~ \=>\ (/[^[:space:]]+) ]]; then
+    if [[ "$line" =~ $dep_re ]]; then
       path="${BASH_REMATCH[1]}"
     elif [[ "$line" =~ $absolute_re ]]; then
       path="${BASH_REMATCH[1]}"
