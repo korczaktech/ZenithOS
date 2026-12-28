@@ -57,15 +57,18 @@ bool allocate_page(Record& record, u64 virtual_address, bool writable, bool exec
     return true;
 }
 bool copy_to_user_image(Record& record, u64 destination, const u8* source, u64 count) {
-    for (u64 i = 0; i < count; ++i) {
-        const u64 address = destination + i;
-        const u64 page = address & ~4095ULL;
-        u32 index = 0;
-        while (index < record.page_count && record.virtual_pages[index] != page) ++index;
-        if (index == record.page_count) return false;
-        auto* target = reinterpret_cast<u8*>(record.physical_pages[index]) +
-                       (address & 4095ULL);
-        *target = source[i];
+    u64 copied = 0;
+    while (copied < count) {
+        const u64 address = destination + copied;
+        u64 physical = 0;
+        if (!mm::virtual_memory::translate(record.address_space, address, &physical))
+            return false;
+        const u64 page_remaining = 4096ULL - (address & 4095ULL);
+        const u64 chunk = (count - copied) < page_remaining
+            ? count - copied : page_remaining;
+        auto* target = reinterpret_cast<u8*>(physical);
+        for (u64 i = 0; i < chunk; ++i) target[i] = source[copied + i];
+        copied += chunk;
     }
     return true;
 }
