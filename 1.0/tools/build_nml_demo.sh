@@ -42,6 +42,14 @@ if readelf -l "$OUTPUT_ELF" | grep -q "INTERP"; then
   echo "NML demo ELF must be statically linked"
   exit 1
 fi
+if ! readelf -lW "$OUTPUT_ELF" | awk '$1 == "LOAD" { if ($0 ~ /RW/) writable = 1; if ($0 ~ /W/ && $0 ~ /E/) writable_executable = 1 } END { exit !(writable && !writable_executable) }'; then
+  echo "NML demo ELF requires a writable, non-executable PT_LOAD for Nebula globals and heap"
+  exit 1
+fi
+if readelf -l "$OUTPUT_ELF" | grep -q "TLS"; then
+  echo "NML demo ELF must not require unsupported PT_TLS"
+  exit 1
+fi
 if [ -n "$(nm -u "$OUTPUT_ELF")" ]; then
   echo "NML demo ELF contains unresolved symbols"
   nm -u "$OUTPUT_ELF"
