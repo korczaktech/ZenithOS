@@ -1,5 +1,6 @@
 #include <zenith/network/dhcpv6.hpp>
 #include <cstdio>
+using namespace zenith;
 using namespace zenith::network::dhcpv6;
 int main() {
     bool ok=true;
