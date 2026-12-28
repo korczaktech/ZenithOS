@@ -217,7 +217,7 @@ export LAB_REAL_CXX="$CXX"
 export LAB_NSL_REPO="$NSL_REPO"
 export LAB_ROOT="$ROOT"
 
-printf '[7/8] Validando e compilando o projeto integrado com os motores nativos reais...\n'
+printf '[7/8] Validando e compilando o projeto integrado (modo %s)...\n' "$LAB_NATIVE_ENGINES"
 (
   cd "$ROOT"
   NEBULA_BIN="$LAB_NEBULA_WRAPPER" \
