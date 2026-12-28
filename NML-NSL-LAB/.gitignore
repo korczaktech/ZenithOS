@@ -4,3 +4,6 @@ build/
 src/sistema.nbx
 src/runtime_texto.nbx
 src/zenith_graphics.nbx
+src/nml_main.nbx
+src/nml_integrated_runtime.nbx
+src/nsl_*.nbx
