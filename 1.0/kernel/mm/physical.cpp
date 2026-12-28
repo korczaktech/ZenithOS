@@ -145,22 +145,34 @@ void build_free_blocks() {
     free_frames = managed_frames;
 }
 
-bool find_free_block(u8 order, u64& index) {
-    const u64 count = block_count(order);
-    const u64 start = free_hint[order] < count ? free_hint[order] : 0;
-    for (u64 i = start; i < count; ++i) {
-        if (free_block(order, i)) {
-            index = i;
-            return true;
-        }
-    }
-    for (u64 i = 0; i < start; ++i) {
-        if (free_block(order, i)) {
-            index = i;
+bool find_free_block_range(u8 order, u64 begin, u64 end, u64& index) {
+    if (begin >= end) return false;
+    const u64 offset = bitmap_offset(order);
+    const u64 first_bit = offset + begin;
+    const u64 end_bit = offset + end;
+    const u64 first_word = first_bit / 64;
+    const u64 last_word = (end_bit - 1) / 64;
+
+    for (u64 word = first_word; word <= last_word; ++word) {
+        u64 candidates = free_bitmap[word];
+        if (word == first_word)
+            candidates &= ~0ULL << (first_bit % 64);
+        if (word == last_word && (end_bit % 64) != 0)
+            candidates &= (1ULL << (end_bit % 64)) - 1;
+        if (candidates) {
+            const u64 bit = word * 64 + static_cast<u64>(__builtin_ctzll(candidates));
+            index = bit - offset;
             return true;
         }
     }
     return false;
+}
+
+bool find_free_block(u8 order, u64& index) {
+    const u64 count = block_count(order);
+    const u64 start = free_hint[order] < count ? free_hint[order] : 0;
+    return find_free_block_range(order, start, count, index) ||
+           find_free_block_range(order, 0, start, index);
 }
 
 }
