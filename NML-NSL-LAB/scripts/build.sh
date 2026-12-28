@@ -19,7 +19,7 @@ command -v sdl2-config >/dev/null 2>&1 || fail "SDL2 ausente. Instale com: sudo 
 
 mkdir -p "$ROOT/build" "$NEBULA_REPO/build"
 
-printf '[1/6] Recompilando Nebula com o backend Linux atualizado...\n'
+printf '[1/7] Recompilando Nebula com o backend Linux atualizado...\n'
 (
   cd "$NEBULA_REPO"
   "$NEBULA_BOOTSTRAP" check source/main.nbx
@@ -32,15 +32,15 @@ export NEBULA_BIN
 export NEBULA="$NEBULA_BIN"
 export CC
 
-printf '[2/6] Construindo CLI nativa NML...\n'
+printf '[2/7] Construindo CLI nativa NML...\n'
 (cd "$NML_REPO" && NEBULA="$NEBULA_BIN" bash tools/build-cli.sh "$NML_REPO/build/nml")
 [[ -x "$NML_REPO/build/nml" ]] || fail "CLI NML não foi gerada."
 
-printf '[3/6] Construindo CLI nativa NSL...\n'
+printf '[3/7] Construindo CLI nativa NSL...\n'
 (cd "$NSL_REPO" && NEBULA="$NEBULA_BIN" bash tools/build-native-cli.sh "$NSL_REPO/build/nsl")
 [[ -x "$NSL_REPO/build/nsl" ]] || fail "CLI NSL não foi gerada."
 
-printf '[4/6] Disponibilizando módulos padrão do Nebula para o runtime integrado...\n'
+printf '[4/7] Disponibilizando módulos padrão do Nebula para o runtime integrado...\n'
 install -m 0644 "$NEBULA_REPO/source/sistema.nbx" "$ROOT/src/sistema.nbx"
 install -m 0644 "$NEBULA_REPO/source/runtime_texto.nbx" "$ROOT/src/runtime_texto.nbx"
 
