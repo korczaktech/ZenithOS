@@ -13,7 +13,7 @@ struct FrameRequest {
     u32 height;
     u32 stride;
     u32 pixel_format;
-    u64 pixels;
+    u64 pixels; // user pointer to u64 ARGB32 values; low 32 bits are consumed
     u64 pixel_count;
 };
 static_assert(sizeof(FrameRequest) == 40);
