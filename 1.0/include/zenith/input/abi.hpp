@@ -11,7 +11,8 @@ enum class EventType : u32 {
     KeyDown = 3,
     Focus = 4,
     Blur = 5,
-    TextInput = 6
+    TextInput = 6,
+    PointerMove = 7
 };
 
 struct Event {
