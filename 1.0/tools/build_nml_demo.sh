@@ -13,7 +13,7 @@ nebula emit-c source/zenith_demo.nbx -o "$WORK/zenith_demo.c"
 
 clang -std=c11 -O2 -ffreestanding -fno-builtin -fno-stack-protector \
   -fno-pic -fno-pie -fno-unwind-tables -fno-asynchronous-unwind-tables \
-  -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mcmodel=large \
+  -mno-red-zone -mno-mmx -mcmodel=large -fno-vectorize -fno-slp-vectorize \
   -ffunction-sections -fdata-sections -D__ZENITHOS__ -D_XOPEN_SOURCE=700 -DPATH_MAX=4096 \
   -c "$WORK/zenith_demo.c" -o "$WORK/zenith_demo.o"
 clang -std=c11 -O2 -ffreestanding -fno-builtin -fno-stack-protector \
