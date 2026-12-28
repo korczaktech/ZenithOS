@@ -37,6 +37,13 @@ jobs:
           repository: korczaktech/Nebula-Stylish-Language
           path: external/NSL
           submodules: recursive
+      - name: Restore generated Nebula C code
+        uses: actions/cache@v4
+        with:
+          path: |
+            NML-NSL-LAB/build/nebula_app.c.cache
+            NML-NSL-LAB/build/nebula_app.c.cache-key
+          key: ${{ runner.os }}-nebula-app-c-${{ hashFiles('external/Nebula/source/**/*.nbx', 'external/Nebula/build/nebula-stage2', 'external/Nebula/tools/nebula-integrate.sh', 'external/NML/source/**/*.nbx', 'external/NSL/source/**/*.nbx', 'NML-NSL-LAB/src/main.nbx', 'NML-NSL-LAB/nebula.project') }}
       - name: Cache Rust dependencies and Taffy build
         uses: actions/cache@v4
         with:
@@ -106,3 +113,11 @@ jobs:
             ~/.cargo/git
             external/NSL/native/taffy/target
           key: ${{ runner.os }}-nsl-taffy-${{ hashFiles('external/NSL/native/taffy/Cargo.lock', 'external/NSL/native/taffy/Cargo.toml') }}
+      - name: Persist generated Nebula C code cache
+        if: always() && hashFiles('NML-NSL-LAB/build/nebula_app.c.cache') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            NML-NSL-LAB/build/nebula_app.c.cache
+            NML-NSL-LAB/build/nebula_app.c.cache-key
+          key: ${{ runner.os }}-nebula-app-c-${{ hashFiles('external/Nebula/source/**/*.nbx', 'external/Nebula/build/nebula-stage2', 'external/Nebula/tools/nebula-integrate.sh', 'external/NML/source/**/*.nbx', 'external/NSL/source/**/*.nbx', 'NML-NSL-LAB/src/main.nbx', 'NML-NSL-LAB/nebula.project') }}
