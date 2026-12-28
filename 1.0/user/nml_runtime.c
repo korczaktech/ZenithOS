@@ -145,6 +145,8 @@ int vfprintf(FILE *stream,const char *format,va_list args) { (void)stream;(void)
 int puts(const char *s) { (void)s; return 0; }
 int putchar(int c) { (void)c; return c; }
 int fputs(const char *s,FILE *stream) { (void)s;(void)stream;return 0; }
+void perror(const char *s) { (void)s; }
+char *realpath(const char *path,char *resolved) { (void)path;(void)resolved;return NULL; }
 size_t fwrite(const void *p,size_t size,size_t count,FILE *stream) { (void)p;(void)size;(void)stream;return count; }
 size_t fread(void *p,size_t size,size_t count,FILE *stream) { (void)p;(void)size;(void)count;(void)stream;return 0; }
 FILE *fopen(const char *path,const char *mode) { (void)path;(void)mode;return NULL; }
