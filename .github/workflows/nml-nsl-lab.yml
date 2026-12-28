@@ -85,3 +85,12 @@ jobs:
           XDG_DATA_HOME="$data_dir" bash NML-NSL-LAB/scripts/uninstall-desktop.sh
           test ! -e "$data_dir/applications/nml-nsl-lab.desktop"
           rm -rf "$data_dir"
+      - name: Persist Rust build cache even when integration validation fails
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            external/NSL/native/taffy/target
+          key: ${{ runner.os }}-nsl-taffy-${{ hashFiles('external/NSL/native/taffy/Cargo.lock', 'external/NSL/native/taffy/Cargo.toml') }}
