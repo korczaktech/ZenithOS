@@ -33,6 +33,7 @@ importar nml_main(nml_graphics_superficie_criar);
 importar nml_main(nml_graphics_recurso_registrar);
 importar nml_main(nml_graphics_superficie_clonar);
 importar nml_main(nml_graphics_contar_diferencas);
+importar nml_main(nml_graphics_renderizar);
 importar nml_main(nml_graphics_hit_test);
 importar nml_main(nml_graphics_descartar);
 
@@ -376,6 +377,16 @@ publico funcao principal() -> i32: {
         );
         exibir_linha("DIAG: pixels_alterados=" + texto_de_u64(diferencas_incrementais));
         se (diferencas_incrementais == 0): {
+            var render_full_reativo: NmlGraphicsResult = nml_graphics_renderizar(
+                frame_incremental.layout, frame.graphics
+            );
+            var diferencas_full: u64 = nml_graphics_contar_diferencas(
+                snapshot, render_full_reativo.context.surface
+            );
+            exibir_linha("DIAG: pixels_redraw_completo=" + texto_de_u64(diferencas_full));
+            se (diferencas_full == 0): {
+                retornar 36;
+            };
             retornar 35;
         };
         exibir_linha("PASS: renderizacao incremental atualizada.");
