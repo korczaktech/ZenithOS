@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
+#include <time.h>
 
 #define NML_HEAP_SIZE (24u * 1024u * 1024u)
 typedef struct { size_t size; size_t capacity; } NmlAllocHeader;
@@ -177,3 +178,7 @@ void __assert_fail(const char *a,const char *b,unsigned int c,const char *d) { (
 void *__dso_handle;
 int __cxa_atexit(void (*fn)(void *),void *arg,void *dso) { (void)fn;(void)arg;(void)dso;return 0; }
 void __cxa_finalize(void *dso) { (void)dso; }
+
+clock_t clock(void) { return (clock_t)0; }
+int atexit(void (*function)(void)) { (void)function; return 0; }
+char *getenv(const char *name) { (void)name; return NULL; }
