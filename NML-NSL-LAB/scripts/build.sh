@@ -14,7 +14,7 @@ command -v "$CC" >/dev/null 2>&1 || fail "Compilador C não encontrado: $CC"
 [[ -d "$NEBULA_REPO/source" ]] || fail "NEBULA_REPO inválido: $NEBULA_REPO"
 [[ -d "$NML_REPO/source" ]] || fail "NML_REPO inválido: $NML_REPO"
 [[ -d "$NSL_REPO/source" ]] || fail "NSL_REPO inválido: $NSL_REPO"
-[[ -x "$NEBULA_ROOT/../Nebula/tools/nebula-integrate.sh" ]] && DRIVER="$NEBULA_ROOT/../Nebula/tools/nebula-integrate.sh" || DRIVER="$NEBULA_REPO/tools/nebula-integrate.sh"
+[[ -f "$NEBULA_ROOT/../Nebula/tools/nebula-integrate.sh" ]] && DRIVER="$NEBULA_ROOT/../Nebula/tools/nebula-integrate.sh" || DRIVER="$NEBULA_REPO/tools/nebula-integrate.sh"
 [[ -f "$DRIVER" ]] || fail "Driver de integração não encontrado: $DRIVER"
 
 printf '[1/3] Construindo CLI NML...\n'
