@@ -73,7 +73,7 @@ set(KERNEL_NML_DEMO_DEPENDS "")
 if(DEFINED ZENITH_NML_DEMO_ELF AND EXISTS "${ZENITH_NML_DEMO_ELF}")
  set(NML_DEMO_ASM "${OUT_DIR}/nml-demo-blob.S")
  set(KERNEL_NML_DEMO_OBJ "${OUT_DIR}/nml-demo-blob.o")
- file(WRITE "${NML_DEMO_ASM}" ".section .rodata.nml_demo,\\"a\\",@progbits\\n.balign 16\\n.global zenith_nml_demo_start\\n.global zenith_nml_demo_end\\nzenith_nml_demo_start:\\n.incbin \\"${ZENITH_NML_DEMO_ELF}\\\"\\nzenith_nml_demo_end:\\n")
+ file(WRITE "${NML_DEMO_ASM}" ".section .rodata.nml_demo,\\\"a\\\",@progbits\\n.balign 16\\n.global zenith_nml_demo_start\\n.global zenith_nml_demo_end\\nzenith_nml_demo_start:\\n.incbin \\\"${ZENITH_NML_DEMO_ELF}\\\"\\nzenith_nml_demo_end:\\n")
  add_custom_command(OUTPUT "${KERNEL_NML_DEMO_OBJ}"
   COMMAND "${CLANGXX}" -c "${NML_DEMO_ASM}" -o "${KERNEL_NML_DEMO_OBJ}"
   DEPENDS "${NML_DEMO_ASM}" "${ZENITH_NML_DEMO_ELF}" VERBATIM)
