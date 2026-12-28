@@ -17,3 +17,6 @@ binding=ui/laboratory.nml|styles/laboratory.nsl|botao_interacao|botao_interacao|
 binding=ui/laboratory.nml|styles/laboratory.nsl|botao_layout|botao_layout|botao|botao_layout|-|960|640|paisagem|1000
 binding=ui/laboratory.nml|styles/laboratory.nsl|botao_recursos|botao_recursos|botao|botao_recursos|-|960|640|paisagem|1000
 binding=ui/laboratory.nml|styles/laboratory.nsl|rodape_lab|rodape_lab|texto|rodape_lab|-|960|640|paisagem|1000
+binding=ui/laboratory.nml|styles/laboratory.nsl|rotulo_interacao|rotulo_interacao|texto|rotulo_interacao|-|960|640|paisagem|1000
+binding=ui/laboratory.nml|styles/laboratory.nsl|rotulo_layout|rotulo_layout|texto|rotulo_layout|-|960|640|paisagem|1000
+binding=ui/laboratory.nml|styles/laboratory.nsl|rotulo_recursos|rotulo_recursos|texto|rotulo_recursos|-|960|640|paisagem|1000
