@@ -937,15 +937,6 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     if (zenith::input::events::set_focus(nml_demo_pid) !=
         zenith::input::events::Status::Success)
         panic("NML_DEMO_INPUT_FOCUS_FAILED");
-    zenith::input::abi::Event nml_demo_key{
-        sizeof(zenith::input::abi::Event),
-        zenith::input::abi::kEventVersion,
-        static_cast<u32>(zenith::input::abi::EventType::KeyDown),
-        0, 0, 0, 0x1C, 0, 0, 0
-    };
-    if (zenith::input::events::publish(nml_demo_key) !=
-        zenith::input::events::Status::Success)
-        panic("NML_DEMO_INPUT_INJECTION_FAILED");
     const auto nml_demo_graphics_before = zenith::graphics::framebuffer::statistics();
     debugcon_write("ZENITH_NML_DEMO_READY\\n");
 #endif
