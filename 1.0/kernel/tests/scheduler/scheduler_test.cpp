@@ -30,7 +30,7 @@ int main() {
     ok &= expect(created_threads() == 5, "created thread count");
     ok &= expect(start(), "scheduler host test starts");
     ok &= expect(create_thread(empty_thread) == 0, "thread creation is rejected after scheduling starts");
-    ok &= expect(created_threads() == 4, "thread count remains stable after start");
+    ok &= expect(created_threads() == 5, "thread count remains stable after start");
     InterruptFrame boot_frame{};
     auto* first_frame = on_interrupt(&boot_frame);
     ok &= expect(first_frame && first_frame != &boot_frame, "boot context switches to first ready thread");
