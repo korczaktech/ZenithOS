@@ -38,7 +38,7 @@ O repositório Nebula precisa conter o bootstrap self-hosted `build/nebula-stage
 
 ## Regressões cobertas
 
-A compilação integrada também exercita tipos públicos importados entre módulos NML/NSL. O backend C do Nebula resolve o nome canônico da declaração de origem em parâmetros, variáveis, listas, literais de estruturas e variantes de enumeração, evitando referências C ao alias do módulo consumidor e preservando a prioridade e os literais de ABI dos tipos internos `NebulaResultado` e `NebulaOpcional`.
+A compilação integrada também exercita tipos públicos importados entre módulos NML/NSL. O backend C do Nebula resolve e armazena em cache o nome canônico da declaração de origem em parâmetros, variáveis, listas, literais de estruturas e variantes de enumeração, evitando referências C ao alias do módulo consumidor e preservando a prioridade e os literais de ABI dos tipos internos `NebulaResultado` e `NebulaOpcional`.
 
 ## Build
 
