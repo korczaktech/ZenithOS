@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <time.h>
 
-#define NML_HEAP_SIZE (12u * 1024u * 1024u)
+#define NML_HEAP_SIZE (24u * 1024u * 1024u)
 typedef struct { size_t size; size_t capacity; } NmlAllocHeader;
 static unsigned char nml_heap[NML_HEAP_SIZE] __attribute__((aligned(16)));
 static size_t nml_heap_used;
