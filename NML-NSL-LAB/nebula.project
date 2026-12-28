@@ -6,3 +6,4 @@ style_ir=2
 output=build
 runtime=integrated
 binding=ui/laboratory.nml|styles/laboratory.nsl|painel_principal|titulo_lab|texto|-|-|1280|800|paisagem|1000
+binding=ui/laboratory.nml|styles/laboratory.nsl|painel_principal|teste_interacao|botao|-|-|1280|800|paisagem|1000
