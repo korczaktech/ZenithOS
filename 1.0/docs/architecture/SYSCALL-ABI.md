@@ -10,7 +10,7 @@ O vetor 0x80 tem stub e gate IDT dedicados. O gate atual é DPL 3 (atributo 0xEE
 | 0 | GetThreadId | ID da thread atual |
 | 1 | GetUptimeTicks | ticks do PIT |
 | 2 | Yield | 0 ou erro |
-| 3 | GetAbiVersion | 0x00010003 |
+| 3 | GetAbiVersion | 0x00010005 |
 | 4 | Exit | termina o processo; status em RDI |
 | 5 | GetProcessId | PID do processo atual |
 | 6 | SocketOpen | cria socket pertencente ao processo |
@@ -23,6 +23,8 @@ O vetor 0x80 tem stub e gate IDT dedicados. O gate atual é DPL 3 (atributo 0xEE
 | 13 | SocketClose | encerra socket |
 | 14 | SocketShutdownWrite | encerra somente o envio do socket |
 | 15 | GraphicsPresent | apresenta FrameRequest validado no framebuffer ativo |
+| 16 | GraphicsGetInfo | consulta dimensoes, stride e formato GOP |
+| 17 | InputPoll | retira evento normalizado da fila do processo focado |
 
 Erros: -1 número desconhecido; -2 subsistema não inicializado; -3 privilégio negado; -4 vetor/estado inválido.
 
@@ -50,3 +52,12 @@ Números publicados não podem ser reutilizados. Novas chamadas recebem IDs novo
 ## GraphicsGetInfo — DisplayInfo v1
 
 A syscall 16 copia para o buffer de user space um `DisplayInfo` de 32 bytes contendo tamanho, versão, largura, altura, stride e formato GOP. O kernel valida o buffer de saída antes da cópia. Retorna `NotInitialized` quando o boot não forneceu um framebuffer utilizável. A adição eleva a versão do ABI para 1.4.
+
+
+## InputPoll — InputEvent v1
+
+A syscall 17 recebe em RDI um buffer de saída de 48 bytes. O kernel valida o buffer antes de retirar o evento da fila. O evento contém tamanho, versão, tipo, flags, coordenadas, código de tecla, modificadores, timestamp e sequência FIFO.
+
+Tipos normalizados: 1 pointer-down, 2 pointer-up, 3 key-down, 4 foco, 5 desfoco e 6 texto. A fila suporta 128 eventos. O processo focado é o único autorizado a consumir eventos; a primeira aplicação que consulta a fila assume foco quando nenhum processo está focado. Fila vazia retorna `WouldBlock` (-5), sem bloquear a thread.
+
+A API interna `zenith::input::events::publish` permite que drivers publiquem eventos normalizados. A API de user space `zenith::user::input::poll` consulta a fila. A adição eleva o ABI para versão 1.5. A fila e o contrato estão implementados; drivers físicos ainda precisam publicar os eventos.
