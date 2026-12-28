@@ -38,9 +38,8 @@ printf '[2/7] Construindo CLI nativa NML...\n'
 (cd "$NML_REPO" && NEBULA="$NEBULA_BIN" bash tools/build-cli.sh "$NML_REPO/build/nml")
 [[ -x "$NML_REPO/build/nml" ]] || fail "CLI NML não foi gerada."
 
-printf '[3/7] Construindo CLI nativa NSL...\n'
-(cd "$NSL_REPO" && NEBULA="$NEBULA_BIN" NEBULA_TIMEOUT="$NEBULA_TIMEOUT" CFLAGS="-std=c11 -O0 -DNDEBUG" bash tools/build-native-cli.sh "$NSL_REPO/build/nsl")
-[[ -x "$NSL_REPO/build/nsl" ]] || fail "CLI NSL não foi gerada."
+printf '[3/7] Preparando launcher NSL...\n'
+[[ -f "$NSL_REPO/tools/nsl-cli.sh" ]] || fail "Launcher NSL não encontrado."
 
 printf '[4/7] Disponibilizando módulos padrão do Nebula para o runtime integrado...\n'
 install -m 0644 "$NEBULA_REPO/source/sistema.nbx" "$ROOT/src/sistema.nbx"
@@ -51,7 +50,7 @@ printf '[5/7] Validando e compilando o projeto integrado...\n'
   cd "$ROOT"
   NEBULA_BIN="$NEBULA_BIN" \
   NML_BIN="$NML_REPO/build/nml" \
-  NSL_BIN="$NSL_REPO/build/nsl" \
+  NSL_BIN="$NSL_REPO/tools/nsl-cli.sh" \
   NML_SOURCE_DIR="$NML_REPO/source" \
   NSL_SOURCE_DIR="$NSL_REPO/source" \
   NEBULA_TIMEOUT="$NEBULA_TIMEOUT" \
