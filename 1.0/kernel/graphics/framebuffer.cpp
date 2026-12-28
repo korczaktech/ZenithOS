@@ -67,7 +67,7 @@ Status present(u64 owner, const graphics::abi::FrameRequest& request) {
     while (copied_pixels < expected) {
         const u64 count = (expected - copied_pixels) < kChunkPixels
             ? expected - copied_pixels : kChunkPixels;
-        const u64 byte_offset = copied_pixels * sizeof(u32);
+        const u64 byte_offset = copied_pixels * sizeof(u64);
         const u64 chunk_bytes = count * sizeof(u64);
         if (!process::validate_user_buffer(owner, request.pixels + byte_offset,
                                            chunk_bytes, false) ||
