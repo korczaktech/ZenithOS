@@ -73,6 +73,18 @@ bash NML-NSL-LAB/scripts/run.sh
 
 O launcher define o diretório do projeto para que os arquivos NML e NSL sejam resolvidos corretamente. A janela pode ser redimensionada. O laboratório encaminha eventos de mouse e teclado ao ciclo de reatividade NML, atualiza estados visuais pela NSL e reapresenta os frames.
 
+Para instalar o atalho no launcher de aplicativos Linux do ChromeOS:
+
+```sh
+bash NML-NSL-LAB/scripts/install-desktop.sh
+```
+
+Para remover o atalho:
+
+```sh
+bash NML-NSL-LAB/scripts/uninstall-desktop.sh
+```
+
 ## Teste automatizado
 
 ```sh
