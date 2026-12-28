@@ -193,11 +193,11 @@ bool validate_user_buffer(u64 process_id,u64 address,u64 size,bool writable) {
        record->info.state==State::Reaped) return false;
     u64 checked=0;
     while(checked<size) {
-        const u64 current=address+checked,page=current&~4095ULL;
-        u32 index=0;
-        while(index<record->page_count&&record->virtual_pages[index]!=page) ++index;
-        if(index==record->page_count||(writable&&(record->page_permissions[index]&1U)==0))
-            return false;
+        const u64 current=address+checked;
+        u64 physical=0;
+        mm::virtual_memory::PagePermissions permissions{};
+        if(!mm::virtual_memory::translate(record->address_space,current,&physical,&permissions) ||
+           !permissions.user || (writable&&!permissions.writable)) return false;
         const u64 offset=current&4095ULL;
         const u64 chunk=(size-checked)<(4096U-offset)?(size-checked):(4096U-offset);
         checked+=chunk;
@@ -213,14 +213,14 @@ bool copy_user_memory(u64 process_id,u64 user_address,void* kernel_buffer,u64 si
     u64 copied=0;
     while(copied<size) {
         const u64 address=user_address+copied;
-        const u64 page=address&~4095ULL;
-        u32 index=0;
-        while(index<record->page_count&&record->virtual_pages[index]!=page) ++index;
-        if(index==record->page_count||(to_user&&(record->page_permissions[index]&1U)==0))
-            return false;
+        u64 physical_address=0;
+        mm::virtual_memory::PagePermissions permissions{};
+        if(!mm::virtual_memory::translate(record->address_space,address,
+                &physical_address,&permissions) || !permissions.user ||
+           (to_user&&!permissions.writable)) return false;
         const u64 offset=address&4095ULL;
         const u64 chunk=(size-copied)<(4096U-offset)?(size-copied):(4096U-offset);
-        auto* physical=reinterpret_cast<u8*>(record->physical_pages[index])+offset;
+        auto* physical=reinterpret_cast<u8*>(physical_address);
         for(u64 i=0;i<chunk;++i) {
             if(to_user) physical[i]=bytes[copied+i];
             else bytes[copied+i]=physical[i];
