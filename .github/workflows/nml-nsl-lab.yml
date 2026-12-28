@@ -63,6 +63,8 @@ jobs:
         run: |
           file NML-NSL-LAB/build/nebula_app
           readelf -h NML-NSL-LAB/build/nebula_app | grep -E 'Class:.*ELF64|Machine:.*X86-64'
+          ldd NML-NSL-LAB/build/nebula_app | tee /tmp/nml-nsl-lab-ldd.txt
+          ! grep -q 'not found' /tmp/nml-nsl-lab-ldd.txt
       - name: Validate ChromeOS launcher installation and removal
         run: |
           bash -n NML-NSL-LAB/scripts/*.sh
