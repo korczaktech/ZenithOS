@@ -10,13 +10,13 @@ O vetor 0x80 tem stub e gate IDT dedicados. O gate atual é DPL 3 (atributo 0xEE
 | 0 | GetThreadId | ID da thread atual |
 | 1 | GetUptimeTicks | ticks do PIT |
 | 2 | Yield | 0 ou erro |
-| 3 | GetAbiVersion | 0x00010001 |
+| 3 | GetAbiVersion | 0x00010003 |
 | 4 | Exit | termina o processo; status em RDI |
 | 5 | GetProcessId | PID do processo atual |
 
 Erros: -1 número desconhecido; -2 subsistema não inicializado; -3 privilégio negado; -4 vetor/estado inválido.
 
 ## Segurança
-DPL 3 só é permitido após a instalação da TSS e de RSP0 confiável para a thread selecionada. A ABI não aceita ponteiros de usuário; chamadas que recebam buffers exigirão validação de faixa, permissões e cópia segura.
+DPL 3 só é permitido após a instalação da TSS e de RSP0 confiável para a thread selecionada. A ABI aceita ponteiros de usuário somente em chamadas documentadas. Cada faixa é validada contra o espaço do processo e copiada com segurança; GraphicsPresent copia frames em blocos limitados para o framebuffer informado pelo bootloader. O formato de pixel aceito é o GOP RGB/BGR de 32 bits (formatos 0 e 1).
 
 Números publicados não podem ser reutilizados. Novas chamadas recebem IDs novos; estruturas futuras devem incluir tamanho e versão.
