@@ -1,5 +1,6 @@
 #include <zenith/process/process.hpp>
 #include <zenith/network/interface.hpp>
+#include <zenith/input/events.hpp>
 #include <zenith/arch/x86_64/registers.hpp>
 #include <zenith/process/elf.hpp>
 #include <zenith/mm/physical.hpp>
@@ -261,6 +262,7 @@ bool reap_terminated() {
     Record* record = find_thread(kernel::scheduler::current_thread().id);
     if (!record) zenith::arch::x86_64::halt_forever();
     (void)network::interface::close_process_sockets(record->info.process_id);
+    input::events::clear_focus(record->info.process_id);
     record->info.state = State::Exited;
     record->info.exit_code = status;
     kernel::scheduler::exit_current();
@@ -269,6 +271,7 @@ bool reap_terminated() {
     Record* record = find_thread(kernel::scheduler::current_thread().id);
     if (!record) zenith::arch::x86_64::halt_forever();
     (void)network::interface::close_process_sockets(record->info.process_id);
+    input::events::clear_focus(record->info.process_id);
     record->info.state = State::Faulted;
     record->info.exit_code = -1;
     record->info.fault_vector = vector;
