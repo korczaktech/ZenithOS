@@ -12,7 +12,7 @@ u32 target_format = 0;
 bool ready = false;
 u64 frame_count = 0;
 u64 pixel_count = 0;
-constexpr u64 kChunkPixels = 512;
+constexpr u64 kChunkPixels = 2048;
 
 bool add_overflow(u64 a, u64 b, u64& result) {
     result = a + b;
@@ -69,9 +69,7 @@ Status present(u64 owner, const graphics::abi::FrameRequest& request) {
             ? expected - copied_pixels : kChunkPixels;
         const u64 byte_offset = copied_pixels * sizeof(u64);
         const u64 chunk_bytes = count * sizeof(u64);
-        if (!process::validate_user_buffer(owner, request.pixels + byte_offset,
-                                           chunk_bytes, false) ||
-            !process::copy_from_user(owner, request.pixels + byte_offset,
+        if (!process::copy_from_user(owner, request.pixels + byte_offset,
                                      chunk, chunk_bytes)) return Status::PermissionDenied;
         for (u64 i = 0; i < count; ++i)
             target[copied_pixels + i] = static_cast<u32>(chunk[i]);
