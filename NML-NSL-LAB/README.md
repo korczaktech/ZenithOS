@@ -54,15 +54,15 @@ NML-NSL-LAB/build/nebula_app
 ## Executar
 
 ```sh
-NML-NSL-LAB/build/nebula_app
+bash NML-NSL-LAB/scripts/run.sh
 ```
 
-A janela pode ser redimensionada. O laboratório encaminha eventos de mouse e teclado ao ciclo de reatividade NML, atualiza estados visuais pela NSL e reapresenta os frames.
+O launcher define o diretório do projeto para que os arquivos NML e NSL sejam resolvidos corretamente. A janela pode ser redimensionada. O laboratório encaminha eventos de mouse e teclado ao ciclo de reatividade NML, atualiza estados visuais pela NSL e reapresenta os frames.
 
 ## Teste automatizado
 
 ```sh
-SDL_VIDEODRIVER=dummy NML-NSL-LAB/build/nebula_app --self-test
+bash NML-NSL-LAB/scripts/test.sh
 ```
 
 O teste verifica análise e IR NML, runtime, múltiplos bindings NSL, Style-IR v2, primeiro frame, evento e Signal, diferença real de pixels, estado pressionado, layout e preservação/liberação de recursos.
