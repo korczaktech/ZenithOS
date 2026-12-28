@@ -25,12 +25,14 @@ is_system_runtime() {
 }
 
 bundle_dependencies() {
-  local elf="$1" line path name dest
+  local elf="$1" line path name dest dep_re absolute_re
+  dep_re='=>[[:space:]]+(/[^[:space:]]+)'
+  absolute_re='^[[:space:]]*(/[^[:space:]]+)'
   while IFS= read -r line; do
     path=""
     if [[ "$line" =~ \=>\ (/[^[:space:]]+) ]]; then
       path="${BASH_REMATCH[1]}"
-    elif [[ "$line" =~ ^[[:space:]]*(/[^[:space:]]+) ]]; then
+    elif [[ "$line" =~ $absolute_re ]]; then
       path="${BASH_REMATCH[1]}"
     fi
     [[ -n "$path" && -f "$path" ]] || continue
