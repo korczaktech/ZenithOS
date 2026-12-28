@@ -1,0 +1,27 @@
+nml raiz(site): {
+    versao(unico): "1.0.0";
+
+    importar(web): {
+        biblioteca: "nml.web";
+    };
+
+    conversao(site): {
+        destino: "html";
+    };
+
+    janela(principal): {
+        titulo: "ZenithOS";
+        largura: 100%;
+        altura: 100vh;
+        cor_fundo: "#0B1020";
+        direcao: vertical;
+        alinhamento: centro;
+        distribuicao: centro;
+
+        texto(titulo): {
+            texto: "ZenithOS";
+            cor_texto: "#F4F7FF";
+            fonte_tamanho: 48dp;
+        };
+    };
+};
