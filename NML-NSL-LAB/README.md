@@ -13,6 +13,16 @@ Aplicativo gráfico nativo para testar o ecossistema Nebula + NML + NSL no Linux
 
 As regras NSL usam referências explícitas no formato `regra(botao, @id_do_elemento)`. O estado de hover é denominado `sobreposto` na gramática NSL; os eventos do laboratório convertem a movimentação do ponteiro para esse estado.
 
+## Versões de integração
+
+Os workflows de validação e distribuição fixam os três repositórios nas revisões que passaram juntas na integração:
+
+- Nebula: `e676ea6636d04aa82a27fd6d8e09e0178478986e`
+- NML: `dc41aabb260895badb132f8fe93d8195ad70f7e5`
+- NSL: `a386cfa6efce7dd3b3bebf4b4ce4f3ba22f5af02`
+
+As revisões são atualizadas em conjunto somente depois de uma nova execução integrada bem-sucedida. Isso evita que um push independente em Nebula, NML ou NSL altere silenciosamente a toolchain usada pelo Laboratório.
+
 ## Requisitos
 
 No ChromeOS, habilite o ambiente Linux e instale as dependências:
