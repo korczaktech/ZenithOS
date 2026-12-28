@@ -14,5 +14,6 @@ using PhysicalAddressResolver = void* (*)(u64 physical_address);
 bool initialize(const ::zenith::abi::FramebufferInfo& info, PhysicalAddressResolver resolver);
 bool is_initialized();
 Status present(u64 process_id, const graphics::abi::FrameRequest& request);
+Status query(graphics::abi::DisplayInfo& output);
 Statistics statistics();
 }
