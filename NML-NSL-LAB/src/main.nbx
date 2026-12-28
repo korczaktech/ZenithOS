@@ -56,7 +56,7 @@ funcao criar_pedido_estilo(
         estados = ["pressionado"];
     }; senao: {
         se (elemento_id == hover_id e elemento_id != 0): {
-            estados = ["hover"];
+            estados = ["sobreposto"];
         };
     };
     retornar NslRuntimeStyleRequest(
