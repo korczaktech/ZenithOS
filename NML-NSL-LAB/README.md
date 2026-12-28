@@ -1,60 +1,76 @@
 # NML + NSL Advanced Laboratory
 
-Aplicativo de laboratório para validar o ecossistema Nebula + NML + NSL em Linux x86_64 (ChromeOS/Crostini).
+Aplicativo gráfico nativo para testar o ecossistema Nebula + NML + NSL no Linux x86_64 do ChromeOS (Crostini). O projeto fica isolado na raiz de ZenithOS e não altera o kernel nem o boot do sistema.
 
-## Objetivo
+## Responsabilidades
 
-O laboratório fica isolado na raiz do repositório ZenithOS. Ele não faz parte do kernel nem altera o boot do sistema operacional.
-
-- Nebula: orquestração, cenários, estado do laboratório e testes.
-- NML: documentos, árvore visual, layout, Signals, eventos e rasterização ARGB32.
-- NSL: temas, estados visuais e geração Style-IR v2.
-- Adaptador Linux: janela nativa, apresentação dos pixels e captura de teclado/mouse.
-
-## Estado e limite técnico atual
-
-O caminho de runtime integrado já existe nos repositórios: `nml_integrated_frame` atualiza reatividade, calcula layout com Style-IR v2 e renderiza a superfície NML. `nsl_runtime_emitir_style_ir_v2` recompila os estilos para tema, viewport e estados ativos.
-
-O runtime integrado atual ainda não fornece uma API pública de janela Linux. A apresentação NML existente por `graphics_present` é uma ABI de framebuffer ZenithOS. Por isso, a janela Linux precisa de um adaptador nativo de plataforma. O núcleo do laboratório e os cenários continuam em Nebula; o adaptador não reimplementará NML, NSL, layout ou lógica de interface.
-
-Não declarar o laboratório como aplicação gráfica concluída até a ponte de apresentação e entrada Linux estar implementada e testada.
-
-## Estrutura
-
-- `nebula.project`: manifesto do build integrado.
-- `src/main.nbx`: ponto de entrada Nebula.
-- `ui/laboratory.nml`: interface de teste NML.
-- `styles/laboratory.nsl`: tema e estados NSL.
-- `scripts/build.sh`: build para Linux x86_64.
-- `native/`: adaptadores específicos do Linux.
+- **Nebula:** inicialização, orquestração, estado do laboratório, event loop e cenários de teste.
+- **NML:** árvore de interface, identidade dos elementos, layout, Signals, handlers, hit testing, rasterização ARGB32 e recursos.
+- **NSL:** cascata visual, estados normal/hover/pressionado e geração de Style-IR v2 para vários elementos.
+- **SDL2:** adaptador de plataforma Linux para janela, apresentação do buffer NML, teclado, mouse, foco e redimensionamento. Não implementa layout nem renderização de interface.
 
 ## Requisitos
 
-- Linux x86_64 (ChromeOS Linux/Crostini).
-- Compilador Nebula instalado.
-- Repositórios Nebula, Nebula-Markup-Language e Nebula-Stylish-Language disponíveis localmente.
-- Compilador C11 para os adaptadores nativos.
-- SDL2 de desenvolvimento será necessário para a janela Linux.
+No ChromeOS, habilite o ambiente Linux e instale as dependências:
+
+```sh
+sudo apt update
+sudo apt install -y build-essential libsdl2-dev pkg-config
+```
+
+Os repositórios devem estar nestes diretórios (ou ser configurados por variáveis):
+
+- `~/Nebula`
+- `~/Nebula-Markup-Language`
+- `~/Nebula-Stylish-Language`
+
+O repositório Nebula precisa conter o bootstrap self-hosted `build/nebula-stage2`.
 
 ## Build
 
-Ajuste os caminhos por variáveis de ambiente, se os repositórios não estiverem nos diretórios padrão:
+Na raiz do repositório ZenithOS:
 
 ```sh
-export NEBULA_REPO="$HOME/Nebula"
-export NML_REPO="$HOME/Nebula-Markup-Language"
-export NSL_REPO="$HOME/Nebula-Stylish-Language"
 bash NML-NSL-LAB/scripts/build.sh
 ```
 
-O build integrado inicial valida e compila as três linguagens e produz a aplicação Nebula integrada. A etapa de janela Linux é separada e só será habilitada quando a ponte C/ABI de apresentação e entrada estiver conectada ao executável Nebula.
-
-## Execução
+Para diretórios diferentes:
 
 ```sh
-./NML-NSL-LAB/build/nebula_app
+NEBULA_REPO="$HOME/Nebula" \
+NML_REPO="$HOME/Nebula-Markup-Language" \
+NSL_REPO="$HOME/Nebula-Stylish-Language" \
+bash NML-NSL-LAB/scripts/build.sh
 ```
 
-## Alvo
+O script recompila o compilador Nebula a partir do Stage2 para incorporar o backend SDL2 opcional, compila as CLIs NML/NSL, executa o orquestrador de integração e gera o executável Linux.
 
-Executável ELF64 para Linux x86_64, compatível com o ambiente Linux do ChromeOS em máquinas x86_64. Não é APK, página web, imagem de disco ou binário freestanding do ZenithOS.
+Artefato final:
+
+```
+NML-NSL-LAB/build/nebula_app
+```
+
+## Executar
+
+```sh
+NML-NSL-LAB/build/nebula_app
+```
+
+A janela pode ser redimensionada. O laboratório encaminha eventos de mouse e teclado ao ciclo de reatividade NML, atualiza estados visuais pela NSL e reapresenta os frames.
+
+## Teste automatizado
+
+```sh
+SDL_VIDEODRIVER=dummy NML-NSL-LAB/build/nebula_app --self-test
+```
+
+O teste verifica análise e IR NML, runtime, múltiplos bindings NSL, Style-IR v2, primeiro frame, evento e Signal, diferença real de pixels, estado pressionado, layout e preservação/liberação de recursos.
+
+## Plataforma e distribuição
+
+O alvo é ELF64 Linux x86_64. O binário usa SDL2 dinâmica e é destinado ao ambiente Linux do ChromeOS em máquinas x86_64, não ao Android nem ao ChromeOS nativo sem o contêiner Linux. O laboratório não é um executável freestanding do ZenithOS.
+
+## Limites explícitos
+
+O renderer continua sendo o renderer CPU da NML. A janela SDL2 apenas apresenta seus pixels. O pipeline atual não declara aceleração GPU do NML, tipografia avançada além do backend já efetivamente utilizado, nem suporte a Windows/macOS. O texto do renderer NML permanece sujeito às limitações da implementação bitmap atual.
