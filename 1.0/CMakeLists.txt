@@ -87,7 +87,7 @@ add_custom_command(OUTPUT "${KERNEL_HEAP}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/mm/heap.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/mm/heap.hpp" VERBATIM)
 add_custom_command(OUTPUT "${KERNEL_SCHEDULER}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/scheduler.cpp" -o "${KERNEL_SCHEDULER}"
- DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/scheduler.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/scheduler.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/arch/x86_64/context.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/arch/x86_64/registers.hpp" VERBATIM)
+ DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/scheduler/scheduler.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/kernel/scheduler.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/arch/x86_64/context.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/arch/x86_64/registers.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/input/events.hpp" VERBATIM)
 add_custom_command(OUTPUT "${KERNEL_ZDF}"
  COMMAND "${CLANGXX}" ${KERNEL_FLAGS} -c "${CMAKE_CURRENT_SOURCE_DIR}/kernel/drivers/core/framework.cpp" -o "${KERNEL_ZDF}"
  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/kernel/drivers/core/framework.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/include/zenith/drivers/device.hpp" VERBATIM)
