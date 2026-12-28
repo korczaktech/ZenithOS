@@ -17,6 +17,8 @@ int main() {
           "sets focused process");
     check(input::events::publish(event(static_cast<u32>(input::abi::EventType::PointerDown), 12, 34)) ==
           input::events::Status::Success, "publishes pointer event");
+    check(input::events::publish(event(static_cast<u32>(input::abi::EventType::PointerMove), 20, 30)) ==
+          input::events::Status::Success, "publishes pointer movement");
     check(input::events::publish(event(static_cast<u32>(input::abi::EventType::KeyDown), 0, 0, 13)) ==
           input::events::Status::Success, "publishes keyboard event");
     input::abi::Event received{};
@@ -27,8 +29,12 @@ int main() {
           received.x == 12 && received.y == 34 && received.sequence == 1,
           "polls FIFO pointer event");
     check(input::events::poll(7, received) == input::events::Status::Success &&
+          received.type == static_cast<u32>(input::abi::EventType::PointerMove) &&
+          received.x == 20 && received.y == 30 && received.sequence == 2,
+          "polls FIFO pointer movement");
+    check(input::events::poll(7, received) == input::events::Status::Success &&
           received.type == static_cast<u32>(input::abi::EventType::KeyDown) &&
-          received.key_code == 13 && received.sequence == 2,
+          received.key_code == 13 && received.sequence == 3,
           "polls FIFO keyboard event");
     check(input::events::poll(7, received) == input::events::Status::WouldBlock,
           "reports empty queue without blocking");
