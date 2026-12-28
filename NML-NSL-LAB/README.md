@@ -29,7 +29,7 @@ No ChromeOS, habilite o ambiente Linux e instale as dependências do modo core:
 
 ```sh
 sudo apt update
-sudo apt install -y build-essential libsdl2-dev fonts-dejavu-core
+sudo apt install -y build-essential libsdl2-dev fonts-dejavu-core python3 git file binutils
 ```
 
 O modo core é selecionado automaticamente quando o sistema não oferece Skia de desenvolvimento. Ele executa o runtime real de Nebula, NML e NSL Style-IR v2, usando o renderer NML e a janela SDL2. As APIs nativas Skia não são habilitadas nesse modo.
