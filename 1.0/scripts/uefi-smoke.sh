@@ -119,6 +119,8 @@ grep -q ZENITH_SYSCALL_READY "$DEBUG" || { echo "ABI de syscalls não foi inicia
 grep -q ZENITH_SYSCALL_SELF_TEST_PASS "$DEBUG" || { echo "Autoteste de syscalls falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_USERMODE_READY "$DEBUG" || { echo "Ambiente Ring 3 não foi preparado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_USERMODE_SELF_TEST_PASS "$DEBUG" || { echo "Execução/isolamento de processos de usuário falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q ZENITH_FRAMEBUFFER_READY "$DEBUG" || { echo "Framebuffer GOP não foi inicializado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
+grep -q ZENITH_NML_DEMO_OK "$DEBUG" || { echo "Aplicação NML não apresentou frames e concluiu interação:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_VFS_READY "$DEBUG" || { echo "VFS não foi inicializado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_ZENITHFS_SELF_TEST_PASS "$DEBUG" || { echo "Autoteste do ZenithFS falhou:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
 grep -q ZENITH_SHELL_READY "$DEBUG" || { echo "Shell Zeus não foi inicializado:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
