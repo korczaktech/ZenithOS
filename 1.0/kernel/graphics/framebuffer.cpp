@@ -20,7 +20,7 @@ bool add_overflow(u64 a, u64 b, u64& result) {
 }
 }
 
-bool initialize(const abi::FramebufferInfo& info, PhysicalAddressResolver resolver) {
+bool initialize(const ::zenith::abi::FramebufferInfo& info, PhysicalAddressResolver resolver) {
     if (ready || !resolver || !info.physical_address || !info.size ||
         !info.width || !info.height || info.width > graphics::abi::kMaximumFrameDimension ||
         info.height > graphics::abi::kMaximumFrameDimension ||
