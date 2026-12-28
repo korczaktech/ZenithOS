@@ -1,6 +1,6 @@
 nml raiz(ZenithOS): {
     //Declaração de Metadados
-    versao(multiplo): todas;
+    versao(unico): "1.0.0";
 
     importar(web): {
         biblioteca: "nml.web";
@@ -16,9 +16,7 @@ nml raiz(ZenithOS): {
         cabecalho(header): {
             altura: 5%;
             largura: 100%;
-            texto: {
-                "UM TESTE BASICO"
-            };
+            texto: "UM TESTE BASICO";
             direcao: vertical;
             alinhamento: topo;
             distribuicao: centro;
