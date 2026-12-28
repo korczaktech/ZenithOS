@@ -1,5 +1,6 @@
 #include <zenith/graphics/framebuffer.hpp>
 #include <zenith/user/graphics.hpp>
+#include <zenith/user/input.hpp>
 #include <zenith/process/process.hpp>
 #include <cstdio>
 using namespace zenith;
