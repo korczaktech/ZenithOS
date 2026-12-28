@@ -13,6 +13,10 @@ on:
       - ".github/workflows/nml-nsl-lab-artifact.yml"
   workflow_dispatch:
 
+concurrency:
+  group: nml-nsl-lab-validation-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
