@@ -92,8 +92,8 @@ bool ps2_initialize_controller() {
     port_write(0x64, 0xD4);
     if (!ps2_wait_input_empty()) return false;
     port_write(0x60, 0xF4); // Enable mouse data reporting.
-    if (!ps2_wait_output_full(&acknowledgement) || acknowledgement != 0xFAU)
-        return false;
+    // A missing auxiliary device must not disable a working keyboard.
+    (void)ps2_wait_output_full(&acknowledgement);
     return true;
 }
 
