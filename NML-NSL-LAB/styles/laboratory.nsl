@@ -117,6 +117,30 @@ nsl visual(laboratorio): {
         estado(hover): { fundo: "#A4771D"; };
         estado(pressionado): { fundo: "#5C410F"; };
     };
+    estilo(rotulo_interacao): {
+        fundo: "#3157D5";
+        cor_texto: "#FFFFFF";
+        preenchimento: 4dp;
+    };
+    regra(texto, rotulo_interacao): {
+        estado(normal): { cor_texto: "#FFFFFF"; };
+    };
+    estilo(rotulo_layout): {
+        fundo: "#147D64";
+        cor_texto: "#FFFFFF";
+        preenchimento: 4dp;
+    };
+    regra(texto, rotulo_layout): {
+        estado(normal): { cor_texto: "#FFFFFF"; };
+    };
+    estilo(rotulo_recursos): {
+        fundo: "#805D16";
+        cor_texto: "#FFFFFF";
+        preenchimento: 4dp;
+    };
+    regra(texto, rotulo_recursos): {
+        estado(normal): { cor_texto: "#FFFFFF"; };
+    };
     estilo(rodape_lab): {
         fundo: "#0B1020";
         cor_texto: "#8490AA";
