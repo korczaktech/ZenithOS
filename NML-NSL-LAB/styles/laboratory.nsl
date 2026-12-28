@@ -1,0 +1,27 @@
+nsl visual(laboratorio): {
+    estilo(painel_principal): {
+        fundo: "#0B1020";
+        cor_texto: "#F4F6FF";
+        preenchimento: 24dp;
+        largura: 1120dp;
+        altura: 720dp;
+    };
+    regra(texto, titulo_lab): {
+        estado(normal): {
+            cor_texto: "#8EA8FF";
+        };
+    };
+    regra(botao, teste_interacao): {
+        estado(normal): {
+            fundo: "#3157D5";
+            cor_texto: "#FFFFFF";
+            preenchimento: 12dp;
+            raio: 8dp;
+            largura: 280dp;
+            altura: 52dp;
+        };
+        estado(pressionado): {
+            fundo: "#173078";
+        };
+    };
+};
