@@ -25,16 +25,19 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: korczaktech/Nebula
+          ref: e676ea6636d04aa82a27fd6d8e09e0178478986e
           path: external/Nebula
       - name: Checkout NML
         uses: actions/checkout@v4
         with:
           repository: korczaktech/Nebula-Markup-Language
+          ref: dc41aabb260895badb132f8fe93d8195ad70f7e5
           path: external/NML
       - name: Checkout NSL and its standard-library submodule
         uses: actions/checkout@v4
         with:
           repository: korczaktech/Nebula-Stylish-Language
+          ref: a386cfa6efce7dd3b3bebf4b4ce4f3ba22f5af02
           path: external/NSL
           submodules: recursive
       - name: Restore generated Nebula C code
