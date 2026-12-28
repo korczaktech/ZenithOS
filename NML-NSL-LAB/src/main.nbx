@@ -329,10 +329,10 @@ publico funcao principal() -> i32: {
         se (nml_graphics_contar_diferencas(snapshot, frame_incremental.graphics.surface) == 0): {
             retornar 35;
         };
-        var leitura: NmlReactiveReadResult = nml_reactive_sinal_ler(
+        var resultado_leitura: NmlReactiveReadResult = nml_reactive_sinal_ler(
             frame_incremental.reactive, 1, 0, ""
         );
-        se (nao leitura.ok ou leitura.value != "Interacao: evento e Signal aprovados"): {
+        se (nao resultado_leitura.ok ou resultado_leitura.value != "Interacao: evento e Signal aprovados"): {
             retornar 36;
         };
         var estilo_pressionado: NslRuntimeStyleResult = gerar_estilos(
