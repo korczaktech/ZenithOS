@@ -53,7 +53,7 @@ try:
     monitor.recv(4096)
 except OSError:
     pass
-monitor.sendall(b"sendkey ret\\n")
+monitor.sendall(b"sendkey ret\n")
 time.sleep(0.25)
 monitor.close()
 PY
