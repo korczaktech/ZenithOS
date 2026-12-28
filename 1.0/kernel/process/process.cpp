@@ -26,6 +26,12 @@ struct Record {
 Record records[kMaximumProcesses]{};
 u64 next_process_id = 1;
 bool ready = false;
+void debug_marker(const char* value) {
+    while (*value) {
+        const char character = *value++;
+        asm volatile("outb %0,%1" :: "a"(character), "Nd"(static_cast<u16>(0xE9)));
+    }
+}
 Record* find(u64 id) {
     for (auto& record : records)
         if (record.info.process_id == id && record.info.state != State::Unused) return &record;
@@ -101,8 +107,11 @@ Status create(const void* image_data, u64 image_size, u64* process_id) {
     if (!ready) return Status::NotInitialized;
     if (!image_data || !image_size || !process_id) return Status::InvalidArgument;
     if (!kernel::scheduler::is_initialized()) return Status::SchedulerUnavailable;
+    const bool trace_nml = image_size > 100000;
+    if (trace_nml) debug_marker("NML_PROCESS_CREATE_BEGIN\n");
     elf::Image image{};
     if (!elf::parse(image_data, image_size, &image)) return Status::InvalidExecutable;
+    if (trace_nml) debug_marker("NML_PROCESS_ELF_PARSED\n");
     Record* record = nullptr;
     for (auto& candidate : records)
         if (candidate.info.state == State::Unused || candidate.info.state == State::Reaped) {
@@ -119,6 +128,7 @@ Status create(const void* image_data, u64 image_size, u64* process_id) {
         security::destroy_principal(security::kKernelPrincipal, principal);
         return Status::OutOfResources;
     }
+    if (trace_nml) debug_marker("NML_PROCESS_ADDRESS_SPACE_READY\n");
     const auto* bytes = static_cast<const u8*>(image_data);
     for (u32 i = 0; i < image.segment_count; ++i) {
         const auto& segment = image.segments[i];
@@ -133,7 +143,10 @@ Status create(const void* image_data, u64 image_size, u64* process_id) {
                 security::destroy_principal(security::kKernelPrincipal, principal);
                 return Status::MappingFailed;
             }
+            if (trace_nml && (record->page_count & 511U) == 0)
+                debug_marker("NML_PROCESS_MAPPED_512_PAGES\n");
         }
+        if (trace_nml) debug_marker("NML_PROCESS_SEGMENT_MAPPED\n");
         if (!copy_to_user_image(*record, segment.virtual_address,
                 bytes + segment.offset, segment.file_size)) {
             cleanup(*record);
@@ -141,6 +154,7 @@ Status create(const void* image_data, u64 image_size, u64* process_id) {
             return Status::MappingFailed;
         }
     }
+    if (trace_nml) debug_marker("NML_PROCESS_SEGMENTS_READY\n");
     for (u32 i = 0; i < kUserStackPages; ++i) {
         const u64 page = kUserStackTop - (static_cast<u64>(i) + 1) * 4096;
         if (!allocate_page(*record, page, true, false)) {
@@ -149,6 +163,7 @@ Status create(const void* image_data, u64 image_size, u64* process_id) {
             return Status::MappingFailed;
         }
     }
+    if (trace_nml) debug_marker("NML_PROCESS_STACK_READY\n");
     const u64 thread = kernel::scheduler::create_user_thread(
         image.entry, kUserStackTop, record->address_space.root_physical);
     if (!thread) {
@@ -156,6 +171,7 @@ Status create(const void* image_data, u64 image_size, u64* process_id) {
         security::destroy_principal(security::kKernelPrincipal, principal);
         return Status::OutOfResources;
     }
+    if (trace_nml) debug_marker("NML_PROCESS_THREAD_READY\n");
     record->entry = image.entry;
     record->stack_top = kUserStackTop;
     record->info = {pid, thread, principal, State::Ready, 0, 0, 0};
