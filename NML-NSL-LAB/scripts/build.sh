@@ -5,11 +5,11 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 NEBULA_REPO="${NEBULA_REPO:-$HOME/Nebula}"
 NML_REPO="${NML_REPO:-$HOME/Nebula-Markup-Language}"
 NSL_REPO="${NSL_REPO:-$HOME/Nebula-Stylish-Language}"
-NEBULA_BIN="${NEBULA_BIN:-nebula}"
+NEBULA_BOOTSTRAP="${NEBULA_BOOTSTRAP:-nebula}"
 CC="${CC:-cc}"
 
 fail() { printf 'LAB-BUILD-ERROR: %s\n' "$*" >&2; exit 1; }
-command -v "$NEBULA_BIN" >/dev/null 2>&1 || fail "Nebula não encontrado: $NEBULA_BIN"
+command -v "$NEBULA_BOOTSTRAP" >/dev/null 2>&1 || fail "Compilador bootstrap Nebula não encontrado: $NEBULA_BOOTSTRAP"
 command -v "$CC" >/dev/null 2>&1 || fail "Compilador C não encontrado: $CC"
 command -v sdl2-config >/dev/null 2>&1 || fail "SDL2 ausente. Instale com: sudo apt install libsdl2-dev"
 [[ -d "$NEBULA_REPO/source" ]] || fail "NEBULA_REPO inválido: $NEBULA_REPO"
@@ -17,20 +17,30 @@ command -v sdl2-config >/dev/null 2>&1 || fail "SDL2 ausente. Instale com: sudo 
 [[ -d "$NSL_REPO/source" ]] || fail "NSL_REPO inválido: $NSL_REPO"
 [[ -f "$NEBULA_REPO/tools/nebula-integrate.sh" ]] || fail "Driver de integração não encontrado no NEBULA_REPO."
 
-mkdir -p "$ROOT/build"
-export NEBULA="$NEBULA_BIN"
+mkdir -p "$ROOT/build" "$NEBULA_REPO/build"
+
+printf '[1/6] Recompilando Nebula com o backend Linux atualizado...\n'
+(
+  cd "$NEBULA_REPO"
+  "$NEBULA_BOOTSTRAP" check source/main.nbx
+  "$NEBULA_BOOTSTRAP" emit-c source/main.nbx -o "$NEBULA_REPO/build/nebula.c"
+)
+"$CC" -std=c11 -O2 "$NEBULA_REPO/build/nebula.c" -o "$NEBULA_REPO/build/nebula" -lm
+chmod 0755 "$NEBULA_REPO/build/nebula"
+NEBULA_BIN="$NEBULA_REPO/build/nebula"
 export NEBULA_BIN
+export NEBULA="$NEBULA_BIN"
 export CC
 
-printf '[1/5] Construindo CLI nativa NML...\n'
+printf '[2/6] Construindo CLI nativa NML...\n'
 (cd "$NML_REPO" && NEBULA="$NEBULA_BIN" bash tools/build-cli.sh "$NML_REPO/build/nml")
 [[ -x "$NML_REPO/build/nml" ]] || fail "CLI NML não foi gerada."
 
-printf '[2/5] Construindo CLI nativa NSL...\n'
+printf '[3/6] Construindo CLI nativa NSL...\n'
 (cd "$NSL_REPO" && NEBULA="$NEBULA_BIN" bash tools/build-native-cli.sh "$NSL_REPO/build/nsl")
 [[ -x "$NSL_REPO/build/nsl" ]] || fail "CLI NSL não foi gerada."
 
-printf '[3/5] Validando e compilando o projeto integrado...\n'
+printf '[4/6] Validando e compilando o projeto integrado...\n'
 (
   cd "$ROOT"
   NEBULA_BIN="$NEBULA_BIN" \
@@ -43,8 +53,9 @@ printf '[3/5] Validando e compilando o projeto integrado...\n'
 )
 
 [[ -s "$ROOT/build/nebula_app.c" ]] || fail "O driver não gerou build/nebula_app.c."
+grep -q 'nebula_zenith_graphics_present' "$ROOT/build/nebula_app.c" || fail "Runtime gráfico Nebula ausente no código gerado."
 
-printf '[4/5] Compilando executável Linux com backend SDL2...\n'
+printf '[5/6] Compilando executável Linux com backend SDL2...\n'
 read -r -a SDL_CFLAGS <<< "$(sdl2-config --cflags)"
 read -r -a SDL_LIBS <<< "$(sdl2-config --libs)"
 "$CC" -std=c11 -O2 -DNDEBUG -DNEBULA_ENABLE_LINUX_GRAPHICS \
@@ -52,7 +63,7 @@ read -r -a SDL_LIBS <<< "$(sdl2-config --libs)"
   -o "$ROOT/build/nebula_app" "${SDL_LIBS[@]}" -lm
 chmod 0755 "$ROOT/build/nebula_app"
 
-printf '[5/5] Verificando formato e arquitetura do executável...\n'
+printf '[6/6] Verificando formato e arquitetura do executável...\n'
 file "$ROOT/build/nebula_app"
 if command -v readelf >/dev/null 2>&1; then
   readelf -h "$ROOT/build/nebula_app" | grep -E 'Class:|Machine:'
