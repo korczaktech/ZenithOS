@@ -9,10 +9,10 @@
 #include <zenith/security/security.hpp>
 namespace zenith::process {
 namespace {
-constexpr u64 kUserStackTop = 0x0000008001000000ULL;
+constexpr u64 kUserStackTop = 0x0000008004000000ULL;
 constexpr u32 kUserStackPages = 16;
 // NML native surfaces need a few MiB for ARGB32 pixels and their staging buffer.
-constexpr u32 kMaximumOwnedPages = 4096;
+constexpr u32 kMaximumOwnedPages = 8192;
 struct Record {
     Info info;
     mm::virtual_memory::AddressSpace address_space;
