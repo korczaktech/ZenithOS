@@ -6,7 +6,7 @@ Aplicativo gráfico nativo para testar o ecossistema Nebula + NML + NSL no Linux
 
 - **Nebula:** inicialização, orquestração, estado do laboratório, event loop e cenários de teste.
 - **NML:** árvore de interface, identidade dos elementos, layout, Signals, handlers, hit testing, rasterização ARGB32 e recursos.
-- **NSL:** cascata visual, estados normal/sobreposto/pressionado e geração de Style-IR v2 para vários elementos. O laboratório também compila e executa a suíte nativa separada de Taffy (layout), HarfBuzz (shaping) e Skia (rasterização CPU/GPU).
+- **NSL:** cascata visual, estados normal/sobreposto/pressionado e geração de Style-IR v2 para vários elementos. No modo full, o laboratório também compila e executa os motores nativos Taffy, HarfBuzz e Skia CPU/GPU. O modo core mantém o runtime real NML/NSL sem exigir o pacote Skia do sistema.
 - **SDL2:** adaptador de plataforma Linux para janela, apresentação do buffer NML, teclado, mouse, foco e redimensionamento. Não implementa layout nem renderização de interface.
 
 ## Contrato de estilo
@@ -25,12 +25,16 @@ As revisões são atualizadas em conjunto somente depois de uma nova execução 
 
 ## Requisitos
 
-No ChromeOS, habilite o ambiente Linux e instale as dependências:
+No ChromeOS, habilite o ambiente Linux e instale as dependências do modo core:
 
 ```sh
 sudo apt update
-sudo apt install -y build-essential cargo rustc libsdl2-dev pkg-config libharfbuzz-dev libfontconfig1-dev libskia-dev libegl-dev libgl-dev fonts-dejavu-core
+sudo apt install -y build-essential libsdl2-dev fonts-dejavu-core
 ```
+
+O modo core é selecionado automaticamente quando o sistema não oferece Skia de desenvolvimento. Ele executa Nebula, NML, NSL Style-IR v2, o renderer NML e a janela SDL2, sem stubs.
+
+O modo full acrescenta os motores nativos Taffy, HarfBuzz e Skia CPU/GPU. Para esse modo, o sistema precisa de Cargo/Rust, C++, `pkg-config`, HarfBuzz, FontConfig, EGL, OpenGL e headers/bibliotecas Skia. Em Debian estável/Crostini, `libskia-dev` pode não estar disponível no repositório estável; por isso ele não é requisito do modo core.
 
 Os repositórios devem estar nestes diretórios (ou ser configurados por variáveis):
 
@@ -67,13 +71,13 @@ NSL_REPO="$HOME/Nebula-Stylish-Language" \
 bash NML-NSL-LAB/scripts/build.sh
 ```
 
-O script recompila o compilador Nebula a partir do Stage2, compila as CLIs NML/NSL, executa o orquestrador de integração, compila e valida os motores nativos Taffy/HarfBuzz/Skia e liga o executável Linux com SDL2 e a ponte C++ real da NSL. O manifesto mantém um binding estático de referência para o build; em runtime, a aplicação gera o lote completo de estilos para todos os elementos e o autoteste valida esse caminho. Durante o build, também prepara na pasta de módulos do aplicativo os módulos padrão `sistema` e `runtime_texto` a partir da biblioteca padrão atual do Nebula, além do adaptador `zenith_graphics` do NML; essas cópias são ignoradas pelo Git.
+O script recompila o compilador Nebula a partir do Stage2, compila as CLIs NML/NSL e executa o orquestrador de integração. Em modo core, liga somente o runtime integrado e SDL2; em modo full, também compila a suíte Taffy/HarfBuzz/Skia e liga a ponte C++ nativa da NSL. O manifesto mantém um binding estático de referência para o build; em runtime, a aplicação gera o lote completo de estilos para todos os elementos e o autoteste valida esse caminho. Durante o build, prepara os módulos padrão `sistema` e `runtime_texto` a partir da biblioteca padrão Nebula, além do adaptador `zenith_graphics` do NML; essas cópias são ignoradas pelo Git.
 
 Artefato final:
 
 ```
 NML-NSL-LAB/build/nebula_app
-NML-NSL-LAB/build/libnsl_native_taffy.so
+NML-NSL-LAB/build/libnsl_native_taffy.so (somente no modo full)
 ```
 
 ## Executar
@@ -102,7 +106,7 @@ bash NML-NSL-LAB/scripts/uninstall-desktop.sh
 bash NML-NSL-LAB/scripts/test.sh
 ```
 
-O build executa primeiro os testes nativos reais Taffy/HarfBuzz/Skia, incluindo o pipeline Style-IR v2 → Taffy → HarfBuzz → Skia CPU/GPU. O autoteste do aplicativo verifica análise e IR NML, runtime, múltiplos bindings NSL, Style-IR v2, primeiro frame, evento e Signal, diferença real de pixels, estado pressionado, layout e preservação/liberação de recursos.
+No modo full, o build executa primeiro os testes nativos reais Taffy/HarfBuzz/Skia, incluindo o pipeline Style-IR v2 → Taffy → HarfBuzz → Skia CPU/GPU. Em core, o autoteste valida o caminho usado no Crostini: análise e IR NML, runtime, múltiplos bindings NSL, Style-IR v2, primeiro frame, evento e Signal, atualização incremental e completa com paridade exata de pixels, estado pressionado, layout e ciclo de recursos.
 
 ## Integração contínua e distribuição
 
@@ -133,7 +137,7 @@ O pacote mantém a estrutura de diretórios necessária ao runtime: executável 
 
 ## Plataforma e distribuição
 
-O alvo é ELF64 Linux x86_64. O binário usa SDL2, Skia, HarfBuzz, FontConfig, EGL e OpenGL do sistema, além da biblioteca Taffy distribuída ao lado do executável. É destinado ao ambiente Linux do ChromeOS em máquinas x86_64, não ao Android nem ao ChromeOS nativo sem o contêiner Linux. Instale as dependências de runtime correspondentes no Crostini antes de executar. O laboratório não é um executável freestanding do ZenithOS.
+O alvo é ELF64 Linux x86_64 para o contêiner Crostini. O modo core depende de SDL2; o modo full também usa Skia, HarfBuzz, FontConfig, EGL, OpenGL e a biblioteca Taffy distribuída ao lado do executável. O laboratório não é um executável freestanding do ZenithOS e não altera o kernel nem o boot.
 
 ## Limites explícitos
 
