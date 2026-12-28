@@ -46,6 +46,21 @@ printf '[4/7] Disponibilizando módulos padrão do Nebula para o runtime integra
 install -m 0644 "$NSL_REPO/source/Nebula/source/sistema.nbx" "$ROOT/src/sistema.nbx"
 install -m 0644 "$NSL_REPO/source/Nebula/source/runtime_texto.nbx" "$ROOT/src/runtime_texto.nbx"
 install -m 0644 "$NML_REPO/source/zenith_graphics.nbx" "$ROOT/src/zenith_graphics.nbx"
+sed -i '1i importar runtime_texto(diretorio_de);\\nimportar runtime_texto(juntar_caminho);\\nimportar runtime_texto(caminho_canonico);\\nimportar runtime_texto(caminho_dentro_de);' "$ROOT/src/sistema.nbx"
+cat >> "$ROOT/src/sistema.nbx" <<'NEBULA_COMPAT'
+publico funcao diretorio_de_no_sistema(caminho: texto) -> texto: {
+    retornar diretorio_de(caminho);
+};
+publico funcao juntar_caminho_no_sistema(diretorio: texto, parte: texto) -> texto: {
+    retornar juntar_caminho(diretorio, parte);
+};
+publico funcao caminho_canonico_no_sistema(caminho: texto) -> texto: {
+    retornar caminho_canonico(caminho);
+};
+publico funcao caminho_dentro_de_no_sistema(raiz: texto, caminho: texto) -> booleano: {
+    retornar caminho_dentro_de(raiz, caminho);
+};
+NEBULA_COMPAT
 
 printf '[5/7] Validando e compilando o projeto integrado...\n'
 (
