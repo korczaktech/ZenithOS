@@ -183,7 +183,10 @@ u64 create_thread(ThreadEntry entry,void* argument) {
     if(!initialized||started||!entry) return 0;
     u64 index=kMaximumThreads;
     for(u64 i=1;i<kMaximumThreads;++i)
-        if(threads[i].state==ThreadState::Unused) { index=i; break; }
+        if(threads[i].state==ThreadState::Unused||
+           (threads[i].state==ThreadState::Terminated&&!threads[i].queued)) {
+            index=i; break;
+        }
     if(index==kMaximumThreads) return 0;
     auto* stack_end=&kernel_stacks[index][kKernelStackSize];
     auto* frame=reinterpret_cast<arch::x86_64::InterruptFrame*>(
@@ -211,7 +214,10 @@ u64 create_user_thread(u64 entry_point,u64 user_stack,u64 address_space_root) {
        !address_space_root||(user_stack&0xFULL)) return 0;
     u64 index=kMaximumThreads;
     for(u64 i=1;i<kMaximumThreads;++i)
-        if(threads[i].state==ThreadState::Unused) { index=i; break; }
+        if(threads[i].state==ThreadState::Unused||
+           (threads[i].state==ThreadState::Terminated&&!threads[i].queued)) {
+            index=i; break;
+        }
     if(index==kMaximumThreads) return 0;
     auto* stack_end=&kernel_stacks[index][kKernelStackSize];
     auto* frame=reinterpret_cast<arch::x86_64::InterruptFrame*>(
