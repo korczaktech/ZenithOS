@@ -59,11 +59,16 @@ jobs:
           RELEASE_LABEL: ${{ inputs.release_label || github.ref_name }}
         run: |
           set -Eeuo pipefail
-          mkdir -p dist/NML-NSL-LAB
-          install -m 0755 NML-NSL-LAB/build/nebula_app dist/NML-NSL-LAB/nebula_app
-          install -m 0755 NML-NSL-LAB/build/libnsl_native_taffy.so dist/NML-NSL-LAB/libnsl_native_taffy.so
+          mkdir -p dist/NML-NSL-LAB/build dist/NML-NSL-LAB/assets dist/NML-NSL-LAB/scripts dist/NML-NSL-LAB/ui dist/NML-NSL-LAB/styles
+          install -m 0755 NML-NSL-LAB/build/nebula_app dist/NML-NSL-LAB/build/nebula_app
+          install -m 0755 NML-NSL-LAB/build/libnsl_native_taffy.so dist/NML-NSL-LAB/build/libnsl_native_taffy.so
           install -m 0644 NML-NSL-LAB/README.md dist/NML-NSL-LAB/README.md
-          install -m 0644 NML-NSL-LAB/assets/nml-nsl-lab.svg dist/NML-NSL-LAB/nml-nsl-lab.svg
+          install -m 0644 NML-NSL-LAB/assets/nml-nsl-lab.svg dist/NML-NSL-LAB/assets/nml-nsl-lab.svg
+          install -m 0755 NML-NSL-LAB/scripts/run.sh dist/NML-NSL-LAB/scripts/run.sh
+          install -m 0755 NML-NSL-LAB/scripts/install-desktop.sh dist/NML-NSL-LAB/scripts/install-desktop.sh
+          install -m 0755 NML-NSL-LAB/scripts/uninstall-desktop.sh dist/NML-NSL-LAB/scripts/uninstall-desktop.sh
+          install -m 0644 NML-NSL-LAB/ui/laboratory.nml dist/NML-NSL-LAB/ui/laboratory.nml
+          install -m 0644 NML-NSL-LAB/styles/laboratory.nsl dist/NML-NSL-LAB/styles/laboratory.nsl
           cat > dist/NML-NSL-LAB/BUILD-INFO.txt <<EOF
           Product: NML + NSL Advanced Laboratory
           Target: Linux x86_64 (ChromeOS Crostini)
