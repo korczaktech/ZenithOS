@@ -25,7 +25,7 @@ int main() {
     check(graphics::framebuffer::is_initialized(), "framebuffer becomes available");
 
     syscall_test_set_process_id(1);
-    const u32 pixels[4] = {0xFF112233U, 0xFF445566U, 0xFF778899U, 0xFFAABBCCU};
+    const u64 pixels[4] = {0xFF112233ULL, 0xFF445566ULL, 0xFF778899ULL, 0xFFAABBCCULL};
     check(process::copy_to_user(1, 0x2000, pixels, sizeof(pixels)),
           "copies user frame fixture");
     graphics::abi::FrameRequest request{
@@ -35,7 +35,7 @@ int main() {
     check(graphics::framebuffer::present(1, request) == graphics::framebuffer::Status::Success,
           "presents validated frame");
     for (u32 i = 0; i < 4; ++i)
-        check(framebuffer_pixels[i] == pixels[i], "framebuffer receives exact pixel");
+        check(framebuffer_pixels[i] == static_cast<u32>(pixels[i]), "framebuffer receives exact pixel");
     auto stats = graphics::framebuffer::statistics();
     check(stats.frames == 1 && stats.pixels == 4, "records presentation statistics");
 
