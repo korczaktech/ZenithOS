@@ -1,0 +1,87 @@
+name: Pagina
+
+on:
+  push:
+    branches:
+      - website
+    paths:
+      - "website/**"
+      - ".github/workflows/Pagina.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: zenithos-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar ZenithOS
+        uses: actions/checkout@v4
+        with:
+          ref: website
+
+      - name: Baixar NML
+        uses: actions/checkout@v4
+        with:
+          repository: korczaktech/Nebula-Markup-Language
+          ref: dc41aabb260895badb132f8fe93d8195ad70f7e5
+          path: external/NML
+
+      - name: Baixar compilador Nebula
+        shell: bash
+        run: |
+          mkdir -p external/NebulaCompiler
+          git -C external/NebulaCompiler init
+          git -C external/NebulaCompiler remote add origin https://github.com/korczaktech/Nebula.git
+          git -C external/NebulaCompiler fetch --depth 1 origin 0492cb654e0cff023edc2d4ad42688a936eeecec
+          git -C external/NebulaCompiler checkout --detach FETCH_HEAD
+
+      - name: Construir compilador Nebula
+        shell: bash
+        run: |
+          cd external/NebulaCompiler
+          test -x build/nebula-stage2
+          build/nebula-stage2 check source/main.nbx
+          build/nebula-stage2 emit-c source/main.nbx -o "$RUNNER_TEMP/nebula.c"
+          cc -std=c11 -O2 "$RUNNER_TEMP/nebula.c" -o "$RUNNER_TEMP/nebula" -lm
+          chmod 0755 "$RUNNER_TEMP/nebula"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Converter o documento NML para HTML5 e CSS
+        shell: bash
+        run: |
+          cp website/index.nml external/NML/examples/site_web.nml
+          cd external/NML
+          nebula check source/web.nbx
+          nebula check source/site_web_build.nbx
+          mkdir -p build/site
+          nebula emit-c source/site_web_build.nbx -o "$RUNNER_TEMP/nml-site-build.c" --no-opt
+          cc -std=c11 -O2 "$RUNNER_TEMP/nml-site-build.c" -o "$RUNNER_TEMP/nml-site-build" -lm
+          "$RUNNER_TEMP/nml-site-build"
+          test -s build/site/index.html
+          test -s build/site/nml.css
+          grep -q "ZenithOS" build/site/index.html
+          grep -q "nml.css" build/site/index.html
+
+      - name: Enviar artefato do GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: external/NML/build/site
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Publicar GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
