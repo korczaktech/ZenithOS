@@ -1,10 +1,11 @@
-name: NML + NSL Linux Laboratory
+name: NML + NSL Laboratory — Validation
 
 on:
   push:
     paths:
       - "NML-NSL-LAB/**"
       - ".github/workflows/nml-nsl-lab.yml"
+      - ".github/workflows/nml-nsl-lab-artifact.yml"
   pull_request:
     paths:
       - "NML-NSL-LAB/**"
@@ -51,8 +52,8 @@ jobs:
           SDL_VIDEODRIVER: dummy
         run: |
           cd NML-NSL-LAB
-          ./build/nebula_app --self-test | tee /tmp/nml-nsl-lab.log
-          grep -q '^NML-NSL-LAB-SELF-TEST-PASS$' /tmp/nml-nsl-lab.log
+          bash scripts/test.sh | tee /tmp/nml-nsl-lab.log
+          grep -q '^NML-NSL-LAB-SELF-TEST-PASS
       - name: Verify Linux ELF artifact
         run: |
           file NML-NSL-LAB/build/nebula_app
@@ -68,3 +69,23 @@ jobs:
           XDG_DATA_HOME="$data_dir" bash NML-NSL-LAB/scripts/uninstall-desktop.sh
           test ! -e "$data_dir/applications/nml-nsl-lab.desktop"
           rm -rf "$data_dir"
+ /tmp/nml-nsl-lab.log
+      - name: Verify Linux ELF artifact
+        run: |
+          file NML-NSL-LAB/build/nebula_app
+          readelf -h NML-NSL-LAB/build/nebula_app | grep -E 'Class:.*ELF64|Machine:.*X86-64'
+      - name: Validate ChromeOS Linux launcher integration
+        run: |
+          bash -n NML-NSL-LAB/scripts/install-desktop.sh NML-NSL-LAB/scripts/uninstall-desktop.sh
+          data_dir="$(mktemp -d)"
+          XDG_DATA_HOME="$data_dir" bash NML-NSL-LAB/scripts/install-desktop.sh
+          test -f "$data_dir/applications/nml-nsl-lab.desktop"
+          test -f "$data_dir/icons/hicolor/scalable/apps/nml-nsl-lab.svg"
+          grep -q 'Exec=/usr/bin/env bash' "$data_dir/applications/nml-nsl-lab.desktop"
+          XDG_DATA_HOME="$data_dir" bash NML-NSL-LAB/scripts/uninstall-desktop.sh
+          test ! -e "$data_dir/applications/nml-nsl-lab.desktop"
+          rm -rf "$data_dir"
+
+      - name: Check shell scripts
+        run: |
+          bash -n NML-NSL-LAB/scripts/*.sh
