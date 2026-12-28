@@ -57,3 +57,14 @@ jobs:
         run: |
           file NML-NSL-LAB/build/nebula_app
           readelf -h NML-NSL-LAB/build/nebula_app | grep -E 'Class:.*ELF64|Machine:.*X86-64'
+      - name: Validate ChromeOS Linux launcher integration
+        run: |
+          bash -n NML-NSL-LAB/scripts/install-desktop.sh NML-NSL-LAB/scripts/uninstall-desktop.sh
+          data_dir="$(mktemp -d)"
+          XDG_DATA_HOME="$data_dir" bash NML-NSL-LAB/scripts/install-desktop.sh
+          test -f "$data_dir/applications/nml-nsl-lab.desktop"
+          test -f "$data_dir/icons/hicolor/scalable/apps/nml-nsl-lab.svg"
+          grep -q 'Exec=/usr/bin/env bash' "$data_dir/applications/nml-nsl-lab.desktop"
+          XDG_DATA_HOME="$data_dir" bash NML-NSL-LAB/scripts/uninstall-desktop.sh
+          test ! -e "$data_dir/applications/nml-nsl-lab.desktop"
+          rm -rf "$data_dir"
