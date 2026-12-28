@@ -36,7 +36,7 @@ jobs:
       - name: Build
         run: cmake --build build --parallel 2
       - name: Validate binary formats
-        run: ctest --test-dir build --output-on-failure
+        run: ctest --test-dir build --output-on-failure --parallel 2 --timeout 60
       - name: Execute ZBL and kernel boot in OVMF
         run: bash scripts/uefi-smoke.sh build
       - name: Verify GDB remote debugging
