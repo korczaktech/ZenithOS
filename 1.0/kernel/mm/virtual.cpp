@@ -18,7 +18,9 @@ constexpr u64 kTableAddressMask = 0x000FFFFFFFFFF000ULL;
 constexpr u64 kBootstrapAddressLimit = 0x100000000ULL;
 constexpr u64 kKernelPml4Index = 511;
 constexpr u64 kKernelMmioPml4Index = 384;
-constexpr u64 kMaximumTrackedPageTables = 4096;
+constexpr u64 kMaximumTrackedPageTables = 16384;
+constexpr u64 kTrackedPhysicalFrames = kBootstrapAddressLimit / kPageSize;
+constexpr u64 kPageTableBitmapWords = kTrackedPhysicalFrames / 64;
 
 PhysicalAddressResolver address_resolver = nullptr;
 u64 kernel_root = 0;
@@ -26,6 +28,7 @@ u64 page_fault_count = 0;
 u64 page_fault_address = 0;
 u64 page_fault_error = 0;
 u64 page_table_frames[kMaximumTrackedPageTables]{};
+u64 page_table_frame_bitmap[kPageTableBitmapWords]{};
 u64 page_table_frame_count = 0;
 bool ready = false;
 zenith::kernel::synchronization::Spinlock vmm_lock;
@@ -52,16 +55,19 @@ bool valid_space_root(u64 root_physical) {
 }
 
 bool is_page_table_frame(u64 physical_address) {
-    for (u64 i = 0; i < page_table_frame_count; ++i) {
-        if (page_table_frames[i] == physical_address) return true;
-    }
-    return false;
+    if (physical_address >= kBootstrapAddressLimit ||
+        (physical_address & kPageMask) != 0) return false;
+    const u64 frame = physical_address / kPageSize;
+    return (page_table_frame_bitmap[frame / 64] &
+            (1ULL << (frame % 64))) != 0;
 }
 
 bool release_table_frame(u64 physical_address) {
     for (u64 i = 0; i < page_table_frame_count; ++i) {
         if (page_table_frames[i] == physical_address) {
             if (!physical::free_frame(physical_address)) return false;
+            const u64 frame = physical_address / kPageSize;
+            page_table_frame_bitmap[frame / 64] &= ~(1ULL << (frame % 64));
             page_table_frames[i] = page_table_frames[page_table_frame_count - 1];
             --page_table_frame_count;
             return true;
@@ -83,6 +89,8 @@ u64 allocate_table() {
     }
     for (u64 i = 0; i < 512; ++i) entries[i] = 0;
     page_table_frames[page_table_frame_count++] = physical_address;
+    const u64 frame = physical_address / kPageSize;
+    page_table_frame_bitmap[frame / 64] |= 1ULL << (frame % 64);
     return physical_address;
 }
 
@@ -230,6 +238,8 @@ bool initialize(u64 boot_root_physical, PhysicalAddressResolver resolver) {
         boot_root_physical >= kBootstrapAddressLimit) return false;
 
     address_resolver = resolver;
+    for (u64 i = 0; i < kPageTableBitmapWords; ++i) page_table_frame_bitmap[i] = 0;
+    page_table_frame_count = 0;
     auto* root = table(boot_root_physical);
     if (!root) {
         address_resolver = nullptr;
