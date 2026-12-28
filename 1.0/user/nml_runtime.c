@@ -176,3 +176,4 @@ void __cxa_finalize(void *dso) { (void)dso; }
 clock_t clock(void) { return (clock_t)0; }
 int atexit(void (*function)(void)) { (void)function; return 0; }
 char *getenv(const char *name) { (void)name; return NULL; }
+/* Freestanding runtime: one implementation per host symbol. */
