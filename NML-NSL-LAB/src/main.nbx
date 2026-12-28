@@ -358,16 +358,27 @@ publico funcao principal() -> i32: {
             estilo.text, frame.graphics, falso
         );
         se (nao frame_incremental.ok): { retornar 34; };
-        se (nml_graphics_contar_diferencas(snapshot, frame_incremental.graphics.surface) == 0): {
-            retornar 35;
-        };
-        exibir_linha("PASS: renderizacao incremental atualizada.");
         var resultado_leitura: NmlReactiveReadResult = nml_reactive_sinal_ler(
             frame_incremental.reactive, 1, 0, ""
         );
+        exibir_linha("DIAG: signal_interacao=" + resultado_leitura.value);
         se (nao resultado_leitura.ok ou resultado_leitura.value != "Interacao: evento e Signal aprovados"): {
             retornar 36;
         };
+        var quantidade_atualizados: u64 = 0;
+        para (id_atualizado em frame_incremental.reactive.updated_elements): {
+            quantidade_atualizados = quantidade_atualizados + 1;
+            exibir_linha("DIAG: elemento_reativo=" + id_atualizado);
+        };
+        exibir_linha("DIAG: total_elementos_reativos=" + texto_de_u64(quantidade_atualizados));
+        var diferencas_incrementais: u64 = nml_graphics_contar_diferencas(
+            snapshot, frame_incremental.graphics.surface
+        );
+        exibir_linha("DIAG: pixels_alterados=" + texto_de_u64(diferencas_incrementais));
+        se (diferencas_incrementais == 0): {
+            retornar 35;
+        };
+        exibir_linha("PASS: renderizacao incremental atualizada.");
         var estilo_pressionado: NslRuntimeStyleResult = gerar_estilos(
             largura_layout, altura, id_botao_interacao, 0, estilo.generation,
             id_painel, id_titulo, id_subtitulo, id_secao, id_status_interacao,
