@@ -6,7 +6,7 @@ Aplicativo gráfico nativo para testar o ecossistema Nebula + NML + NSL no Linux
 
 - **Nebula:** inicialização, orquestração, estado do laboratório, event loop e cenários de teste.
 - **NML:** árvore de interface, identidade dos elementos, layout, Signals, handlers, hit testing, rasterização ARGB32 e recursos.
-- **NSL:** cascata visual, estados normal/hover/pressionado e geração de Style-IR v2 para vários elementos.
+- **NSL:** cascata visual, estados normal/sobreposto/pressionado e geração de Style-IR v2 para vários elementos.
 - **SDL2:** adaptador de plataforma Linux para janela, apresentação do buffer NML, teclado, mouse, foco e redimensionamento. Não implementa layout nem renderização de interface.
 
 ## Contrato de estilo
@@ -53,7 +53,7 @@ NSL_REPO="$HOME/Nebula-Stylish-Language" \
 bash NML-NSL-LAB/scripts/build.sh
 ```
 
-O script recompila o compilador Nebula a partir do Stage2 para incorporar o backend SDL2 opcional, compila as CLIs NML/NSL, executa o orquestrador de integração e gera o executável Linux. Durante o build, também prepara na pasta de módulos do aplicativo os módulos padrão `sistema` e `runtime_texto` a partir da biblioteca padrão atual do Nebula, além do adaptador `zenith_graphics` do NML; essas cópias são ignoradas pelo Git.
+O script recompila o compilador Nebula a partir do Stage2 para incorporar o backend SDL2 opcional, compila as CLIs NML/NSL, executa o orquestrador de integração e gera o executável Linux. O manifesto mantém um binding estático de referência para o build; em runtime, a aplicação gera o lote completo de estilos para todos os elementos e o autoteste valida esse caminho. Durante o build, também prepara na pasta de módulos do aplicativo os módulos padrão `sistema` e `runtime_texto` a partir da biblioteca padrão atual do Nebula, além do adaptador `zenith_graphics` do NML; essas cópias são ignoradas pelo Git.
 
 Artefato final:
 
