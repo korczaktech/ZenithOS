@@ -46,7 +46,7 @@ jobs:
           path: |
             NML-NSL-LAB/build/nebula_app.c.cache
             NML-NSL-LAB/build/nebula_app.c.cache-key
-          key: ${{ runner.os }}-nebula-app-c-${{ hashFiles('external/Nebula/source/**/*.nbx', 'external/Nebula/build/nebula-stage2', 'external/Nebula/tools/nebula-integrate.sh', 'external/NML/source/**/*.nbx', 'external/NSL/source/**/*.nbx', 'NML-NSL-LAB/src/main.nbx', 'NML-NSL-LAB/nebula.project') }}
+          key: ${{ runner.os }}-full-nebula-app-c-${{ hashFiles('external/Nebula/source/**/*.nbx', 'external/Nebula/build/nebula-stage2', 'external/Nebula/tools/nebula-integrate.sh', 'external/NML/source/**/*.nbx', 'external/NSL/source/**/*.nbx', 'NML-NSL-LAB/src/main.nbx', 'NML-NSL-LAB/nebula.project') }}
       - name: Cache Rust dependencies and Taffy build
         uses: actions/cache@v4
         with:
@@ -54,9 +54,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             external/NSL/native/taffy/target
-          key: ${{ runner.os }}-nsl-taffy-${{ hashFiles('external/NSL/native/taffy/Cargo.lock', 'external/NSL/native/taffy/Cargo.toml') }}
+          key: ${{ runner.os }}-full-nsl-taffy-${{ hashFiles('external/NSL/native/taffy/Cargo.lock', 'external/NSL/native/taffy/Cargo.toml') }}
           restore-keys: |
-            ${{ runner.os }}-nsl-taffy-
+            ${{ runner.os }}-full-nsl-taffy-
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
@@ -66,6 +66,7 @@ jobs:
           NEBULA_REPO: ${{ github.workspace }}/external/Nebula
           NML_REPO: ${{ github.workspace }}/external/NML
           NSL_REPO: ${{ github.workspace }}/external/NSL
+          LAB_NATIVE_ENGINES: full
         run: bash NML-NSL-LAB/scripts/build.sh
       - name: Verify distribution binary
         run: |
@@ -96,6 +97,7 @@ jobs:
           Build label: ${RELEASE_LABEL}
           Commit: ${GITHUB_SHA}
           Runtime: Nebula + NML + NSL
+          Native engines: Taffy + HarfBuzz + Skia CPU/GPU
           Window backend: SDL2
           EOF
           tar -C dist -czf NML-NSL-LAB-linux-x86_64.tar.gz NML-NSL-LAB
@@ -123,4 +125,4 @@ jobs:
           path: |
             NML-NSL-LAB/build/nebula_app.c.cache
             NML-NSL-LAB/build/nebula_app.c.cache-key
-          key: ${{ runner.os }}-nebula-app-c-${{ hashFiles('external/Nebula/source/**/*.nbx', 'external/Nebula/build/nebula-stage2', 'external/Nebula/tools/nebula-integrate.sh', 'external/NML/source/**/*.nbx', 'external/NSL/source/**/*.nbx', 'NML-NSL-LAB/src/main.nbx', 'NML-NSL-LAB/nebula.project') }}
+          key: ${{ runner.os }}-full-nebula-app-c-${{ hashFiles('external/Nebula/source/**/*.nbx', 'external/Nebula/build/nebula-stage2', 'external/Nebula/tools/nebula-integrate.sh', 'external/NML/source/**/*.nbx', 'external/NSL/source/**/*.nbx', 'NML-NSL-LAB/src/main.nbx', 'NML-NSL-LAB/nebula.project') }}
