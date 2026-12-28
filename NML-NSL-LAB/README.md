@@ -36,6 +36,10 @@ git -C "$HOME/Nebula-Stylish-Language" submodule update --init --recursive
 
 O repositório Nebula precisa conter o bootstrap self-hosted `build/nebula-stage2`.
 
+## Regressões cobertas
+
+A compilação integrada também exercita tipos públicos importados entre módulos NML/NSL. O backend C do Nebula resolve o nome canônico da declaração de origem, evitando referências C ao alias do módulo consumidor.
+
 ## Build
 
 Na raiz do repositório ZenithOS:
