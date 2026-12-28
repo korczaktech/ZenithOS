@@ -76,14 +76,14 @@ O scheduler inicial é preemptivo, com filas por prioridade e round-robin dentro
 
 Estados mínimos: New, Ready, Running, Blocked, Sleeping, Terminated. Transições inválidas são erros internos.
 
-## 8. Syscalls e API de sistema
+## 8. Gráficos e framebuffer\n\nO bootloader pode fornecer um framebuffer GOP em BootInfo. O kernel valida endereço físico, tamanho, dimensões, stride e formato antes de publicar o serviço. Aplicações de user space apresentam frames pela syscall GraphicsPresent, com FrameRequest versionado e buffer pertencente ao processo. O kernel valida e copia o conteúdo em blocos limitados; aplicações não recebem acesso direto ao endereço físico do framebuffer. Ausência de GOP mantém o sistema inicializável, mas desabilita apresentação gráfica.\n\n## 9. Syscalls e API de sistema
 
 Syscalls são a fronteira estável entre user space e kernel. Cada chamada possui número, versão, argumentos, regras de validação, erros e semântica de bloqueio. APIs de alto nível ficam em bibliotecas de user space e não expõem estruturas internas do kernel.
 
-## 9. DMA e I/O
+## 10. DMA e I/O
 
 Drivers obtêm buffers DMA por API que conhece restrições de endereço, alinhamento, coerência e IOMMU quando disponível. Nunca presumir que endereço virtual de CPU seja endereço físico de DMA. Mapeamentos e ownership de buffer devem ser explícitos. Operações de I/O reportam conclusão, erro e timeout.
 
-## 10. Serviços e boot user space
+## 11. Serviços e boot user space
 
 Depois de memória, interrupções, scheduler, VFS e syscalls estarem operacionais, o kernel inicia o primeiro processo de sistema. Serviços como manager, rede e interface não são inicializados antes de suas dependências. Falha de serviço não deve derrubar kernel, salvo quando for serviço essencial declarado.
