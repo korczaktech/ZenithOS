@@ -956,8 +956,8 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
         nml_demo_info.exit_code != 0)
         panic("NML_DEMO_EXECUTION_FAILED");
     const auto nml_demo_graphics_after = zenith::graphics::framebuffer::statistics();
-    if (nml_demo_graphics_after.frame_count < nml_demo_graphics_before.frame_count + 2 ||
-        nml_demo_graphics_after.pixel_count <= nml_demo_graphics_before.pixel_count)
+    if (nml_demo_graphics_after.frames < nml_demo_graphics_before.frames + 2 ||
+        nml_demo_graphics_after.pixels <= nml_demo_graphics_before.pixels)
         panic("NML_DEMO_FRAME_PRESENTATION_FAILED");
     debugcon_write("ZENITH_NML_DEMO_OK\\n");
 #endif
