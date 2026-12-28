@@ -70,3 +70,5 @@ jobs:
             1.0/build/uefi-smoke.log
             1.0/build/kernel-debug.log
             1.0/build/tcp-test-result.log
+            1.0/build/splash.ppm
+            1.0/build/login.ppm
