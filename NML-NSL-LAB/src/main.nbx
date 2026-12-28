@@ -1,10 +1,10 @@
 importar sistema(exibir_linha);
 importar sistema(obter_argumentos_cli);
 importar sistema(texto_de_u64);
-importar sistema(graphics_present);
-importar sistema(graphics_info);
-importar sistema(graphics_input_poll);
-importar sistema(graphics_yield);
+importar zenith_graphics(graphics_present);
+importar zenith_graphics(graphics_info);
+importar zenith_graphics(graphics_input_poll);
+importar zenith_graphics(graphics_yield);
 
 importar nml_main(NmlResult);
 importar nml_main(NmlIRDocument);
