@@ -316,7 +316,8 @@ publico funcao principal() -> i32: {
             largura_layout, altura, id_botao_interacao, 0, estilo.generation,
             id_painel, id_titulo, id_subtitulo, id_secao, id_status_interacao,
             id_status_layout, id_status_recursos, id_status_runtime,
-            id_botao_interacao, id_botao_layout, id_botao_recursos, id_rodape
+            id_botao_interacao, id_botao_layout, id_botao_recursos,
+        id_rotulo_interacao, id_rotulo_layout, id_rotulo_recursos, id_rodape
         );
         se (nao estilo_pressionado.ok ou estilo_pressionado.text == estilo.text): {
             retornar 37;
@@ -383,7 +384,8 @@ publico funcao principal() -> i32: {
                                 largura_layout, altura, 0, 0, estilo.generation,
                                 id_painel, id_titulo, id_subtitulo, id_secao, id_status_interacao,
                                 id_status_layout, id_status_recursos, id_status_runtime,
-                                id_botao_interacao, id_botao_layout, id_botao_recursos, id_rodape
+                                id_botao_interacao, id_botao_layout, id_botao_recursos,
+        id_rotulo_interacao, id_rotulo_layout, id_rotulo_recursos, id_rodape
                             );
                             frame = nml_integrated_frame(
                                 runtime_pronto.instance, frame.reactive, viewport,
@@ -406,7 +408,8 @@ publico funcao principal() -> i32: {
                                     largura_layout, altura, pressionado_id, hover_id, estilo.generation,
                                     id_painel, id_titulo, id_subtitulo, id_secao, id_status_interacao,
                                     id_status_layout, id_status_recursos, id_status_runtime,
-                                    id_botao_interacao, id_botao_layout, id_botao_recursos, id_rodape
+                                    id_botao_interacao, id_botao_layout, id_botao_recursos,
+        id_rotulo_interacao, id_rotulo_layout, id_rotulo_recursos, id_rodape
                                 );
                                 frame = nml_integrated_frame(
                                     runtime_pronto.instance, frame.reactive, viewport,
@@ -453,7 +456,8 @@ publico funcao principal() -> i32: {
                                             largura_layout, altura, 0, 0, estilo.generation,
                                             id_painel, id_titulo, id_subtitulo, id_secao, id_status_interacao,
                                             id_status_layout, id_status_recursos, id_status_runtime,
-                                            id_botao_interacao, id_botao_layout, id_botao_recursos, id_rodape
+                                            id_botao_interacao, id_botao_layout, id_botao_recursos,
+        id_rotulo_interacao, id_rotulo_layout, id_rotulo_recursos, id_rodape
                                         );
                                         frame = nml_integrated_frame(
                                             runtime_pronto.instance, evento_click.context, viewport,
@@ -468,7 +472,8 @@ publico funcao principal() -> i32: {
                                     largura_layout, altura, 0, hover_id, estilo.generation,
                                     id_painel, id_titulo, id_subtitulo, id_secao, id_status_interacao,
                                     id_status_layout, id_status_recursos, id_status_runtime,
-                                    id_botao_interacao, id_botao_layout, id_botao_recursos, id_rodape
+                                    id_botao_interacao, id_botao_layout, id_botao_recursos,
+        id_rotulo_interacao, id_rotulo_layout, id_rotulo_recursos, id_rodape
                                 );
                                 frame = nml_integrated_frame(
                                     runtime_pronto.instance, frame.reactive, viewport,
@@ -490,7 +495,8 @@ publico funcao principal() -> i32: {
                                             largura_layout, altura, 0, hover_id, estilo.generation,
                                             id_painel, id_titulo, id_subtitulo, id_secao, id_status_interacao,
                                             id_status_layout, id_status_recursos, id_status_runtime,
-                                            id_botao_interacao, id_botao_layout, id_botao_recursos, id_rodape
+                                            id_botao_interacao, id_botao_layout, id_botao_recursos,
+        id_rotulo_interacao, id_rotulo_layout, id_rotulo_recursos, id_rodape
                                         );
                                         frame = nml_integrated_frame(
                                             runtime_pronto.instance, frame.reactive, viewport,
@@ -508,7 +514,8 @@ publico funcao principal() -> i32: {
                                                 largura_layout, altura, 0, hover_id, estilo.generation,
                                                 id_painel, id_titulo, id_subtitulo, id_secao, id_status_interacao,
                                                 id_status_layout, id_status_recursos, id_status_runtime,
-                                                id_botao_interacao, id_botao_layout, id_botao_recursos, id_rodape
+                                                id_botao_interacao, id_botao_layout, id_botao_recursos,
+        id_rotulo_interacao, id_rotulo_layout, id_rotulo_recursos, id_rodape
                                             );
                                             frame = nml_integrated_frame(
                                                 runtime_pronto.instance, evento_tecla.context, viewport,
