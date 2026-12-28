@@ -58,6 +58,6 @@ A syscall 16 copia para o buffer de user space um `DisplayInfo` de 32 bytes cont
 
 A syscall 17 recebe em RDI um buffer de saída de 48 bytes. O kernel valida o buffer antes de retirar o evento da fila. O evento contém tamanho, versão, tipo, flags, coordenadas, código de tecla, modificadores, timestamp e sequência FIFO.
 
-Tipos normalizados: 1 pointer-down, 2 pointer-up, 3 key-down, 4 foco, 5 desfoco e 6 texto. A fila suporta 128 eventos. O processo focado é o único autorizado a consumir eventos; a primeira aplicação que consulta a fila assume foco quando nenhum processo está focado. Fila vazia retorna `WouldBlock` (-5), sem bloquear a thread.
+Tipos normalizados: 1 pointer-down, 2 pointer-up, 3 key-down, 4 foco, 5 desfoco, 6 texto e 7 pointer-move. A fila suporta 128 eventos. O processo focado é o único autorizado a consumir eventos; a primeira aplicação que consulta a fila assume foco quando nenhum processo está focado. Fila vazia retorna `WouldBlock` (-5), sem bloquear a thread.
 
 A API interna `zenith::input::events::publish` permite que drivers publiquem eventos normalizados. O polling PS/2 do kernel lê o controlador i8042 durante `InputPoll`: converte scancodes Set 1 em KeyDown e pacotes de mouse de três bytes em PointerMove/PointerDown/PointerUp, acumulando coordenadas limitadas a 8191. A API de user space `zenith::user::input::poll` consulta a fila. A adição eleva o ABI para versão 1.5. USB HID, movimento contínuo do ponteiro, layout de teclado/Unicode e hotplug permanecem fora do suporte inicial.
