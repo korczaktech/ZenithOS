@@ -12,7 +12,7 @@ u32 target_format = 0;
 bool ready = false;
 u64 frame_count = 0;
 u64 pixel_count = 0;
-constexpr u64 kChunkPixels = 2048;
+constexpr u64 kChunkPixels = 512;
 
 bool add_overflow(u64 a, u64 b, u64& result) {
     result = a + b;
