@@ -53,6 +53,7 @@ printf '[5/7] Validando e compilando o projeto integrado...\n'
   NSL_BIN="$NSL_REPO/build/nsl" \
   NML_SOURCE_DIR="$NML_REPO/source" \
   NSL_SOURCE_DIR="$NSL_REPO/source" \
+  NEBULA_TIMEOUT="${NEBULA_TIMEOUT:-1800}" \
   CC="$CC" \
   bash "$NEBULA_REPO/tools/nebula-integrate.sh" "$ROOT/nebula.project"
 )
