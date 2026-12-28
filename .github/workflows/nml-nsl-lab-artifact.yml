@@ -30,7 +30,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: korczaktech/Nebula
-          ref: 5ba7d2e36231664488d5ed4697322fd049183659
+          ref: c55cb794e77422d2a47c16a9984b2337474a94e4
           path: external/Nebula
       - name: Checkout NML
         uses: actions/checkout@v4
