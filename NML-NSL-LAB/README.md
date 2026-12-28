@@ -32,9 +32,9 @@ sudo apt update
 sudo apt install -y build-essential libsdl2-dev fonts-dejavu-core
 ```
 
-O modo core é selecionado automaticamente quando o sistema não oferece Skia de desenvolvimento. Ele executa Nebula, NML, NSL Style-IR v2, o renderer NML e a janela SDL2, sem stubs.
+O modo core é selecionado automaticamente quando o sistema não oferece Skia de desenvolvimento. Ele executa o runtime real de Nebula, NML e NSL Style-IR v2, usando o renderer NML e a janela SDL2. As APIs nativas Skia não são habilitadas nesse modo.
 
-O modo full acrescenta os motores nativos Taffy, HarfBuzz e Skia CPU/GPU. Para esse modo, o sistema precisa de Cargo/Rust, C++, `pkg-config`, HarfBuzz, FontConfig, EGL, OpenGL e headers/bibliotecas Skia. Em Debian estável/Crostini, `libskia-dev` pode não estar disponível no repositório estável; por isso ele não é requisito do modo core.
+O modo full acrescenta a compilação e os testes separados dos motores nativos Taffy, HarfBuzz e Skia CPU/GPU. Para esse modo, o sistema precisa de Cargo/Rust, C++, `pkg-config`, HarfBuzz, FontConfig, EGL, OpenGL e headers/bibliotecas Skia. Em Debian estável/Crostini, `libskia-dev` não consta no catálogo estável consultado; por isso ele não é requisito do modo core.
 
 Os repositórios devem estar nestes diretórios (ou ser configurados por variáveis):
 
@@ -62,6 +62,18 @@ Na raiz do repositório ZenithOS:
 bash NML-NSL-LAB/scripts/build.sh
 ```
 
+Para executar explicitamente o modo full quando todas as dependências nativas estiverem instaladas:
+
+```sh
+LAB_NATIVE_ENGINES=full bash NML-NSL-LAB/scripts/build.sh
+```
+
+Para forçar o modo core:
+
+```sh
+LAB_NATIVE_ENGINES=core bash NML-NSL-LAB/scripts/build.sh
+```
+
 Para diretórios diferentes:
 
 ```sh
@@ -71,7 +83,7 @@ NSL_REPO="$HOME/Nebula-Stylish-Language" \
 bash NML-NSL-LAB/scripts/build.sh
 ```
 
-O script recompila o compilador Nebula a partir do Stage2, compila as CLIs NML/NSL e executa o orquestrador de integração. Em modo core, liga somente o runtime integrado e SDL2; em modo full, também compila a suíte Taffy/HarfBuzz/Skia e liga a ponte C++ nativa da NSL. O manifesto mantém um binding estático de referência para o build; em runtime, a aplicação gera o lote completo de estilos para todos os elementos e o autoteste valida esse caminho. Durante o build, prepara os módulos padrão `sistema` e `runtime_texto` a partir da biblioteca padrão Nebula, além do adaptador `zenith_graphics` do NML; essas cópias são ignoradas pelo Git.
+O script recompila o compilador Nebula a partir do Stage2, compila as CLIs NML/NSL e executa o orquestrador de integração. Em modo core, liga o runtime integrado e SDL2; em modo full, também compila e testa a suíte Taffy/HarfBuzz/Skia e liga a ponte C++ nativa da NSL. A interface atual usa o layout e o renderer da NML; a NSL fornece a cascata e o Style-IR v2. O manifesto mantém um binding estático de referência para o build; em runtime, a aplicação gera o lote completo de estilos para todos os elementos e o autoteste valida esse caminho. Durante o build, prepara os módulos padrão `sistema` e `runtime_texto` a partir da biblioteca padrão Nebula, além do adaptador `zenith_graphics` do NML; essas cópias são ignoradas pelo Git.
 
 Artefato final:
 
