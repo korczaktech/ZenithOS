@@ -14,12 +14,46 @@ fail() { printf 'LAB-BUILD-ERROR: %s\n' "$*" >&2; exit 1; }
 [[ -x "$NEBULA_BOOTSTRAP" ]] || fail "Bootstrap Stage2 do Nebula não encontrado: $NEBULA_BOOTSTRAP"
 command -v "$CC" >/dev/null 2>&1 || fail "Compilador C não encontrado: $CC"
 command -v sdl2-config >/dev/null 2>&1 || fail "SDL2 ausente. Instale com: sudo apt install libsdl2-dev"
-command -v cargo >/dev/null 2>&1 || fail "Cargo ausente; necessário para o motor Taffy da NSL."
-command -v "$CXX" >/dev/null 2>&1 || fail "Compilador C++ não encontrado: $CXX"
-command -v pkg-config >/dev/null 2>&1 || fail "pkg-config ausente."
-pkg-config --exists harfbuzz fontconfig || fail "Dependências HarfBuzz/FontConfig ausentes."
-[[ -f /usr/include/skia/core/SkSurface.h ]] || fail "Headers Skia ausentes; instale libskia-dev."
-[[ -f /usr/include/EGL/egl.h ]] || fail "Headers EGL ausentes; instale libegl-dev."
+
+LAB_NATIVE_ENGINES="${LAB_NATIVE_ENGINES:-auto}"
+tem_motores_nativos_completos() {
+  command -v cargo >/dev/null 2>&1 || return 1
+  command -v "$CXX" >/dev/null 2>&1 || return 1
+  command -v pkg-config >/dev/null 2>&1 || return 1
+  pkg-config --exists harfbuzz fontconfig || return 1
+  [[ -f /usr/include/skia/core/SkSurface.h ]] || return 1
+  [[ -f /usr/include/EGL/egl.h ]] || return 1
+  if command -v ldconfig >/dev/null 2>&1 && ldconfig -p 2>/dev/null | grep -q 'libskia[.]so'; then
+    return 0
+  fi
+  find /usr/lib /usr/local/lib \\( -name 'libskia.so*' -o -name 'libskia.a' \\) -print -quit 2>/dev/null | grep -q .
+}
+if [[ "$LAB_NATIVE_ENGINES" == "auto" ]]; then
+  if tem_motores_nativos_completos; then
+    LAB_NATIVE_ENGINES="full"
+  else
+    LAB_NATIVE_ENGINES="core"
+  fi
+fi
+case "$LAB_NATIVE_ENGINES" in
+  full)
+    command -v cargo >/dev/null 2>&1 || fail "Modo full exige Cargo/Rust para o motor Taffy."
+    command -v "$CXX" >/dev/null 2>&1 || fail "Modo full exige compilador C++: $CXX"
+    command -v pkg-config >/dev/null 2>&1 || fail "Modo full exige pkg-config."
+    pkg-config --exists harfbuzz fontconfig || fail "Modo full exige HarfBuzz e FontConfig."
+    [[ -f /usr/include/skia/core/SkSurface.h ]] || fail "Modo full exige Skia; libskia-dev não está instalado."
+    [[ -f /usr/include/EGL/egl.h ]] || fail "Modo full exige EGL; instale libegl-dev."
+    if ! { (command -v ldconfig >/dev/null 2>&1 && ldconfig -p 2>/dev/null | grep -q 'libskia[.]so') || find /usr/lib /usr/local/lib \\( -name 'libskia.so*' -o -name 'libskia.a' \\) -print -quit 2>/dev/null | grep -q .; }; then
+      fail "Modo full exige a biblioteca Skia (libskia.so ou libskia.a)."
+    fi
+    ;;
+  core)
+    ;;
+  *)
+    fail "LAB_NATIVE_ENGINES deve ser auto, core ou full."
+    ;;
+esac
+printf 'LAB_NATIVE_ENGINES=%s\\n' "$LAB_NATIVE_ENGINES"
 [[ -d "$NEBULA_REPO/source" ]] || fail "NEBULA_REPO inválido: $NEBULA_REPO"
 [[ -d "$NML_REPO/source" ]] || fail "NML_REPO inválido: $NML_REPO"
 [[ -d "$NSL_REPO/source" ]] || fail "NSL_REPO inválido: $NSL_REPO"
@@ -35,6 +69,10 @@ mkdir -p "$NSL_REPO/source/Nebula/source"
 cp -a "$NEBULA_REPO/source/." "$NSL_REPO/source/Nebula/source/"
 
 mkdir -p "$ROOT/build" "$NEBULA_REPO/build"
+if [[ "$LAB_NATIVE_ENGINES" == "core" ]]; then
+  rm -f "$ROOT/build/libnsl_native_taffy.so"
+fi
+export LAB_NATIVE_ENGINES
 
 printf '[1/8] Recompilando Nebula com o backend Linux atualizado...\n'
 (
@@ -106,22 +144,25 @@ chmod 0755 "$LAB_NEBULA_WRAPPER"
 export LAB_REAL_NEBULA="$NEBULA_BIN"
 export LAB_C_CACHE_FILE LAB_C_CACHE_KEY_FILE LAB_C_CACHE_KEY
 
-printf '[5/8] Construindo e testando os motores nativos NSL antes do link integrado...\n'
-(
-  cd "$NSL_REPO"
-  PATH="$(dirname "$NEBULA_BIN"):$PATH" \
-  NEBULA="$NEBULA_BIN" \
-  NSL_STYLE_IR_V2_PATH="$NSL_REPO/tests/fixtures/app.nslir.v2" \
-  bash native/build-and-test.sh
-)
-[[ -s "$NSL_REPO/native/taffy/target/release/libnsl_native_taffy.so" ]] || fail "Biblioteca Taffy nativa não foi gerada."
-install -m 0755 "$NSL_REPO/native/taffy/target/release/libnsl_native_taffy.so" "$ROOT/build/libnsl_native_taffy.so"
+if [[ "$LAB_NATIVE_ENGINES" == "full" ]]; then
+  printf '[5/8] Construindo e testando os motores nativos NSL (Taffy/HarfBuzz/Skia)...\\n'
+  (
+    cd "$NSL_REPO"
+    PATH="$(dirname "$NEBULA_BIN"):$PATH" \\
+    NEBULA="$NEBULA_BIN" \\
+    NSL_STYLE_IR_V2_PATH="$NSL_REPO/tests/fixtures/app.nslir.v2" \\
+    bash native/build-and-test.sh
+  )
+  [[ -s "$NSL_REPO/native/taffy/target/release/libnsl_native_taffy.so" ]] || fail "Biblioteca Taffy nativa não foi gerada."
+  install -m 0755 "$NSL_REPO/native/taffy/target/release/libnsl_native_taffy.so" "$ROOT/build/libnsl_native_taffy.so"
+else
+  printf '[5/8] Modo core: NSL Style-IR e runtime Nebula serão testados sem a dependência Skia do sistema.\\n'
+  printf '      Os motores Taffy/HarfBuzz/Skia continuam cobertos pelo job full do CI.\\n'
+fi
 
-printf '[6/8] Preparando o linker C/C++ real da aplicação integrada...\n'
+printf '[6/8] Preparando o linker Linux da aplicação integrada (modo %s)...\\n' "$LAB_NATIVE_ENGINES"
 read -r -a SDL_CFLAGS <<< "$(sdl2-config --cflags)"
 read -r -a SDL_LIBS <<< "$(sdl2-config --libs)"
-read -r -a ENGINE_CFLAGS <<< "$(pkg-config --cflags harfbuzz fontconfig)"
-read -r -a ENGINE_LIBS <<< "$(pkg-config --libs harfbuzz fontconfig)"
 LAB_LINKER="$ROOT/build/nml-nsl-lab-linker.sh"
 cat > "$LAB_LINKER" <<'LINKER'
 #!/usr/bin/env bash
@@ -151,18 +192,23 @@ done
 object_file="${output_file}.integration.o"
 read -r -a sdl_cflags <<< "$(sdl2-config --cflags)"
 read -r -a sdl_libs <<< "$(sdl2-config --libs)"
-read -r -a engine_cflags <<< "$(pkg-config --cflags harfbuzz fontconfig)"
-read -r -a engine_libs <<< "$(pkg-config --libs harfbuzz fontconfig)"
-"${LAB_REAL_CC:?}" -std=c11 -O2 -DNDEBUG -DNEBULA_ENABLE_LINUX_GRAPHICS \
-  "${sdl_cflags[@]}" -c "$source_file" -o "$object_file"
-"${LAB_REAL_CXX:?}" -std=c++20 -O2 -DNDEBUG \
-  -I "${LAB_NSL_REPO:?}/native/include" -I /usr/include/skia \
-  "${engine_cflags[@]}" \
-  "${LAB_NSL_REPO}/native/graphics_bridge.cpp" "$object_file" \
-  -L "${LAB_ROOT:?}/build" -lnsl_native_taffy \
-  "${engine_libs[@]}" -lskia -lEGL -lGL -ldl -lpthread \
-  "${sdl_libs[@]}" -lm -Wl,-z,defs -Wl,-rpath,'$ORIGIN' \
-  -o "$output_file"
+"${LAB_REAL_CC:?}" -std=c11 -O2 -DNDEBUG -DNEBULA_ENABLE_LINUX_GRAPHICS \\
+  -ffunction-sections -fdata-sections "${sdl_cflags[@]}" -c "$source_file" -o "$object_file"
+if [[ "${LAB_NATIVE_ENGINES:-core}" == "full" ]]; then
+  read -r -a engine_cflags <<< "$(pkg-config --cflags harfbuzz fontconfig)"
+  read -r -a engine_libs <<< "$(pkg-config --libs harfbuzz fontconfig)"
+  "${LAB_REAL_CXX:?}" -std=c++20 -O2 -DNDEBUG \\
+    -I "${LAB_NSL_REPO:?}/native/include" -I /usr/include/skia \\
+    "${engine_cflags[@]}" \\
+    "${LAB_NSL_REPO}/native/graphics_bridge.cpp" "$object_file" \\
+    -L "${LAB_ROOT:?}/build" -lnsl_native_taffy \\
+    "${engine_libs[@]}" -lskia -lEGL -lGL -ldl -lpthread \\
+    "${sdl_libs[@]}" -lm -Wl,--gc-sections -Wl,-z,defs -Wl,-rpath,'$ORIGIN' \\
+    -o "$output_file"
+else
+  "${LAB_REAL_CC}" "$object_file" "${sdl_libs[@]}" -lm \\
+    -Wl,--gc-sections -Wl,-z,defs -o "$output_file"
+fi
 rm -f "$object_file"
 LINKER
 chmod 0755 "$LAB_LINKER"
@@ -187,15 +233,16 @@ printf '[7/8] Validando e compilando o projeto integrado com os motores nativos 
 grep -q 'nebula_zenith_graphics_present' "$ROOT/build/nebula_app.c" || fail "Runtime gráfico Nebula ausente no código gerado."
 [[ -x "$ROOT/build/nebula_app" ]] || fail "O linker integrado não gerou o executável final."
 
-printf '[8/8] Verificando formato, dependências e arquitetura do executável...\n'
+printf '[8/8] Verificando formato, dependências e arquitetura do executável...\\n'
 file "$ROOT/build/nebula_app"
 ldd "$ROOT/build/nebula_app" | tee "$ROOT/build/nebula_app.ldd"
 ! grep -q 'not found' "$ROOT/build/nebula_app.ldd" || fail "O executável possui dependências dinâmicas ausentes."
 if command -v readelf >/dev/null 2>&1; then
   readelf -h "$ROOT/build/nebula_app" | grep -E 'Class:.*ELF64|Machine:.*X86-64' || fail "Arquitetura do executável incompatível."
-  readelf -d "$ROOT/build/nebula_app" | grep -q '\$ORIGIN' || fail "RPATH relativo da biblioteca Taffy ausente."
+  if [[ "$LAB_NATIVE_ENGINES" == "full" ]]; then
+    readelf -d "$ROOT/build/nebula_app" | grep -q '\\$ORIGIN' || fail "RPATH relativo da biblioteca Taffy ausente."
+  fi
 fi
-printf '\nBuild concluído: %s/build/nebula_app\n' "$ROOT"
-printf 'Execute com: %s/build/nebula_app\n' "$ROOT"
-printf 'Teste automatizado: SDL_VIDEODRIVER=dummy %s/build/nebula_app --self-test\n' "$ROOT"
-
+printf '\\nBuild concluído (%s): %s/build/nebula_app\\n' "$LAB_NATIVE_ENGINES" "$ROOT"
+printf 'Execute com: %s/build/nebula_app\\n' "$ROOT"
+printf 'Teste automatizado: SDL_VIDEODRIVER=dummy %s/build/nebula_app --self-test\\n' "$ROOT"
