@@ -114,14 +114,14 @@ def inspect(path):
     pos = 0
     values = []
     while len(values) < 4:
-        while pos < len(raw) and raw[pos] in b" \\t\\r\\n":
+        while pos < len(raw) and raw[pos] in b" \t\r\n":
             pos += 1
         if pos < len(raw) and raw[pos] == 35:
-            while pos < len(raw) and raw[pos] not in b"\\r\\n":
+            while pos < len(raw) and raw[pos] not in b"\r\n":
                 pos += 1
             continue
         start = pos
-        while pos < len(raw) and raw[pos] not in b" \\t\\r\\n":
+        while pos < len(raw) and raw[pos] not in b" \t\r\n":
             pos += 1
         values.append(raw[start:pos].decode("ascii"))
     magic, width, height, maximum = values
