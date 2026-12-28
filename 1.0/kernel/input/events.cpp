@@ -21,11 +21,80 @@ u8 mouse_packet_size = 0;
 u8 mouse_buttons = 0;
 u32 mouse_x = 0;
 u32 mouse_y = 0;
+bool ps2_checked = false;
+bool ps2_available = false;
 
 u8 port_read(u16 port) {
     u8 value = 0;
     asm volatile("inb %1, %0" : "=a"(value) : "Nd"(port));
     return value;
+}
+
+void port_write(u16 port, u8 value) {
+    asm volatile("outb %0, %1" : : "a"(value), "Nd"(port));
+}
+
+bool ps2_wait_input_empty() {
+    for (u32 i = 0; i < 100000; ++i) {
+        const u8 status = port_read(0x64);
+        if (status == 0xFFU) return false;
+        if (!(status & 0x02U)) return true;
+    }
+    return false;
+}
+
+bool ps2_wait_output_full(u8* value) {
+    if (!value) return false;
+    for (u32 i = 0; i < 100000; ++i) {
+        const u8 status = port_read(0x64);
+        if (status == 0xFFU) return false;
+        if (status & 0x01U) {
+            *value = port_read(0x60);
+            return true;
+        }
+    }
+    return false;
+}
+
+bool ps2_initialize_controller() {
+    u8 status = port_read(0x64);
+    if (status == 0xFFU) return false;
+    if (!ps2_wait_input_empty()) return false;
+    port_write(0x64, 0xAD); // Disable keyboard port during setup.
+    if (!ps2_wait_input_empty()) return false;
+    port_write(0x64, 0xA7); // Disable auxiliary port during setup.
+    for (u32 i = 0; i < 32; ++i) {
+        status = port_read(0x64);
+        if (status == 0xFFU || !(status & 0x01U)) break;
+        (void)port_read(0x60);
+    }
+    if (!ps2_wait_input_empty()) return false;
+    port_write(0x64, 0x20); // Read controller configuration byte.
+    u8 config = 0;
+    if (!ps2_wait_output_full(&config)) return false;
+    config = static_cast<u8>((config | 0x40U) & ~0x03U); // Set scan-code translation; use polling, not IRQs.
+    if (!ps2_wait_input_empty()) return false;
+    port_write(0x64, 0x60);
+    if (!ps2_wait_input_empty()) return false;
+    port_write(0x60, config);
+    if (!ps2_wait_input_empty()) return false;
+    port_write(0x64, 0xAE);
+    if (!ps2_wait_input_empty()) return false;
+    port_write(0x64, 0xA8);
+
+    if (!ps2_wait_input_empty()) return false;
+    port_write(0x60, 0xF4); // Enable keyboard scanning.
+    u8 acknowledgement = 0;
+    if (!ps2_wait_output_full(&acknowledgement) || acknowledgement != 0xFAU)
+        return false;
+
+    if (!ps2_wait_input_empty()) return false;
+    port_write(0x64, 0xD4);
+    if (!ps2_wait_input_empty()) return false;
+    port_write(0x60, 0xF4); // Enable mouse data reporting.
+    if (!ps2_wait_output_full(&acknowledgement) || acknowledgement != 0xFAU)
+        return false;
+    return true;
 }
 
 void publish_keyboard(u8 scan) {
@@ -85,6 +154,11 @@ void publish_mouse_byte(u8 value) {
 
 void poll_ps2() {
     LockGuard guard(ps2_lock);
+    if (!ps2_checked) {
+        ps2_checked = true;
+        ps2_available = ps2_initialize_controller();
+    }
+    if (!ps2_available) return;
     for (u32 i = 0; i < 16; ++i) {
         const u8 status = port_read(0x64);
         if (status == 0xFFU || !(status & 1U)) break;
