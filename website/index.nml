@@ -12,7 +12,7 @@ nml raiz(site): {
     janela(principal): {
         titulo: "ZenithOS";
         largura: 100%;
-        altura: 100vh;
+        altura: 100%;
         cor_fundo: "#0B1020";
         direcao: vertical;
         alinhamento: centro;
