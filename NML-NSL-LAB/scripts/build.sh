@@ -64,6 +64,47 @@ install -m 0644 "$NEBULA_REPO/source/sistema.nbx" "$ROOT/src/sistema.nbx"
 install -m 0644 "$NEBULA_REPO/source/runtime_texto.nbx" "$ROOT/src/runtime_texto.nbx"
 install -m 0644 "$NML_REPO/source/zenith_graphics.nbx" "$ROOT/src/zenith_graphics.nbx"
 
+printf '[4.5/8] Calculando a chave de cache do código C gerado pelo Nebula...\n'
+LAB_C_CACHE_KEY="$(
+  {
+    sha256sum "$NEBULA_BOOTSTRAP" "$ROOT/src/main.nbx" "$ROOT/nebula.project" "$NEBULA_REPO/tools/nebula-integrate.sh"
+    find "$NEBULA_REPO/source" "$NML_REPO/source" "$NSL_REPO/source" -type f -name '*.nbx' -print0 | sort -z | xargs -0 -r sha256sum
+  } | sha256sum | awk '{print $1}'
+)"
+LAB_C_CACHE_FILE="$ROOT/build/nebula_app.c.cache"
+LAB_C_CACHE_KEY_FILE="$ROOT/build/nebula_app.c.cache-key"
+LAB_NEBULA_WRAPPER="$ROOT/build/nebula-cache-wrapper.sh"
+cat > "$LAB_NEBULA_WRAPPER" <<'NEBULA_WRAPPER'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+if [[ "${1:-}" != "emit-c" || "${2:-}" != "src/main.nbx" ]]; then
+  exec "${LAB_REAL_NEBULA:?}" "$@"
+fi
+output_file=""
+while (($#)); do
+  if [[ "$1" == "-o" && $# -ge 2 ]]; then
+    output_file="$2"
+    break
+  fi
+  shift
+done
+[[ -n "$output_file" ]] || { echo "LAB-C-CACHE-ERROR: destino de emit-c ausente." >&2; exit 2; }
+if [[ -s "${LAB_C_CACHE_FILE:?}" && -s "${LAB_C_CACHE_KEY_FILE:?}" ]] &&
+   [[ "$(cat "$LAB_C_CACHE_KEY_FILE")" == "${LAB_C_CACHE_KEY:?}" ]]; then
+  cp "$LAB_C_CACHE_FILE" "$output_file"
+  printf 'NEBULA-C-CACHE-HIT: código C integrado reutilizado.\n'
+  exit 0
+fi
+"${LAB_REAL_NEBULA:?}" "$@"
+[[ -s "$output_file" ]] || { echo "LAB-C-CACHE-ERROR: Nebula não gerou o código C esperado." >&2; exit 3; }
+cp "$output_file" "$LAB_C_CACHE_FILE"
+printf '%s\n' "${LAB_C_CACHE_KEY:?}" > "$LAB_C_CACHE_KEY_FILE"
+printf 'NEBULA-C-CACHE-MISS: código C integrado armazenado para os próximos builds.\n'
+NEBULA_WRAPPER
+chmod 0755 "$LAB_NEBULA_WRAPPER"
+export LAB_REAL_NEBULA="$NEBULA_BIN"
+export LAB_C_CACHE_FILE LAB_C_CACHE_KEY_FILE LAB_C_CACHE_KEY
+
 printf '[5/8] Construindo e testando os motores nativos NSL antes do link integrado...\n'
 (
   cd "$NSL_REPO"
@@ -132,7 +173,7 @@ export LAB_ROOT="$ROOT"
 printf '[7/8] Validando e compilando o projeto integrado com os motores nativos reais...\n'
 (
   cd "$ROOT"
-  NEBULA_BIN="$NEBULA_BIN" \
+  NEBULA_BIN="$LAB_NEBULA_WRAPPER" \
   NML_BIN="$NML_REPO/build/nml" \
   NSL_BIN="$NSL_REPO/build/nsl" \
   NML_SOURCE_DIR="$NML_REPO/source" \
