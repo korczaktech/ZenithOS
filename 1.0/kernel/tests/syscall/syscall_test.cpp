@@ -3,6 +3,7 @@
 #include <zenith/network/interface.hpp>
 #include <zenith/process/process.hpp>
 #include <zenith/graphics/framebuffer.hpp>
+#include <zenith/input/events.hpp>
 #include <cstdio>
 using namespace zenith;
 namespace { u64 fake_ticks=1234; int failures=0; bool socket_send_seen=false;u32 socket_receive_calls=0;
@@ -128,6 +129,47 @@ int main(){
  denied_graphics.rdi=0x1000;syscall::dispatch(&denied_graphics);
  check(static_cast<i64>(denied_graphics.rax)==static_cast<i64>(syscall::Error::PermissionDenied),
        "kernel-origin graphics syscall is denied");
+ auto display_info_call=frame(static_cast<u64>(syscall::Number::GraphicsGetInfo));
+ display_info_call.cs=0x1B;display_info_call.rdi=0x5000;syscall::dispatch(&display_info_call);
+ graphics::abi::DisplayInfo display_info{};
+ check(static_cast<i64>(display_info_call.rax)==0 &&
+       process::copy_from_user(1,0x5000,&display_info,sizeof(display_info)) &&
+       display_info.size==sizeof(display_info) && display_info.version==1 &&
+       display_info.width==2 && display_info.height==2 &&
+       display_info.stride==2 && display_info.pixel_format==1,
+       "GraphicsGetInfo returns validated GOP dimensions and format");
+ auto invalid_display_info=frame(static_cast<u64>(syscall::Number::GraphicsGetInfo));
+ invalid_display_info.cs=0x1B;invalid_display_info.rdi=0x20000;syscall::dispatch(&invalid_display_info);
+ check(static_cast<i64>(invalid_display_info.rax)==static_cast<i64>(syscall::Error::PermissionDenied),
+       "GraphicsGetInfo rejects invalid user output buffer");
+ check(input::events::initialize(),"initializes kernel input event queue");
+ check(input::events::set_focus(1)==input::events::Status::Success,"focuses input on process");
+ input::abi::Event key_event{sizeof(input::abi::Event),input::abi::kEventVersion,
+     static_cast<u32>(input::abi::EventType::KeyDown),0,0,0,13,0,456,0};
+ check(input::events::publish(key_event)==input::events::Status::Success,
+       "kernel input source publishes normalized key event");
+ auto input_poll=frame(static_cast<u64>(syscall::Number::InputPoll));
+ input_poll.cs=0x1B;input_poll.rdi=0x6000;syscall::dispatch(&input_poll);
+ input::abi::Event received_input{};
+ check(static_cast<i64>(input_poll.rax)==0 &&
+       process::copy_from_user(1,0x6000,&received_input,sizeof(received_input)) &&
+       received_input.type==static_cast<u32>(input::abi::EventType::KeyDown) &&
+       received_input.key_code==13 && received_input.sequence==1,
+       "InputPoll copies normalized event to focused process");
+ auto empty_input=frame(static_cast<u64>(syscall::Number::InputPoll));
+ empty_input.cs=0x1B;empty_input.rdi=0x6000;syscall::dispatch(&empty_input);
+ check(static_cast<i64>(empty_input.rax)==static_cast<i64>(syscall::Error::WouldBlock),
+       "InputPoll returns WouldBlock when queue is empty");
+ syscall_test_set_process_id(2);
+ auto unfocused_input=frame(static_cast<u64>(syscall::Number::InputPoll));
+ unfocused_input.cs=0x1B;unfocused_input.rdi=0x6000;syscall::dispatch(&unfocused_input);
+ check(static_cast<i64>(unfocused_input.rax)==static_cast<i64>(syscall::Error::PermissionDenied),
+       "InputPoll prevents another process from stealing focused input");
+ syscall_test_set_process_id(1);
+ auto invalid_input=frame(static_cast<u64>(syscall::Number::InputPoll));
+ invalid_input.cs=0x1B;invalid_input.rdi=0x20000;syscall::dispatch(&invalid_input);
+ check(static_cast<i64>(invalid_input.rax)==static_cast<i64>(syscall::Error::PermissionDenied),
+       "InputPoll rejects invalid user output buffers");
 
  if(failures){std::fprintf(stderr,"%d syscall test(s) failed\n",failures);return 1;}
  std::puts("PASS: Zenith syscall ABI tests");return 0;
