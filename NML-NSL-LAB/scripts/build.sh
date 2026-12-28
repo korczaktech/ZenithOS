@@ -96,7 +96,7 @@ if [[ -s "${LAB_C_CACHE_FILE:?}" && -s "${LAB_C_CACHE_KEY_FILE:?}" ]] &&
   printf 'NEBULA-C-CACHE-HIT: código C integrado reutilizado.\n'
   exit 0
 fi
-"${LAB_REAL_NEBULA:?}" "${original_args[@]}"
+"${LAB_REAL_NEBULA:?}" "${original_args[@]}" --no-opt
 [[ -s "$output_file" ]] || { echo "LAB-C-CACHE-ERROR: Nebula não gerou o código C esperado." >&2; exit 3; }
 cp "$output_file" "$LAB_C_CACHE_FILE"
 printf '%s\n' "${LAB_C_CACHE_KEY:?}" > "$LAB_C_CACHE_KEY_FILE"
