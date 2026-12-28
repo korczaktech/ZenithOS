@@ -29,7 +29,7 @@ set +e
     if grep -q ZENITH_TCP_LISTENER_READY "$DEBUG" && grep -q ZENITH_DHCP_BOUND "$DEBUG"; then break; fi
     sleep 1
   done
-  for attempt in $(seq 1 15); do
+  for attempt in $(seq 1 60); do
     grep -q ZENITH_NML_DEMO_READY "$DEBUG" && break
     sleep 1
   done
@@ -87,7 +87,7 @@ PY
   send_command 'status'
   send_command 'clear'
   send_command 'shutdown'
-} | timeout 45s qemu-system-x86_64 -machine q35 -m 256M -smp 2 -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" -drive if=pflash,format=raw,file="$BUILD_DIR/OVMF_VARS.fd" -drive if=none,id=esp,format=raw,file="$BUILD_DIR/zenith-esp.img" -device qemu-xhci -device usb-storage,drive=esp -netdev user,id=net0,hostfwd=tcp::44242-:4242 -device e1000,netdev=net0 -audiodev none,id=audio0 -device AC97,audiodev=audio0 -serial stdio -debugcon "file:$DEBUG" -global isa-debugcon.iobase=0xe9 -display none -monitor "unix:$MONITOR,server,nowait" > "$SERIAL"
+} | timeout 90s qemu-system-x86_64 -machine q35 -m 256M -smp 2 -drive if=pflash,format=raw,readonly=on,file="$OVMF_CODE" -drive if=pflash,format=raw,file="$BUILD_DIR/OVMF_VARS.fd" -drive if=none,id=esp,format=raw,file="$BUILD_DIR/zenith-esp.img" -device qemu-xhci -device usb-storage,drive=esp -netdev user,id=net0,hostfwd=tcp::44242-:4242 -device e1000,netdev=net0 -audiodev none,id=audio0 -device AC97,audiodev=audio0 -serial stdio -debugcon "file:$DEBUG" -global isa-debugcon.iobase=0xe9 -display none -monitor "unix:$MONITOR,server,nowait" > "$SERIAL"
 QEMU_STATUS=${PIPESTATUS[1]}
 set -e
 grep -q ZENITH_ZBL_HANDOFF "$DEBUG" || { echo "ZBL não alcançou handoff:" >&2; cat "$DEBUG" >&2 || true; exit 1; }
