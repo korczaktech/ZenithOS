@@ -40,7 +40,7 @@ jobs:
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential libsdl2-dev pkg-config
+          sudo apt-get install -y build-essential cargo rustc libsdl2-dev pkg-config libharfbuzz-dev libfontconfig1-dev libskia-dev libegl-dev libgl-dev fonts-dejavu-core
       - name: Build native Linux executable
         env:
           NEBULA_REPO: ${{ github.workspace }}/external/Nebula
@@ -51,7 +51,8 @@ jobs:
         run: |
           file NML-NSL-LAB/build/nebula_app
           readelf -h NML-NSL-LAB/build/nebula_app | grep -E 'Class:.*ELF64|Machine:.*X86-64'
-          ldd NML-NSL-LAB/build/nebula_app
+          ldd NML-NSL-LAB/build/nebula_app | tee /tmp/lab-ldd.txt
+          ! grep -q "not found" /tmp/lab-ldd.txt
           SDL_VIDEODRIVER=dummy NML-NSL-LAB/build/nebula_app --self-test
       - name: Prepare distribution package
         env:
@@ -60,6 +61,7 @@ jobs:
           set -Eeuo pipefail
           mkdir -p dist/NML-NSL-LAB
           install -m 0755 NML-NSL-LAB/build/nebula_app dist/NML-NSL-LAB/nebula_app
+          install -m 0755 NML-NSL-LAB/build/libnsl_native_taffy.so dist/NML-NSL-LAB/libnsl_native_taffy.so
           install -m 0644 NML-NSL-LAB/README.md dist/NML-NSL-LAB/README.md
           install -m 0644 NML-NSL-LAB/assets/nml-nsl-lab.svg dist/NML-NSL-LAB/nml-nsl-lab.svg
           cat > dist/NML-NSL-LAB/BUILD-INFO.txt <<EOF
