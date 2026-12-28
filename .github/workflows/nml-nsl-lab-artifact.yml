@@ -9,15 +9,20 @@ on:
         type: string
         default: "manual"
   push:
+    branches:
+      - main
     tags:
       - "nml-nsl-lab-v*"
+    paths:
+      - "NML-NSL-LAB/**"
+      - ".github/workflows/nml-nsl-lab-artifact.yml"
 
 permissions:
   contents: read
 
 jobs:
   linux-x86_64:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -94,11 +99,16 @@ jobs:
           Window backend: SDL2
           EOF
           tar -C dist -czf NML-NSL-LAB-linux-x86_64.tar.gz NML-NSL-LAB
-      - name: Upload Linux distribution artifact
+      - name: Build single-file Linux executable
+        run: |
+          bash NML-NSL-LAB/scripts/package-single-file.sh dist NML-NSL-LAB-linux-x86_64.run
+          test -x NML-NSL-LAB-linux-x86_64.run
+          bash -n NML-NSL-LAB/scripts/package-single-file.sh
+      - name: Upload single-file Linux executable
         uses: actions/upload-artifact@v4
         with:
-          name: nml-nsl-lab-linux-x86_64
-          path: NML-NSL-LAB-linux-x86_64.tar.gz
+          name: nml-nsl-lab-single-executable-linux-x86_64
+          path: NML-NSL-LAB-linux-x86_64.run
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
