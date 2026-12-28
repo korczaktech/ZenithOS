@@ -105,6 +105,91 @@ void platform(zenith::abi::BootInfo*b,EFI_SYSTEM_TABLE*s){
  for(uint64_t i=0;i<s->config_count;i++)if(s->config[i].guid.a==acpi_guid.a&&s->config[i].guid.b==acpi_guid.b)b->rsdp_physical_address=reinterpret_cast<uint64_t>(s->config[i].table);
  void*p=nullptr;EFI_GUID g=gop_guid;if(bs->locate(&g,nullptr,&p)==0&&p){auto*m=static_cast<EFI_GOP*>(p)->mode;if(m&&m->info){b->framebuffer.physical_address=m->fb_base;b->framebuffer.size=m->fb_size;b->framebuffer.width=m->info->width;b->framebuffer.height=m->info->height;b->framebuffer.pixels_per_scanline=m->info->stride;b->framebuffer.pixel_format=m->info->format;}}
 }
+
+struct GopBltPixel { uint8_t blue, green, red, reserved; };
+using GopBlt = EFI_STATUS(*)(EFI_GOP*, GopBltPixel*, uint32_t,
+                             EFI_UINTN, EFI_UINTN, EFI_UINTN, EFI_UINTN,
+                             EFI_UINTN, EFI_UINTN, EFI_UINTN);
+using UefiStall = EFI_STATUS(*)(EFI_UINTN);
+
+bool splash_fill(EFI_GOP* gop, const GopBltPixel& color,
+                 uint32_t x, uint32_t y, uint32_t width, uint32_t height) {
+    if (!gop || !gop->blt || !width || !height) return false;
+    auto blt = reinterpret_cast<GopBlt>(gop->blt);
+    auto pixel = const_cast<GopBltPixel*>(&color);
+    return blt(gop, pixel, 0, 0, 0, x, y, width, height, 0) == 0;
+}
+
+const uint8_t* splash_glyph(char value) {
+    static const uint8_t z[7]={31,1,2,4,8,16,31};
+    static const uint8_t e[7]={14,17,31,16,14,0,0};
+    static const uint8_t n[7]={17,25,21,19,17,0,0};
+    static const uint8_t i[7]={14,4,4,4,14,0,0};
+    static const uint8_t t[7]={31,4,4,4,4,0,0};
+    static const uint8_t h[7]={17,17,31,17,17,0,0};
+    static const uint8_t o[7]={14,17,17,17,14,0,0};
+    static const uint8_t s[7]={15,16,14,1,30,0,0};
+    switch(value) {
+        case 'Z': return z; case 'E': return e; case 'N': return n;
+        case 'I': return i; case 'T': return t; case 'H': return h;
+        case 'O': return o; case 'S': return s; default: return nullptr;
+    }
+}
+
+void splash_draw_title(EFI_GOP* gop, uint32_t screen_width,
+                       uint32_t screen_height) {
+    constexpr char title[]="ZENITHOS";
+    const uint32_t scale=screen_width>=1280?10U:(screen_width>=800?7U:5U);
+    const uint32_t title_width=(sizeof(title)-1)*6U*scale-scale;
+    const uint32_t title_height=7U*scale;
+    const uint32_t origin_x=(screen_width-title_width)/2U;
+    const uint32_t vertical_offset=title_height/2U+30U*scale;
+    const uint32_t origin_y=screen_height/2U>vertical_offset
+        ? screen_height/2U-vertical_offset : 12U;
+    const GopBltPixel cyan{0xFF,0xD6,0x57,0};
+    for(uint32_t letter=0;letter<sizeof(title)-1;++letter) {
+        const uint8_t* rows=splash_glyph(title[letter]);
+        if(!rows) continue;
+        const uint32_t glyph_x=origin_x+letter*6U*scale;
+        for(uint32_t row=0;row<7;++row) {
+            uint32_t column=0;
+            while(column<5) {
+                if(!(rows[row]&(1U<<(4U-column)))) { ++column; continue; }
+                const uint32_t run_start=column;
+                while(column<5 && (rows[row]&(1U<<(4U-column)))) ++column;
+                (void)splash_fill(gop,cyan,glyph_x+run_start*scale,
+                                  origin_y+row*scale,(column-run_start)*scale,scale);
+            }
+        }
+    }
+    const uint32_t bar_width=screen_width<640?screen_width/2U:320U;
+    const uint32_t bar_x=(screen_width-bar_width)/2U;
+    const uint32_t proposed_y=origin_y+title_height+36U*scale;
+    const uint32_t bar_y=proposed_y+8U<screen_height?proposed_y:screen_height-8U;
+    const GopBltPixel track{0x42,0x35,0x25,0};
+    const GopBltPixel progress{0xFF,0xD6,0x57,0};
+    (void)splash_fill(gop,track,bar_x,bar_y,bar_width,8U);
+    (void)splash_fill(gop,progress,bar_x,bar_y,bar_width*3U/4U,8U);
+}
+
+bool show_startup_splash() {
+    void* raw=nullptr;
+    EFI_GUID guid=gop_guid;
+    if(!bs || bs->locate(&guid,nullptr,&raw)!=0 || !raw) return false;
+    auto* gop=static_cast<EFI_GOP*>(raw);
+    if(!gop->mode || !gop->mode->info ||
+       gop->mode->info->width<320 || gop->mode->info->height<200) return false;
+    const uint32_t width=gop->mode->info->width;
+    const uint32_t height=gop->mode->info->height;
+    const GopBltPixel background{0x20,0x12,0x08,0};
+    if(!splash_fill(gop,background,0,0,width,height)) return false;
+    splash_draw_title(gop,width,height);
+    say("ZENITH_SPLASH_VISIBLE\r\n");
+    auto stall=reinterpret_cast<UefiStall>(bs->stall);
+    if(stall) (void)stall(1800000);
+    return true;
+}
+
 bool finish_map(zenith::abi::BootInfo*b,EFI_MEMORY_DESCRIPTOR*m,uint64_t bytes,uint64_t&key,uint64_t&desc){
  for(int attempt=0;attempt<3;attempt++){EFI_UINTN n=bytes;uint32_t ver=0;auto st=bs->get_map(&n,m,&key,&desc,&ver);if(st||!desc||n%desc)return false;uint64_t count=n/desc;if(count>4096)return false;
  auto*out=reinterpret_cast<zenith::abi::MemoryMapEntry*>(b->memory_map_address);
@@ -127,6 +212,6 @@ extern "C" EFI_STATUS efi_main(EFI_HANDLE h,EFI_SYSTEM_TABLE*s){
  b->magic=zenith::abi::kBootInfoMagic;b->version_major=1;b->version_minor=0;b->header_size=sizeof(*b);b->total_size=sizeof(*b);
  b->kernel_segment_count=im.count;b->kernel_segments_address=reinterpret_cast<uint64_t>(seg);b->memory_map_address=reinterpret_cast<uint64_t>(norm);b->memory_map_entry_size=sizeof(*norm);
  uint64_t stack=0;if(!paging(stack)||!protect_loader_image()||!load(file,im,seg)){say("ZENITH_ZBL_ERROR_LOAD\r\n");stop();}
- platform(b,s);uint64_t key=0,desc=0;if(!finish_map(b,mapbuf,128*1024,key,desc)){say("ZENITH_ZBL_ERROR_EXIT\r\n");stop();}
+ platform(b,s);(void)show_startup_splash();uint64_t key=0,desc=0;if(!finish_map(b,mapbuf,128*1024,key,desc)){say("ZENITH_ZBL_ERROR_EXIT\r\n");stop();}
  say("ZENITH_ZBL_HANDOFF\r\n");zbl_handoff(cr3,im.entry,b,stack);
 }
