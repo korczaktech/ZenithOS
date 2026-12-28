@@ -1,7 +1,7 @@
 #pragma once
 #include <zenith/types.hpp>
 namespace zenith::user {
-inline constexpr u64 kAbiVersion = 0x00010003ULL;
+inline constexpr u64 kAbiVersion = 0x00010005ULL;
 enum class Syscall : u64 {
     GetThreadId = 0,
     GetUptimeTicks = 1,
