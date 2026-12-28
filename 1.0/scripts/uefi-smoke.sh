@@ -34,8 +34,8 @@ set +e
     sleep 1
   done
   if grep -q ZENITH_NML_DEMO_READY "$DEBUG"; then
-    # Let the NML process enter InputPoll and initialize the PS/2 controller.
-    sleep 1
+    # Let the NML process render its first frame and initialize the PS/2 controller.
+    sleep 3
     python3 - "$MONITOR" <<'PY'
 import socket, sys, time
 path = sys.argv[1]
