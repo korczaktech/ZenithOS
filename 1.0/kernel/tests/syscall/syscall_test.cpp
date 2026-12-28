@@ -110,7 +110,7 @@ int main(){
  framebuffer_info.pixels_per_scanline=2;framebuffer_info.pixel_format=1;
  check(graphics::framebuffer::initialize(framebuffer_info,graphics_resolve),
        "initializes graphics service from boot framebuffer");
- const u32 frame_pixels[4]={0xFF010203U,0xFF112233U,0xFF445566U,0xFF778899U};
+ const u64 frame_pixels[4]={0xFF010203ULL,0xFF112233ULL,0xFF445566ULL,0xFF778899ULL};
  check(process::copy_to_user(1,0x2000,frame_pixels,sizeof(frame_pixels)),
        "writes frame pixels to user memory");
  graphics::abi::FrameRequest frame_request{
@@ -123,7 +123,7 @@ int main(){
  present.cs=0x1B;present.rdi=0x1000;syscall::dispatch(&present);
  check(static_cast<i64>(present.rax)==0,"user graphics syscall presents a validated frame");
  for(u32 i=0;i<4;++i)
-  check(graphics_framebuffer[i]==frame_pixels[i],"graphics syscall copies frame to framebuffer");
+  check(graphics_framebuffer[i]==static_cast<u32>(frame_pixels[i]),"graphics syscall copies frame to framebuffer");
  auto denied_graphics=frame(static_cast<u64>(syscall::Number::GraphicsPresent));
  denied_graphics.rdi=0x1000;syscall::dispatch(&denied_graphics);
  check(static_cast<i64>(denied_graphics.rax)==static_cast<i64>(syscall::Error::PermissionDenied),
