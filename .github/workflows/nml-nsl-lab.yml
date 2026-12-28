@@ -41,6 +41,16 @@ jobs:
           repository: korczaktech/Nebula-Stylish-Language
           path: external/NSL
           submodules: recursive
+      - name: Cache Rust dependencies and Taffy build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            external/NSL/native/taffy/target
+          key: ${{ runner.os }}-nsl-taffy-${{ hashFiles('external/NSL/native/taffy/Cargo.lock', 'external/NSL/native/taffy/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-nsl-taffy-
       - name: Install Linux window dependencies
         run: |
           sudo apt-get update
