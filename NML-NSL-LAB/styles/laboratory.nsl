@@ -6,7 +6,7 @@ nsl visual(laboratorio): {
         largura: 920dp;
         altura: 580dp;
     };
-    regra(painel, painel_principal): {
+    regra(painel, @painel_principal): {
         estado(normal): {
             fundo: "#0B1020";
             cor_texto: "#F4F6FF";
@@ -17,7 +17,7 @@ nsl visual(laboratorio): {
         cor_texto: "#A9BCFF";
         preenchimento: 8dp;
     };
-    regra(texto, titulo_lab): {
+    regra(texto, @titulo_lab): {
         estado(normal): {
             cor_texto: "#A9BCFF";
         };
@@ -27,7 +27,7 @@ nsl visual(laboratorio): {
         cor_texto: "#C3CBE0";
         preenchimento: 4dp;
     };
-    regra(texto, subtitulo_lab): {
+    regra(texto, @subtitulo_lab): {
         estado(normal): {
             cor_texto: "#C3CBE0";
         };
@@ -40,7 +40,7 @@ nsl visual(laboratorio): {
         largura: 840dp;
         altura: 160dp;
     };
-    regra(painel, secao_status): {
+    regra(painel, @secao_status): {
         estado(normal): {
             fundo: "#151E33";
             raio: 10dp;
@@ -51,7 +51,7 @@ nsl visual(laboratorio): {
         cor_texto: "#A9BCFF";
         preenchimento: 4dp;
     };
-    regra(texto, status_interacao): {
+    regra(texto, @status_interacao): {
         estado(normal): { cor_texto: "#A9BCFF"; };
     };
     estilo(status_layout): {
@@ -59,7 +59,7 @@ nsl visual(laboratorio): {
         cor_texto: "#72D6B2";
         preenchimento: 4dp;
     };
-    regra(texto, status_layout): {
+    regra(texto, @status_layout): {
         estado(normal): { cor_texto: "#72D6B2"; };
     };
     estilo(status_recursos): {
@@ -67,7 +67,7 @@ nsl visual(laboratorio): {
         cor_texto: "#E9C46A";
         preenchimento: 4dp;
     };
-    regra(texto, status_recursos): {
+    regra(texto, @status_recursos): {
         estado(normal): { cor_texto: "#E9C46A"; };
     };
     estilo(status_runtime): {
@@ -75,7 +75,7 @@ nsl visual(laboratorio): {
         cor_texto: "#C3CBE0";
         preenchimento: 4dp;
     };
-    regra(texto, status_runtime): {
+    regra(texto, @status_runtime): {
         estado(normal): { cor_texto: "#C3CBE0"; };
     };
     estilo(botao_interacao): {
@@ -86,9 +86,9 @@ nsl visual(laboratorio): {
         largura: 840dp;
         altura: 48dp;
     };
-    regra(botao, botao_interacao): {
+    regra(botao, @botao_interacao): {
         estado(normal): { fundo: "#3157D5"; };
-        estado(hover): { fundo: "#416BEA"; };
+        estado(sobreposto): { fundo: "#416BEA"; };
         estado(pressionado): { fundo: "#173078"; };
     };
     estilo(botao_layout): {
@@ -99,9 +99,9 @@ nsl visual(laboratorio): {
         largura: 840dp;
         altura: 48dp;
     };
-    regra(botao, botao_layout): {
+    regra(botao, @botao_layout): {
         estado(normal): { fundo: "#147D64"; };
-        estado(hover): { fundo: "#199B7C"; };
+        estado(sobreposto): { fundo: "#199B7C"; };
         estado(pressionado): { fundo: "#0B5947"; };
     };
     estilo(botao_recursos): {
@@ -112,9 +112,9 @@ nsl visual(laboratorio): {
         largura: 840dp;
         altura: 48dp;
     };
-    regra(botao, botao_recursos): {
+    regra(botao, @botao_recursos): {
         estado(normal): { fundo: "#805D16"; };
-        estado(hover): { fundo: "#A4771D"; };
+        estado(sobreposto): { fundo: "#A4771D"; };
         estado(pressionado): { fundo: "#5C410F"; };
     };
     estilo(rotulo_interacao): {
@@ -122,7 +122,7 @@ nsl visual(laboratorio): {
         cor_texto: "#FFFFFF";
         preenchimento: 4dp;
     };
-    regra(texto, rotulo_interacao): {
+    regra(texto, @rotulo_interacao): {
         estado(normal): { cor_texto: "#FFFFFF"; };
     };
     estilo(rotulo_layout): {
@@ -130,7 +130,7 @@ nsl visual(laboratorio): {
         cor_texto: "#FFFFFF";
         preenchimento: 4dp;
     };
-    regra(texto, rotulo_layout): {
+    regra(texto, @rotulo_layout): {
         estado(normal): { cor_texto: "#FFFFFF"; };
     };
     estilo(rotulo_recursos): {
@@ -138,7 +138,7 @@ nsl visual(laboratorio): {
         cor_texto: "#FFFFFF";
         preenchimento: 4dp;
     };
-    regra(texto, rotulo_recursos): {
+    regra(texto, @rotulo_recursos): {
         estado(normal): { cor_texto: "#FFFFFF"; };
     };
     estilo(rodape_lab): {
@@ -146,7 +146,7 @@ nsl visual(laboratorio): {
         cor_texto: "#8490AA";
         preenchimento: 4dp;
     };
-    regra(texto, rodape_lab): {
+    regra(texto, @rodape_lab): {
         estado(normal): { cor_texto: "#8490AA"; };
     };
 };
