@@ -661,9 +661,9 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
         return reinterpret_cast<void*>(physical_address);
     };
     if (zenith::graphics::framebuffer::initialize(boot->framebuffer, framebuffer_resolver))
-        debugcon_write("ZENITH_FRAMEBUFFER_READY\\n");
+        debugcon_write("ZENITH_FRAMEBUFFER_READY\n");
     else
-        debugcon_write("ZENITH_FRAMEBUFFER_UNAVAILABLE\\n");
+        debugcon_write("ZENITH_FRAMEBUFFER_UNAVAILABLE\n");
     debugcon_write("ZENITH_SYSCALL_READY\n");
     zenith::arch::x86_64::zenith_interrupts_initialize();
     debugcon_write("ZENITH_IDT_PIC_PIT_READY\n");
