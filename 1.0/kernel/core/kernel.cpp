@@ -14,6 +14,7 @@
 #include <zenith/io/io.hpp>
 #include <zenith/security/security.hpp>
 #include <zenith/syscall/syscall.hpp>
+#include <zenith/graphics/framebuffer.hpp>
 #include <zenith/arch/x86_64/pci.hpp>
 #include <zenith/arch/x86_64/apic.hpp>
 #include <zenith/power/acpi.hpp>
@@ -655,6 +656,14 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     debugcon_write("ZENITH_SECURITY_SELF_TEST_PASS\\n");
 
     if (!zenith::syscall::initialize()) panic("SYSCALL_INITIALIZATION_FAILED");
+    auto framebuffer_resolver = [](u64 physical_address) -> void* {
+        if (physical_address >= 0x100000000ULL) return nullptr;
+        return reinterpret_cast<void*>(physical_address);
+    };
+    if (zenith::graphics::framebuffer::initialize(boot->framebuffer, framebuffer_resolver))
+        debugcon_write("ZENITH_FRAMEBUFFER_READY\\n");
+    else
+        debugcon_write("ZENITH_FRAMEBUFFER_UNAVAILABLE\\n");
     debugcon_write("ZENITH_SYSCALL_READY\n");
     zenith::arch::x86_64::zenith_interrupts_initialize();
     debugcon_write("ZENITH_IDT_PIC_PIT_READY\n");
