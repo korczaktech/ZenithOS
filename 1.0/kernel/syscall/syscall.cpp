@@ -3,6 +3,7 @@
 #include <zenith/process/process.hpp>
 #include <zenith/network/interface.hpp>
 #include <zenith/graphics/framebuffer.hpp>
+#include <zenith/input/events.hpp>
 namespace zenith::syscall {
 namespace {bool ready=false;u64 call_count=0,denied_count=0,invalid_count=0;
 i64 socket_error(zenith::network::interface::Status status) {
@@ -34,6 +35,29 @@ void dispatch(arch::x86_64::InterruptFrame* frame){
  case Number::Yield:if(!kernel::scheduler::is_initialized()){frame->rax=static_cast<u64>(Error::InvalidState);return;}kernel::scheduler::yield();frame->rax=0;return;
  case Number::GetAbiVersion:frame->rax=kAbiVersion;return;
  case Number::GetProcessId:if(!from_user){++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;}frame->rax=process::current_process_id();return;
+ case Number::InputPoll:{
+  if(!from_user){++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;}
+  const u64 owner=process::current_process_id();
+  if(!process::validate_user_buffer(owner,frame->rdi,sizeof(zenith::input::abi::Event),true)){
+   ++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;
+  }
+  zenith::input::abi::Event event{};
+  const auto status=zenith::input::events::poll(owner,event);
+  using InputStatus=zenith::input::events::Status;
+  switch(status){
+   case InputStatus::Success:
+    if(!process::copy_to_user(owner,frame->rdi,&event,sizeof(event))){
+     ++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;
+    }
+    frame->rax=0;return;
+   case InputStatus::NotInitialized:frame->rax=static_cast<u64>(Error::NotInitialized);return;
+   case InputStatus::WouldBlock:frame->rax=static_cast<u64>(Error::WouldBlock);return;
+   case InputStatus::PermissionDenied:++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;
+   case InputStatus::InvalidArgument:frame->rax=static_cast<u64>(Error::InvalidArgument);return;
+   case InputStatus::QueueFull:frame->rax=static_cast<u64>(Error::OutOfResources);return;
+  }
+  frame->rax=static_cast<u64>(Error::InvalidState);return;
+ }
  case Number::GraphicsGetInfo:{
   if(!from_user){++denied_count;frame->rax=static_cast<u64>(Error::PermissionDenied);return;}
   const u64 owner=process::current_process_id();
