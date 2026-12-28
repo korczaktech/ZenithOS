@@ -63,23 +63,8 @@ printf '[4/8] Disponibilizando módulos padrão do Nebula para o runtime integra
 install -m 0644 "$NEBULA_REPO/source/sistema.nbx" "$ROOT/src/sistema.nbx"
 install -m 0644 "$NEBULA_REPO/source/runtime_texto.nbx" "$ROOT/src/runtime_texto.nbx"
 install -m 0644 "$NML_REPO/source/zenith_graphics.nbx" "$ROOT/src/zenith_graphics.nbx"
-printf '[5/8] Validando e compilando o projeto integrado...\n'
-(
-  cd "$ROOT"
-  NEBULA_BIN="$NEBULA_BIN" \
-  NML_BIN="$NML_REPO/build/nml" \
-  NSL_BIN="$NSL_REPO/build/nsl" \
-  NML_SOURCE_DIR="$NML_REPO/source" \
-  NSL_SOURCE_DIR="$NSL_REPO/source" \
-  NEBULA_TIMEOUT="$NEBULA_TIMEOUT" \
-  CC="$CC" \
-  bash "$NEBULA_REPO/tools/nebula-integrate.sh" "$ROOT/nebula.project"
-)
 
-[[ -s "$ROOT/build/nebula_app.c" ]] || fail "O driver não gerou build/nebula_app.c."
-grep -q 'nebula_zenith_graphics_present' "$ROOT/build/nebula_app.c" || fail "Runtime gráfico Nebula ausente no código gerado."
-
-printf '[6/8] Construindo e validando os motores nativos Taffy, HarfBuzz e Skia...\n'
+printf '[5/8] Construindo e testando os motores nativos NSL antes do link integrado...\n'
 (
   cd "$NSL_REPO"
   PATH="$(dirname "$NEBULA_BIN"):$PATH" \
@@ -88,25 +73,89 @@ printf '[6/8] Construindo e validando os motores nativos Taffy, HarfBuzz e Skia.
   bash native/build-and-test.sh
 )
 [[ -s "$NSL_REPO/native/taffy/target/release/libnsl_native_taffy.so" ]] || fail "Biblioteca Taffy nativa não foi gerada."
+install -m 0755 "$NSL_REPO/native/taffy/target/release/libnsl_native_taffy.so" "$ROOT/build/libnsl_native_taffy.so"
 
-printf '[7/8] Ligando o executável Linux com SDL2 e os motores nativos NSL...\n'
+printf '[6/8] Preparando o linker C/C++ real da aplicação integrada...\n'
 read -r -a SDL_CFLAGS <<< "$(sdl2-config --cflags)"
 read -r -a SDL_LIBS <<< "$(sdl2-config --libs)"
 read -r -a ENGINE_CFLAGS <<< "$(pkg-config --cflags harfbuzz fontconfig)"
 read -r -a ENGINE_LIBS <<< "$(pkg-config --libs harfbuzz fontconfig)"
-"$CC" -std=c11 -O2 -DNDEBUG -DNEBULA_ENABLE_LINUX_GRAPHICS \
-  "${SDL_CFLAGS[@]}" -c "$ROOT/build/nebula_app.c" -o "$ROOT/build/nebula_app.o"
-install -m 0755 "$NSL_REPO/native/taffy/target/release/libnsl_native_taffy.so" "$ROOT/build/libnsl_native_taffy.so"
-"$CXX" -std=c++20 -O2 -DNDEBUG \
-  -I "$NSL_REPO/native/include" -I /usr/include/skia \
-  "${ENGINE_CFLAGS[@]}" \
-  "$NSL_REPO/native/graphics_bridge.cpp" "$ROOT/build/nebula_app.o" \
-  -L "$ROOT/build" -lnsl_native_taffy \
-  "${ENGINE_LIBS[@]}" -lskia -lEGL -lGL -ldl -lpthread \
-  "${SDL_LIBS[@]}" -lm -Wl,-z,defs -Wl,-rpath,'$ORIGIN' \
-  -o "$ROOT/build/nebula_app"
-chmod 0755 "$ROOT/build/nebula_app"
-rm -f "$ROOT/build/nebula_app.o"
+LAB_LINKER="$ROOT/build/nml-nsl-lab-linker.sh"
+cat > "$LAB_LINKER" <<'LINKER'
+#!/usr/bin/env bash
+set -Eeuo pipefail
+source_file=""
+output_file=""
+while (($#)); do
+  case "$1" in
+    -o)
+      (($# >= 2)) || { echo "LAB-LINK-ERROR: argumento -o sem destino." >&2; exit 2; }
+      output_file="$2"
+      shift 2
+      ;;
+    *.c)
+      source_file="$1"
+      shift
+      ;;
+    *)
+      shift
+      ;;
+  esac
+done
+[[ -n "$source_file" && -s "$source_file" && -n "$output_file" ]] || {
+  echo "LAB-LINK-ERROR: chamada do linker integrada inválida." >&2
+  exit 2
+}
+object_file="${output_file}.integration.o"
+read -r -a sdl_cflags <<< "$(sdl2-config --cflags)"
+read -r -a sdl_libs <<< "$(sdl2-config --libs)"
+read -r -a engine_cflags <<< "$(pkg-config --cflags harfbuzz fontconfig)"
+read -r -a engine_libs <<< "$(pkg-config --libs harfbuzz fontconfig)"
+"${LAB_REAL_CC:?}" -std=c11 -O2 -DNDEBUG -DNEBULA_ENABLE_LINUX_GRAPHICS \
+  "${sdl_cflags[@]}" -c "$source_file" -o "$object_file"
+"${LAB_REAL_CXX:?}" -std=c++20 -O2 -DNDEBUG \
+  -I "${LAB_NSL_REPO:?}/native/include" -I /usr/include/skia \
+  "${engine_cflags[@]}" \
+  "${LAB_NSL_REPO}/native/graphics_bridge.cpp" "$object_file" \
+  -L "${LAB_ROOT:?}/build" -lnsl_native_taffy \
+  "${engine_libs[@]}" -lskia -lEGL -lGL -ldl -lpthread \
+  "${sdl_libs[@]}" -lm -Wl,-z,defs -Wl,-rpath,'$ORIGIN' \
+  -o "$output_file"
+rm -f "$object_file"
+LINKER
+chmod 0755 "$LAB_LINKER"
+export LAB_REAL_CC="$CC"
+export LAB_REAL_CXX="$CXX"
+export LAB_NSL_REPO="$NSL_REPO"
+export LAB_ROOT="$ROOT"
+
+printf '[7/8] Validando e compilando o projeto integrado com os motores nativos reais...\n'
+(
+  cd "$ROOT"
+  NEBULA_BIN="$NEBULA_BIN" \
+  NML_BIN="$NML_REPO/build/nml" \
+  NSL_BIN="$NSL_REPO/build/nsl" \
+  NML_SOURCE_DIR="$NML_REPO/source" \
+  NSL_SOURCE_DIR="$NSL_REPO/source" \
+  NEBULA_TIMEOUT="$NEBULA_TIMEOUT" \
+  CC="$LAB_LINKER" \
+  bash "$NEBULA_REPO/tools/nebula-integrate.sh" "$ROOT/nebula.project"
+)
+[[ -s "$ROOT/build/nebula_app.c" ]] || fail "O driver não gerou build/nebula_app.c."
+grep -q 'nebula_zenith_graphics_present' "$ROOT/build/nebula_app.c" || fail "Runtime gráfico Nebula ausente no código gerado."
+[[ -x "$ROOT/build/nebula_app" ]] || fail "O linker integrado não gerou o executável final."
+
+printf '[8/8] Verificando formato, dependências e arquitetura do executável...\n'
+file "$ROOT/build/nebula_app"
+ldd "$ROOT/build/nebula_app" | tee "$ROOT/build/nebula_app.ldd"
+! grep -q 'not found' "$ROOT/build/nebula_app.ldd" || fail "O executável possui dependências dinâmicas ausentes."
+if command -v readelf >/dev/null 2>&1; then
+  readelf -h "$ROOT/build/nebula_app" | grep -E 'Class:.*ELF64|Machine:.*X86-64' || fail "Arquitetura do executável incompatível."
+  readelf -d "$ROOT/build/nebula_app" | grep -q '\$ORIGIN' || fail "RPATH relativo da biblioteca Taffy ausente."
+fi
+printf '\nBuild concluído: %s/build/nebula_app\n' "$ROOT"
+printf 'Execute com: %s/build/nebula_app\n' "$ROOT"
+printf 'Teste automatizado: SDL_VIDEODRIVER=dummy %s/build/nebula_app --self-test\n' "$ROOT"
 
 printf '[8/8] Verificando formato e arquitetura do executável...\n'
 file "$ROOT/build/nebula_app"
