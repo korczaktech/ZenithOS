@@ -40,7 +40,11 @@ printf '[3/6] Construindo CLI nativa NSL...\n'
 (cd "$NSL_REPO" && NEBULA="$NEBULA_BIN" bash tools/build-native-cli.sh "$NSL_REPO/build/nsl")
 [[ -x "$NSL_REPO/build/nsl" ]] || fail "CLI NSL não foi gerada."
 
-printf '[4/6] Validando e compilando o projeto integrado...\n'
+printf '[4/6] Disponibilizando módulos padrão do Nebula para o runtime integrado...\n'
+install -m 0644 "$NEBULA_REPO/source/sistema.nbx" "$ROOT/src/sistema.nbx"
+install -m 0644 "$NEBULA_REPO/source/runtime_texto.nbx" "$ROOT/src/runtime_texto.nbx"
+
+printf '[5/7] Validando e compilando o projeto integrado...\n'
 (
   cd "$ROOT"
   NEBULA_BIN="$NEBULA_BIN" \
@@ -55,7 +59,7 @@ printf '[4/6] Validando e compilando o projeto integrado...\n'
 [[ -s "$ROOT/build/nebula_app.c" ]] || fail "O driver não gerou build/nebula_app.c."
 grep -q 'nebula_zenith_graphics_present' "$ROOT/build/nebula_app.c" || fail "Runtime gráfico Nebula ausente no código gerado."
 
-printf '[5/6] Compilando executável Linux com backend SDL2...\n'
+printf '[6/7] Compilando executável Linux com backend SDL2...\n'
 read -r -a SDL_CFLAGS <<< "$(sdl2-config --cflags)"
 read -r -a SDL_LIBS <<< "$(sdl2-config --libs)"
 "$CC" -std=c11 -O2 -DNDEBUG -DNEBULA_ENABLE_LINUX_GRAPHICS \
@@ -63,7 +67,7 @@ read -r -a SDL_LIBS <<< "$(sdl2-config --libs)"
   -o "$ROOT/build/nebula_app" "${SDL_LIBS[@]}" -lm
 chmod 0755 "$ROOT/build/nebula_app"
 
-printf '[6/6] Verificando formato e arquitetura do executável...\n'
+printf '[7/7] Verificando formato e arquitetura do executável...\n'
 file "$ROOT/build/nebula_app"
 if command -v readelf >/dev/null 2>&1; then
   readelf -h "$ROOT/build/nebula_app" | grep -E 'Class:|Machine:'
