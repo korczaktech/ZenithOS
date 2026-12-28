@@ -10,7 +10,7 @@ nml raiz(ZenithOS): {
     };
 
     janela(principal): {
-        titulo: "ZenithOS":
+        titulo: "ZenithOS";
         largura: 100%;
         altura: 100%;
         cabecalho(header): {
@@ -22,6 +22,6 @@ nml raiz(ZenithOS): {
             direcao: vertical;
             alinhamento: topo;
             distribuicao: centro;
-        }
+        };
     };
 };
