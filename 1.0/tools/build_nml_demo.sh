@@ -12,13 +12,13 @@ nebula check source/zenith_demo.nbx
 nebula emit-c source/zenith_demo.nbx -o "$WORK/zenith_demo.c"
 
 clang -std=c11 -O2 -ffreestanding -fno-builtin -fno-stack-protector \
-  -fno-pic -fno-pie -fno-unwind-tables -fno-asynchronous-unwind-tables \\
-  -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mcmodel=large \\
+  -fno-pic -fno-pie -fno-unwind-tables -fno-asynchronous-unwind-tables \
+  -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mcmodel=large \
   -ffunction-sections -fdata-sections -D__ZENITHOS__ \
   -c "$WORK/zenith_demo.c" -o "$WORK/zenith_demo.o"
 clang -std=c11 -O2 -ffreestanding -fno-builtin -fno-stack-protector \
-  -fno-pic -fno-pie -fno-unwind-tables -fno-asynchronous-unwind-tables \\
-  -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mcmodel=large \\
+  -fno-pic -fno-pie -fno-unwind-tables -fno-asynchronous-unwind-tables \
+  -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mcmodel=large \
   -ffunction-sections -fdata-sections \
   -c "$ROOT/user/nml_runtime.c" -o "$WORK/nml_runtime.o"
 clang -c -fno-pic -fno-pie "$ROOT/user/nml_start.S" -o "$WORK/nml_start.o"
