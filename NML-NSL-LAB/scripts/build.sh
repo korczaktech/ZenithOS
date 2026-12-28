@@ -15,8 +15,6 @@ command -v sdl2-config >/dev/null 2>&1 || fail "SDL2 ausente. Instale com: sudo 
 [[ -d "$NEBULA_REPO/source" ]] || fail "NEBULA_REPO inválido: $NEBULA_REPO"
 [[ -d "$NML_REPO/source" ]] || fail "NML_REPO inválido: $NML_REPO"
 [[ -d "$NSL_REPO/source" ]] || fail "NSL_REPO inválido: $NSL_REPO"
-[[ -f "$NSL_REPO/source/Nebula/source/sistema.nbx" ]] || fail "Submódulo Nebula do NSL ausente; atualize o NSL com submódulos recursivos."
-[[ -f "$NSL_REPO/source/Nebula/source/runtime_texto.nbx" ]] || fail "Biblioteca runtime_texto do submódulo NSL ausente."
 [[ -f "$NEBULA_REPO/tools/nebula-integrate.sh" ]] || fail "Driver de integração não encontrado no NEBULA_REPO."
 
 mkdir -p "$ROOT/build" "$NEBULA_REPO/build"
@@ -43,33 +41,9 @@ printf '[3/7] Construindo CLI nativa NSL...\n'
 [[ -x "$NSL_REPO/build/nsl" ]] || fail "CLI NSL não foi gerada."
 
 printf '[4/7] Disponibilizando módulos padrão do Nebula para o runtime integrado...\n'
-install -m 0644 "$NSL_REPO/source/Nebula/source/sistema.nbx" "$ROOT/src/sistema.nbx"
-install -m 0644 "$NSL_REPO/source/Nebula/source/runtime_texto.nbx" "$ROOT/src/runtime_texto.nbx"
+install -m 0644 "$NEBULA_REPO/source/sistema.nbx" "$ROOT/src/sistema.nbx"
+install -m 0644 "$NEBULA_REPO/source/runtime_texto.nbx" "$ROOT/src/runtime_texto.nbx"
 install -m 0644 "$NML_REPO/source/zenith_graphics.nbx" "$ROOT/src/zenith_graphics.nbx"
-tmp_system="$ROOT/src/sistema.compat.nbx"
-cat > "$tmp_system" <<'NEBULA_IMPORTS'
-importar runtime_texto(diretorio_de);
-importar runtime_texto(juntar_caminho);
-importar runtime_texto(caminho_canonico);
-importar runtime_texto(caminho_dentro_de);
-NEBULA_IMPORTS
-cat "$ROOT/src/sistema.nbx" >> "$tmp_system"
-mv "$tmp_system" "$ROOT/src/sistema.nbx"
-cat >> "$ROOT/src/sistema.nbx" <<'NEBULA_COMPAT'
-publico funcao diretorio_de_no_sistema(caminho: texto) -> texto: {
-    retornar diretorio_de(caminho);
-};
-publico funcao juntar_caminho_no_sistema(diretorio: texto, parte: texto) -> texto: {
-    retornar juntar_caminho(diretorio, parte);
-};
-publico funcao caminho_canonico_no_sistema(caminho: texto) -> texto: {
-    retornar caminho_canonico(caminho);
-};
-publico funcao caminho_dentro_de_no_sistema(raiz: texto, caminho: texto) -> booleano: {
-    retornar caminho_dentro_de(raiz, caminho);
-};
-NEBULA_COMPAT
-
 printf '[5/7] Validando e compilando o projeto integrado...\n'
 (
   cd "$ROOT"
