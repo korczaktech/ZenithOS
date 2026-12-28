@@ -84,6 +84,9 @@ funcao gerar_estilos(
     ids_botao_interacao: u64,
     ids_botao_layout: u64,
     ids_botao_recursos: u64,
+    ids_rotulo_interacao: u64,
+    ids_rotulo_layout: u64,
+    ids_rotulo_recursos: u64,
     ids_rodape: u64
 ) -> NslRuntimeStyleResult: {
     var orientacao: texto = "paisagem";
@@ -100,6 +103,9 @@ funcao gerar_estilos(
     pedidos = pedidos + [criar_pedido_estilo("botao_interacao", ids_botao_interacao, "botao", "botao_interacao", pressionado_id, hover_id)];
     pedidos = pedidos + [criar_pedido_estilo("botao_layout", ids_botao_layout, "botao", "botao_layout", pressionado_id, hover_id)];
     pedidos = pedidos + [criar_pedido_estilo("botao_recursos", ids_botao_recursos, "botao", "botao_recursos", pressionado_id, hover_id)];
+    pedidos = pedidos + [criar_pedido_estilo("rotulo_interacao", ids_rotulo_interacao, "texto", "rotulo_interacao", pressionado_id, hover_id)];
+    pedidos = pedidos + [criar_pedido_estilo("rotulo_layout", ids_rotulo_layout, "texto", "rotulo_layout", pressionado_id, hover_id)];
+    pedidos = pedidos + [criar_pedido_estilo("rotulo_recursos", ids_rotulo_recursos, "texto", "rotulo_recursos", pressionado_id, hover_id)];
     pedidos = pedidos + [criar_pedido_estilo("rodape_lab", ids_rodape, "texto", "rodape_lab", pressionado_id, hover_id)];
     retornar nsl_runtime_emitir_style_ir_v2_lote(
         "styles/laboratory.nsl", "-", largura, altura, orientacao, 1000,
@@ -159,6 +165,9 @@ publico funcao principal() -> i32: {
     var id_botao_interacao: u64 = 0;
     var id_botao_layout: u64 = 0;
     var id_botao_recursos: u64 = 0;
+    var id_rotulo_interacao: u64 = 0;
+    var id_rotulo_layout: u64 = 0;
+    var id_rotulo_recursos: u64 = 0;
     var id_rodape: u64 = 0;
     para (elemento em runtime_pronto.instance.elements): {
         se (elemento.name == "painel_principal" e elemento.tag == "painel"): { id_painel = elemento.id; };
@@ -172,12 +181,16 @@ publico funcao principal() -> i32: {
         se (elemento.name == "botao_interacao" e elemento.tag == "botao"): { id_botao_interacao = elemento.id; };
         se (elemento.name == "botao_layout" e elemento.tag == "botao"): { id_botao_layout = elemento.id; };
         se (elemento.name == "botao_recursos" e elemento.tag == "botao"): { id_botao_recursos = elemento.id; };
+        se (elemento.name == "rotulo_interacao" e elemento.tag == "texto"): { id_rotulo_interacao = elemento.id; };
+        se (elemento.name == "rotulo_layout" e elemento.tag == "texto"): { id_rotulo_layout = elemento.id; };
+        se (elemento.name == "rotulo_recursos" e elemento.tag == "texto"): { id_rotulo_recursos = elemento.id; };
         se (elemento.name == "rodape_lab" e elemento.tag == "texto"): { id_rodape = elemento.id; };
     };
     se (id_painel == 0 ou id_titulo == 0 ou id_subtitulo == 0 ou id_secao == 0 ou
         id_status_interacao == 0 ou id_status_layout == 0 ou id_status_recursos == 0 ou
         id_status_runtime == 0 ou id_botao_interacao == 0 ou id_botao_layout == 0 ou
-        id_botao_recursos == 0 ou id_rodape == 0): {
+        id_botao_recursos == 0 ou id_rotulo_interacao == 0 ou id_rotulo_layout == 0 ou
+        id_rotulo_recursos == 0 ou id_rodape == 0): {
         exibir_linha("FAIL: elemento esperado nao encontrado na arvore NML.");
         retornar 14;
     };
@@ -245,7 +258,8 @@ publico funcao principal() -> i32: {
         largura_layout, altura, 0, 0, 0,
         id_painel, id_titulo, id_subtitulo, id_secao, id_status_interacao,
         id_status_layout, id_status_recursos, id_status_runtime,
-        id_botao_interacao, id_botao_layout, id_botao_recursos, id_rodape
+        id_botao_interacao, id_botao_layout, id_botao_recursos,
+        id_rotulo_interacao, id_rotulo_layout, id_rotulo_recursos, id_rodape
     );
     se (nao estilo.ok): {
         exibir_linha("FAIL: NSL nao conseguiu gerar Style-IR v2.");
