@@ -16,9 +16,11 @@ clang -std=c11 -O2 -ffreestanding -fno-builtin -fno-stack-protector \
   -mno-red-zone -mno-mmx -mcmodel=large -fno-vectorize -fno-slp-vectorize \
   -ffunction-sections -fdata-sections -D__ZENITHOS__ -D_XOPEN_SOURCE=700 -DPATH_MAX=4096 \
   -c "$WORK/zenith_demo.c" -o "$WORK/zenith_demo.o"
+# User space follows the x86-64 SysV ABI: SSE2 is part of the baseline.
+# The kernel remains compiled with -mno-sse/-mno-sse2 in KERNEL_FLAGS.
 clang -std=c11 -O2 -ffreestanding -fno-builtin -fno-stack-protector \
   -fno-pic -fno-pie -fno-unwind-tables -fno-asynchronous-unwind-tables \
-  -mno-red-zone -mno-mmx -mno-sse -mno-sse2 -mcmodel=large \
+  -mno-red-zone -mno-mmx -msse2 -mcmodel=large \
   -ffunction-sections -fdata-sections \
   -c "$ROOT/user/nml_runtime.c" -o "$WORK/nml_runtime.o"
 clang -c -fno-pic -fno-pie "$ROOT/user/nml_start.S" -o "$WORK/nml_start.o"
