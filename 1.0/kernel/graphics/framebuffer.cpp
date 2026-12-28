@@ -82,5 +82,12 @@ Status present(u64 owner, const graphics::abi::FrameRequest& request) {
     return Status::Success;
 }
 
+Status query(graphics::abi::DisplayInfo& output) {
+    if (!ready) return Status::NotInitialized;
+    output = {sizeof(graphics::abi::DisplayInfo), graphics::abi::kDisplayInfoVersion,
+              target_width, target_height, target_stride, target_format, 0};
+    return Status::Success;
+}
+
 Statistics statistics() { return {frame_count, pixel_count}; }
 }
