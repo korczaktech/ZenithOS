@@ -125,6 +125,33 @@ int main(){
  check(static_cast<i64>(present.rax)==0,"user graphics syscall presents a validated frame");
  for(u32 i=0;i<4;++i)
   check(graphics_framebuffer[i]==static_cast<u32>(frame_pixels[i]),"graphics syscall copies frame to framebuffer");
+ auto invoke_present=[&](const graphics::abi::FrameRequest& request)->i64 {
+  if(!process::copy_to_user(1,0x1000,&request,sizeof(request))) return -999;
+  auto call=frame(static_cast<u64>(syscall::Number::GraphicsPresent));
+  call.cs=0x1B;call.rdi=0x1000;syscall::dispatch(&call);
+  return static_cast<i64>(call.rax);
+ };
+ auto invalid_size_request=frame_request;invalid_size_request.size=0;
+ check(invoke_present(invalid_size_request)==static_cast<i64>(syscall::Error::InvalidArgument),
+       "GraphicsPresent rejects an invalid FrameRequest size");
+ auto invalid_version_request=frame_request;invalid_version_request.version=2;
+ check(invoke_present(invalid_version_request)==static_cast<i64>(syscall::Error::InvalidArgument),
+       "GraphicsPresent rejects an unsupported FrameRequest version");
+ auto invalid_dimensions_request=frame_request;invalid_dimensions_request.width=1;
+ check(invoke_present(invalid_dimensions_request)==static_cast<i64>(syscall::Error::InvalidArgument),
+       "GraphicsPresent rejects dimensions that differ from GOP");
+ auto invalid_stride_request=frame_request;invalid_stride_request.stride=1;
+ check(invoke_present(invalid_stride_request)==static_cast<i64>(syscall::Error::InvalidArgument),
+       "GraphicsPresent rejects a stride that differs from GOP");
+ auto invalid_format_request=frame_request;invalid_format_request.pixel_format=0;
+ check(invoke_present(invalid_format_request)==static_cast<i64>(syscall::Error::InvalidArgument),
+       "GraphicsPresent rejects a pixel format that differs from GOP");
+ auto invalid_count_request=frame_request;invalid_count_request.pixel_count=3;
+ check(invoke_present(invalid_count_request)==static_cast<i64>(syscall::Error::InvalidArgument),
+       "GraphicsPresent rejects an inconsistent pixel count");
+ auto invalid_pixels_request=frame_request;invalid_pixels_request.pixels=0x20000;
+ check(invoke_present(invalid_pixels_request)==static_cast<i64>(syscall::Error::PermissionDenied),
+       "GraphicsPresent rejects a pixel buffer outside the process address space");
  auto denied_graphics=frame(static_cast<u64>(syscall::Number::GraphicsPresent));
  denied_graphics.rdi=0x1000;syscall::dispatch(&denied_graphics);
  check(static_cast<i64>(denied_graphics.rax)==static_cast<i64>(syscall::Error::PermissionDenied),
