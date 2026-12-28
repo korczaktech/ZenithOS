@@ -141,6 +141,12 @@ void publish_mouse_byte(u8 value) {
     mouse_x = next_x < 0 ? 0U : (next_x > 8191 ? 8191U : static_cast<u32>(next_x));
     mouse_y = next_y < 0 ? 0U : (next_y > 8191 ? 8191U : static_cast<u32>(next_y));
     const u8 buttons = static_cast<u8>(mouse_packet[0] & 0x07U);
+    if (dx != 0 || dy != 0) {
+        abi::Event move{sizeof(abi::Event), abi::kEventVersion,
+            static_cast<u32>(abi::EventType::PointerMove),
+            buttons, mouse_x, mouse_y, 0, keyboard_modifiers, 0, 0};
+        (void)publish(move);
+    }
     const bool was_down = (mouse_buttons & 1U) != 0;
     const bool is_down = (buttons & 1U) != 0;
     if (was_down != is_down) {
@@ -188,7 +194,7 @@ Status publish(const abi::Event& event) {
     (void)initialize();
     if (event.size != sizeof(abi::Event) || event.version != abi::kEventVersion ||
         event.type < static_cast<u32>(abi::EventType::PointerDown) ||
-        event.type > static_cast<u32>(abi::EventType::TextInput))
+        event.type > static_cast<u32>(abi::EventType::PointerMove))
         return Status::InvalidArgument;
     LockGuard guard(lock);
     if (!ready) return Status::NotInitialized;
