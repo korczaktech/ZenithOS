@@ -457,6 +457,45 @@ bool aml_eval_method_body(const u8* bytes,u64 start,u64 end,const AmlNamespace& 
     }
     return false;
 }
+Status evaluate_aml_dynamic(const void* table,u64 available,const char name[4],
+                             const AmlIo* io,AmlPackage* output) {
+    if(!table||!name||!io||!io->read||!output) return Status::InvalidArgument;
+    SdtInfo info{};
+    const Status validation=validate_sdt(table,available,nullptr,&info);
+    if(validation!=Status::Success) return validation;
+    const auto* bytes=static_cast<const u8*>(table);
+    if(!equal(bytes,"DSDT")&&!equal(bytes,"SSDT")) return Status::BadSignature;
+    AmlNamespace space{};
+    if(!aml_collect_namespace(bytes,info.length,&space)) return Status::Malformed;
+    for(u64 offset=36;offset<info.length;++offset) {
+        if(bytes[offset]!=0x14) continue;
+        const u64 package_start=offset+1;
+        u64 package_length=0;u8 encoded=0;
+        if(!aml_package_length(bytes+package_start,info.length-package_start,
+                               &package_length,&encoded)) continue;
+        const u64 package_end=package_start+package_length;
+        u64 position=package_start+encoded;
+        char method_name[4]{};
+        if(!aml_read_name(bytes,package_end,&position,method_name)||position>=package_end) {
+            offset=package_end-1;
+            continue;
+        }
+        const u8 flags=bytes[position++];
+        bool match=true;
+        for(u32 i=0;i<4;++i) if(method_name[i]!=name[i]) match=false;
+        if(!match) {
+            offset=package_end-1;
+            continue;
+        }
+        if(flags&7U) return Status::Unsupported; // Dynamic arguments are not supported yet.
+        AmlPackage result{};
+        if(!aml_eval_method_body(bytes,position,package_end,space,io,&result))
+            return Status::Malformed;
+        *output=result;
+        return Status::Success;
+    }
+    return Status::Unsupported;
+}
 volatile u32 aml_ec_lock=0;
 u8 aml_ec_status() { u8 value=0;asm volatile("inb %1,%0":"=a"(value):"Nd"(static_cast<u16>(0x66)));return value; }
 bool aml_ec_wait(u8 mask,bool set) {
