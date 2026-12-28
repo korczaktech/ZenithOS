@@ -1,3 +1,5 @@
 build/
 *.log
 *.tmp
+src/sistema.nbx
+src/runtime_texto.nbx
