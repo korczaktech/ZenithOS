@@ -64,7 +64,8 @@ jobs:
           readelf -h NML-NSL-LAB/build/nebula_app | grep -E 'Class:.*ELF64|Machine:.*X86-64'
           ldd NML-NSL-LAB/build/nebula_app | tee /tmp/lab-ldd.txt
           ! grep -q "not found" /tmp/lab-ldd.txt
-          SDL_VIDEODRIVER=dummy NML-NSL-LAB/build/nebula_app --self-test
+          ! grep -Eq 'libskia|libnsl_native_taffy' /tmp/lab-ldd.txt
+          bash NML-NSL-LAB/scripts/test.sh
       - name: Prepare distribution package
         env:
           RELEASE_LABEL: ${{ inputs.release_label || github.ref_name }}
