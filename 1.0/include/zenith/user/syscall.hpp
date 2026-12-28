@@ -10,7 +10,8 @@ enum class Syscall : u64 {
     Exit = 4,
     GetProcessId = 5,
     SocketShutdownWrite = 14,
-    GraphicsPresent = 15
+    GraphicsPresent = 15,
+    GraphicsGetInfo = 16
 };
 inline u64 invoke(Syscall number, u64 argument0 = 0) {
     u64 result = static_cast<u64>(number);
