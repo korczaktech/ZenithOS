@@ -7,6 +7,7 @@ NML_REPO="${NML_REPO:-$HOME/Nebula-Markup-Language}"
 NSL_REPO="${NSL_REPO:-$HOME/Nebula-Stylish-Language}"
 NEBULA_BOOTSTRAP="${NEBULA_BOOTSTRAP:-$NEBULA_REPO/build/nebula-stage2}"
 CC="${CC:-cc}"
+NEBULA_TIMEOUT="${NEBULA_TIMEOUT:-1800}"
 
 fail() { printf 'LAB-BUILD-ERROR: %s\n' "$*" >&2; exit 1; }
 [[ -x "$NEBULA_BOOTSTRAP" ]] || fail "Bootstrap Stage2 do Nebula não encontrado: $NEBULA_BOOTSTRAP"
@@ -38,7 +39,7 @@ printf '[2/7] Construindo CLI nativa NML...\n'
 [[ -x "$NML_REPO/build/nml" ]] || fail "CLI NML não foi gerada."
 
 printf '[3/7] Construindo CLI nativa NSL...\n'
-(cd "$NSL_REPO" && NEBULA="$NEBULA_BIN" CFLAGS="-std=c11 -O0 -DNDEBUG" bash tools/build-native-cli.sh "$NSL_REPO/build/nsl")
+(cd "$NSL_REPO" && NEBULA="$NEBULA_BIN" NEBULA_TIMEOUT="$NEBULA_TIMEOUT" CFLAGS="-std=c11 -O0 -DNDEBUG" bash tools/build-native-cli.sh "$NSL_REPO/build/nsl")
 [[ -x "$NSL_REPO/build/nsl" ]] || fail "CLI NSL não foi gerada."
 
 printf '[4/7] Disponibilizando módulos padrão do Nebula para o runtime integrado...\n'
@@ -53,7 +54,7 @@ printf '[5/7] Validando e compilando o projeto integrado...\n'
   NSL_BIN="$NSL_REPO/build/nsl" \
   NML_SOURCE_DIR="$NML_REPO/source" \
   NSL_SOURCE_DIR="$NSL_REPO/source" \
-  NEBULA_TIMEOUT="${NEBULA_TIMEOUT:-1800}" \
+  NEBULA_TIMEOUT="$NEBULA_TIMEOUT" \
   CC="$CC" \
   bash "$NEBULA_REPO/tools/nebula-integrate.sh" "$ROOT/nebula.project"
 )
