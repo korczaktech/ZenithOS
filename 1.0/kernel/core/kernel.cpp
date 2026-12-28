@@ -15,6 +15,7 @@
 #include <zenith/security/security.hpp>
 #include <zenith/syscall/syscall.hpp>
 #include <zenith/graphics/framebuffer.hpp>
+#include <zenith/input/events.hpp>
 #include <zenith/arch/x86_64/pci.hpp>
 #include <zenith/arch/x86_64/apic.hpp>
 #include <zenith/power/acpi.hpp>
@@ -30,6 +31,10 @@
 
 using InitFunction = void (*)();
 extern "C" zenith::u64 zenith_interrupt_timer_ticks();
+#ifdef ZENITH_HAS_NML_DEMO
+extern "C" const zenith::u8 zenith_nml_demo_start[];
+extern "C" const zenith::u8 zenith_nml_demo_end[];
+#endif
 extern "C" {
 extern InitFunction __preinit_array_start[];
 extern InitFunction __preinit_array_end[];
@@ -920,6 +925,30 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     if (!user_smoke_size || zenith::process::create(user_smoke_image, user_smoke_size, &user_smoke_pid) != zenith::process::Status::Success)
         panic("USER_PROCESS_CREATE_FAILED");
     if (!zenith::process::validate()) panic("PROCESS_INVARIANT_FAILED");
+#ifdef ZENITH_HAS_NML_DEMO
+    const u64 nml_demo_image_size =
+        reinterpret_cast<u64>(zenith_nml_demo_end) -
+        reinterpret_cast<u64>(zenith_nml_demo_start);
+    u64 nml_demo_pid = 0;
+    if (!nml_demo_image_size ||
+        zenith::process::create(zenith_nml_demo_start, nml_demo_image_size, &nml_demo_pid) !=
+            zenith::process::Status::Success)
+        panic("NML_DEMO_PROCESS_CREATE_FAILED");
+    if (zenith::input::events::set_focus(nml_demo_pid) !=
+        zenith::input::events::Status::Success)
+        panic("NML_DEMO_INPUT_FOCUS_FAILED");
+    zenith::input::abi::Event nml_demo_key{
+        sizeof(zenith::input::abi::Event),
+        zenith::input::abi::kEventVersion,
+        static_cast<u32>(zenith::input::abi::EventType::KeyDown),
+        0, 0, 0, 0x1C, 0, 0, 0
+    };
+    if (zenith::input::events::publish(nml_demo_key) !=
+        zenith::input::events::Status::Success)
+        panic("NML_DEMO_INPUT_INJECTION_FAILED");
+    const auto nml_demo_graphics_before = zenith::graphics::framebuffer::statistics();
+    debugcon_write("ZENITH_NML_DEMO_READY\\n");
+#endif
     zenith::process::Info initial_user_info{};
     zenith::security::Principal initial_user_principal{};
     if (!zenith::process::get_info(user_smoke_pid, &initial_user_info) ||
@@ -929,6 +958,18 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
         panic("USER_PRINCIPAL_ASSOCIATION_FAILED");
     debugcon_write("ZENITH_USERMODE_READY\n");
     if (!start()) panic("USER_PROCESS_SCHEDULER_FAILED");
+#ifdef ZENITH_HAS_NML_DEMO
+    zenith::process::Info nml_demo_info{};
+    if (!zenith::process::get_info(nml_demo_pid, &nml_demo_info) ||
+        nml_demo_info.state != zenith::process::State::Exited ||
+        nml_demo_info.exit_code != 0)
+        panic("NML_DEMO_EXECUTION_FAILED");
+    const auto nml_demo_graphics_after = zenith::graphics::framebuffer::statistics();
+    if (nml_demo_graphics_after.frame_count < nml_demo_graphics_before.frame_count + 2 ||
+        nml_demo_graphics_after.pixel_count < nml_demo_graphics_before.pixel_count + 2)
+        panic("NML_DEMO_FRAME_PRESENTATION_FAILED");
+    debugcon_write("ZENITH_NML_DEMO_OK\\n");
+#endif
     zenith::process::Info user_smoke_info{};
     if (!zenith::process::get_info(user_smoke_pid, &user_smoke_info) ||
         user_smoke_info.state != zenith::process::State::Exited || user_smoke_info.exit_code != 0)
