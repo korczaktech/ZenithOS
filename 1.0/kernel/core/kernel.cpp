@@ -919,11 +919,13 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
     debugcon_write("ZENITH_SYSCALL_SELF_TEST_PASS\\n");
     if (!zenith::arch::x86_64::zenith_arch_user_mode_ready()) panic("USER_MODE_ARCH_NOT_READY");
     if (!zenith::process::initialize()) panic("PROCESS_INITIALIZATION_FAILED");
+    debugcon_write("ZENITH_PROCESS_READY\n");
     alignas(4096) static u8 user_smoke_image[8192]{};
     const u64 user_smoke_size = zenith::process::test::build_smoke_elf(user_smoke_image, sizeof(user_smoke_image));
     u64 user_smoke_pid = 0;
     if (!user_smoke_size || zenith::process::create(user_smoke_image, user_smoke_size, &user_smoke_pid) != zenith::process::Status::Success)
         panic("USER_PROCESS_CREATE_FAILED");
+    debugcon_write("ZENITH_USER_SMOKE_PROCESS_CREATED\n");
     if (!zenith::process::validate()) panic("PROCESS_INVARIANT_FAILED");
 #ifdef ZENITH_HAS_NML_DEMO
     const u64 nml_demo_image_size =
@@ -934,9 +936,11 @@ extern "C" [[noreturn]] void kernel_main(void* boot_info) {
         zenith::process::create(zenith_nml_demo_start, nml_demo_image_size, &nml_demo_pid) !=
             zenith::process::Status::Success)
         panic("NML_DEMO_PROCESS_CREATE_FAILED");
+    debugcon_write("ZENITH_NML_DEMO_PROCESS_CREATED\n");
     if (zenith::input::events::set_focus(nml_demo_pid) !=
         zenith::input::events::Status::Success)
         panic("NML_DEMO_INPUT_FOCUS_FAILED");
+    debugcon_write("ZENITH_NML_DEMO_FOCUS_READY\n");
     const auto nml_demo_graphics_before = zenith::graphics::framebuffer::statistics();
     debugcon_write("ZENITH_NML_DEMO_READY\\n");
 #endif
