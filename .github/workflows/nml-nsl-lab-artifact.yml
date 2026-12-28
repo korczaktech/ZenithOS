@@ -65,6 +65,7 @@ jobs:
           install -m 0644 NML-NSL-LAB/README.md dist/NML-NSL-LAB/README.md
           install -m 0644 NML-NSL-LAB/assets/nml-nsl-lab.svg dist/NML-NSL-LAB/assets/nml-nsl-lab.svg
           install -m 0755 NML-NSL-LAB/scripts/run.sh dist/NML-NSL-LAB/scripts/run.sh
+          install -m 0755 NML-NSL-LAB/scripts/test.sh dist/NML-NSL-LAB/scripts/test.sh
           install -m 0755 NML-NSL-LAB/scripts/install-desktop.sh dist/NML-NSL-LAB/scripts/install-desktop.sh
           install -m 0755 NML-NSL-LAB/scripts/uninstall-desktop.sh dist/NML-NSL-LAB/scripts/uninstall-desktop.sh
           install -m 0644 NML-NSL-LAB/ui/laboratory.nml dist/NML-NSL-LAB/ui/laboratory.nml
