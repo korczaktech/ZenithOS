@@ -30,3 +30,10 @@ Os eventos de ponteiro são convertidos para as coordenadas da superfície NML. 
 ## Compilação
 
 `scripts/build.sh` recompila o compilador Nebula com o bootstrap Stage2, gera o C da aplicação e o liga com `sdl2-config`. O executável resultante depende da biblioteca SDL2 do sistema.
+
+
+## Motores nativos da NSL no laboratório
+
+O build completo do laboratório não usa `cli_engine_stubs.inc`. Ele compila a biblioteca Taffy em Rust e liga `native/graphics_bridge.cpp` da NSL com HarfBuzz, Skia CPU/GPU, EGL/OpenGL e SDL2. A suíte `NSL/native/build-and-test.sh` é executada antes da ligação final e valida o pipeline nativo e a ABI consumida por Nebula.
+
+A biblioteca dinâmica `libnsl_native_taffy.so` é copiada para `NML-NSL-LAB/build/`; o executável usa RPATH relativo (`$ORIGIN`) para encontrá-la. As demais bibliotecas gráficas são dependências do sistema Linux e devem estar instaladas no Crostini.
