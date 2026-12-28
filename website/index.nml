@@ -1,28 +1,3 @@
-nml raiz(site): {
-    versao(unico): "1.0.0";
-
-    importar(web): {
-        biblioteca: "nml.web";
-    };
-
-    conversao(site): {
-        destino: "html";
-    };
-
-    janela(principal): {
-        titulo: "ZenithOS";
-        largura: 100%;
-        altura: 100%;
-        cor_fundo: "#0B1020";
-        direcao: vertical;
-        alinhamento: centro;
-        distribuicao: centro;
-
-        
-        
-    };
-};
-
 nml raiz(ZenithOS): {
     //Declaração de Metadados
     versao(multiplo): todas;
